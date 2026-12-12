@@ -192,6 +192,8 @@ export function buildModel(bundle, { publicOnly = true } = {}) {
 
 // The place a QR code (?at=CODE) stands for, or null if unknown.
 export function qrPlace(model, code) {
-  const id = code ? model.qrAlias[String(code).toLowerCase()] : null;
+  if (!code) return null;
+  const c = String(code).toLowerCase();
+  const id = model.qrAlias[c] || (model.placeById.has(c) && model.placeById.get(c).kind === 'ANCHOR' ? c : null);   // entrance / QR point codes from the admin
   return id ? model.placeById.get(id) || null : null;
 }

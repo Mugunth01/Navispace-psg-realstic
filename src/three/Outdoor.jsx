@@ -1,7 +1,7 @@
 // The building's floor plates (slab drawn only where the building is) and the
 // outdoor features round it, all from nav_outdoor: porticos (canopy on pillars),
 // the ramp (sloped deck with rails and arrows), the drop-off drive, lawns with
-// trees, the courtyard and duct grilles. Plus event pins. Every kind is merged or
+// the courtyard, duct grilles and the campus road. Plus event pins. Every kind is merged or
 // instanced, so the whole outside adds a handful of draw calls.
 import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -62,20 +62,52 @@ const COL = {
   lawn: C('#7fb069'), court: C('#cfe0c0'), path: C('#e7e1d4'), grille: C('#5b6470'), ramp: C('#d8d0c0'), rail: C('#8f99a6'),
   canopy: C('#f3f6f9'), pillar: C('#e6e1d7'), yellow: C('#f2c94c'),
 };
-const rnd = (i) => { const x = Math.sin(i * 91.7 + 7.3) * 43758.5453; return x - Math.floor(x); };
+
+// Campus road all round the site: asphalt with kerbs, a footpath on the building side,
+// dashed centre line and arrows. Driveways are extended out to meet it.
+const ROAD = { gap: 1.2, foot: 0.9, w: 2.6 };
+function roadRect(b, x0, y0, x1, y1) {
+  quad(b, x0, y0, x1, y1, -0.05, COL.kerb);
+  quad(b, x0 + 0.1, y0 + 0.1, x1 - 0.1, y1 - 0.1, -0.045, COL.asphalt);
+}
+function campusRoad(b, arrows) {
+  const { gap, foot, w } = ROAD;
+  const i0 = BOUNDS.minX - gap, i1 = BOUNDS.maxX + gap, j0 = BOUNDS.minY - gap, j1 = BOUNDS.maxY + gap;   // inner edge
+  // footpath ring
+  for (const [a, c, e, f] of [[i0 - foot, j0 - foot, i1 + foot, j0], [i0 - foot, j1, i1 + foot, j1 + foot], [i0 - foot, j0, i0, j1], [i1, j0, i1 + foot, j1]]) quad(b, a, c, e, f, -0.048, COL.path);
+  const o0 = i0 - foot, o1 = i1 + foot, p0 = j0 - foot, p1 = j1 + foot;   // road inner edge
+  roadRect(b, o0 - w, p0 - w, o1 + w, p0);       // south
+  roadRect(b, o0 - w, p1, o1 + w, p1 + w);       // north
+  roadRect(b, o0 - w, p0 - w, o0, p1 + w);       // west
+  roadRect(b, o1, p0 - w, o1 + w, p1 + w);       // east
+  const cs = p0 - w / 2, cn = p1 + w / 2, cw = o0 - w / 2, ce = o1 + w / 2;
+  for (let x = o0; x < o1; x += 1.6) { quad(b, x, cs - 0.04, x + 0.8, cs + 0.04, -0.04, COL.line); quad(b, x, cn - 0.04, x + 0.8, cn + 0.04, -0.04, COL.line); }
+  for (let y = p0; y < p1; y += 1.6) { quad(b, cw - 0.04, y, cw + 0.04, y + 0.8, -0.04, COL.line); quad(b, ce - 0.04, y, ce + 0.04, y + 0.8, -0.04, COL.line); }
+  for (let x = o0 + 4; x < o1 - 4; x += 9) arrows.push([x, cs - w / 4, Math.PI], [x + 4.5, cn + w / 4, 0]);
+}
+// Asphalt link from a drive / portico that sits at the edge of the site out to the campus road.
+function toRoad(b, x0, y0, x1, y1) {
+  const e = ROAD.gap + ROAD.foot, near = 3;
+  if (x0 - BOUNDS.minX < near) roadRect(b, BOUNDS.minX - e - 0.1, y0 + 0.4, x0, y1 - 0.4);
+  if (BOUNDS.maxX - x1 < near) roadRect(b, x1, y0 + 0.4, BOUNDS.maxX + e + 0.1, y1 - 0.4);
+  if (y0 - BOUNDS.minY < near) roadRect(b, x0 + 0.4, BOUNDS.minY - e - 0.1, x1 - 0.4, y0);
+  if (BOUNDS.maxY - y1 < near) roadRect(b, x0 + 0.4, y1, x1 - 0.4, BOUNDS.maxY + e + 0.1);
+}
 
 export function buildOutdoor(floor) {
-  const b = buf(), roofs = buf(), trees = [], labels = [], arrows = [];
+  const b = buf(), roofs = buf(), labels = [], arrows = [];
   const items = outdoor.filter((o) => o.floor === floor);
-  const M = 8;
+  const M = ROAD.gap + ROAD.foot + ROAD.w + 4;
   // Ground round the whole site, then a paved apron under the building outline.
   quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
+  campusRoad(b, arrows);
   for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.055, COL.pave);
   for (const o of items) {
     const { x0, x1, y0, y1 } = o; const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const horiz = w >= d;
     switch (o.kind) {
       case 'driveway': {
+        toRoad(b, x0, y0, x1, y1);
         quad(b, x0, y0, x1, y1, -0.045, COL.kerb);
         quad(b, x0 + 0.12, y0 + 0.12, x1 - 0.12, y1 - 0.12, -0.04, COL.asphalt);
         // dashed centre line and direction arrows along the drive
@@ -86,16 +118,19 @@ export function buildOutdoor(floor) {
       }
       case 'lawn': {
         quad(b, x0, y0, x1, y1, -0.05, COL.lawn);
-        const n = Math.max(2, Math.floor((w * d) / 7));
-        for (let i = 0; i < n; i++) trees.push([x0 + 0.6 + rnd(i + x0 * 3) * (w - 1.2), y0 + 0.6 + rnd(i * 7 + y0) * (d - 1.2), 0.7 + rnd(i) * 0.5]);
         break;
       }
       case 'courtyard': {
         quad(b, x0, y0, x1, y1, -0.05, COL.court);
         quad(b, cx - 0.4, y0, cx + 0.4, y1, -0.045, COL.path);
         quad(b, x0, cy - 0.4, x1, cy + 0.4, -0.045, COL.path);
-        for (const [tx, ty] of [[x0 + w * 0.22, y0 + d * 0.25], [x0 + w * 0.78, y0 + d * 0.25], [x0 + w * 0.22, y0 + d * 0.75], [x0 + w * 0.78, y0 + d * 0.75]]) trees.push([tx, ty, 0.9]);
         labels.push({ text: (o.name || 'COURTYARD').toUpperCase(), color: '#3f6b35', x: cx, y: cy + d * 0.3, w: Math.min(5, w * 0.4), d: 0.6, rot: 0 });
+        break;
+      }
+      case 'path': {
+        // Paved footpath with a kerb edge.
+        quad(b, x0, y0, x1, y1, -0.045, COL.kerb);
+        quad(b, x0 + 0.08, y0 + 0.08, x1 - 0.08, y1 - 0.08, -0.04, COL.path);
         break;
       }
       case 'shaft': {
@@ -117,6 +152,7 @@ export function buildOutdoor(floor) {
         break;
       }
       case 'portico': {
+        toRoad(b, x0, y0, x1, y1);
         // Paved drop-off under a canopy held on pillars; the canopy is translucent so routes stay visible.
         quad(b, x0, y0, x1, y1, -0.045, COL.pave);
         quad(b, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, -0.04, C('#e9e4d9'));
@@ -136,15 +172,12 @@ export function buildOutdoor(floor) {
       default:
     }
   }
-  return { ground: geo(b), roofs: geo(roofs), trees, labels, arrows };
+  return { ground: geo(b), roofs: geo(roofs), labels, arrows };
 }
 
-const TREE = { trunk: new THREE.CylinderGeometry(0.07, 0.09, 0.6, 6).rotateX(Math.PI / 2), crown: new THREE.IcosahedronGeometry(0.55, 0) };
 const MAT = {
   ground: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
   roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false }),
-  trunk: new THREE.MeshStandardMaterial({ color: '#6b5236', roughness: 0.9 }),
-  crown: new THREE.MeshStandardMaterial({ color: '#3f7d4a', roughness: 0.9, flatShading: true }),
   arrow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
 };
 const ARROW = (() => { const s = new THREE.Shape(); s.moveTo(0.45, 0); s.lineTo(-0.15, 0.28); s.lineTo(-0.05, 0); s.lineTo(-0.15, -0.28); s.closePath(); return new THREE.ShapeGeometry(s); })();
@@ -159,8 +192,6 @@ function Instances({ items, geometry, material, at }) {
   if (!items.length) return null;
   return <instancedMesh key={items.length} ref={ref} args={[geometry, material, items.length]} raycast={noRay} />;
 }
-const trunkAt = (t) => [t[0], t[1], 0.25 * t[2], 0, t[2]];
-const crownAt = (t) => [t[0], t[1], 0.95 * t[2], 0, t[2]];
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 
 export function Outdoor({ floor }) {
@@ -170,8 +201,6 @@ export function Outdoor({ floor }) {
     <group raycast={noRay}>
       <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} />
       <mesh geometry={o.roofs} material={MAT.roof} raycast={noRay} renderOrder={4} />
-      <Instances items={o.trees} geometry={TREE.trunk} material={MAT.trunk} at={trunkAt} />
-      <Instances items={o.trees} geometry={TREE.crown} material={MAT.crown} at={crownAt} />
       <Instances items={o.arrows} geometry={ARROW} material={MAT.arrow} at={arrowAt} />
       {o.labels.map((l, i) => (
         <mesh key={i} position={[l.x, l.y, l.z ?? -0.025]} rotation={[0, 0, l.rot]} raycast={noRay}>

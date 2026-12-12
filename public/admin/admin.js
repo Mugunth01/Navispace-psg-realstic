@@ -193,7 +193,7 @@
   function zoomTo(r) { const w = Math.max(A.vb.w * 0.45, 22), h = A.vb.h * (w / A.vb.w); A.vb = { x: r.x + r.w / 2 - w / 2, y: r.z + r.d / 2 - h / 2, w, h }; applyVB(); }
   function applyVB() { svg.setAttribute("viewBox", `${A.vb.x} ${A.vb.y} ${A.vb.w} ${A.vb.h}`); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); }
   function toWorld(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, z: r.y }; }
-  const OUTDOOR_FILL = { plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77" };
+  const OUTDOOR_FILL = { plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77", path: "#e7e1d4" };
   function renderPlan() {
     if (!A.data) return;
     const f = A.floor, sel = A.sel, b = floorBounds(f);

@@ -772,30 +772,10 @@ function Props({ floor, clear = false }) {
   );
 }
 
-// Garden courtyards between the wings: lawn, a hedge border, trees and benches.
-// Instanced, so every garden on the floor costs a handful of draw calls.
+// Garden courtyards between the wings: lawn with a hedge border and a path (no trees:
+// none are inside the real building, and they hid the route).
 function Gardens({ floor }) {
   const list = useMemo(() => gardens.filter((g) => g.floor === floor), [floor]);
-  const trees = useMemo(() => {
-    const out = [];
-    for (const g of list) {
-      const nx = Math.max(1, Math.floor((g.w - 1.2) / 2.6)), ny = Math.max(1, Math.floor((g.d - 1.2) / 2.6));
-      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-        if ((i + j) % 2) continue;
-        out.push([g.x - g.w / 2 + 0.6 + (g.w - 1.2) * ((i + 0.5) / nx), g.y - g.d / 2 + 0.6 + (g.d - 1.2) * ((j + 0.5) / ny)]);
-      }
-    }
-    return out;
-  }, [list]);
-  const refs = { trunk: useRef(), crown: useRef() };
-  useEffect(() => {
-    const m = new THREE.Matrix4();
-    trees.forEach(([x, y], i) => {
-      m.makeTranslation(x, y, 0.25); refs.trunk.current?.setMatrixAt(i, m);
-      m.makeTranslation(x, y, 0.75); refs.crown.current?.setMatrixAt(i, m);
-    });
-    for (const r of Object.values(refs)) if (r.current) r.current.instanceMatrix.needsUpdate = true;
-  }, [trees]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list.length) return null;
   return (
     <group raycast={noRay}>
@@ -803,19 +783,11 @@ function Gardens({ floor }) {
         <group key={g.id} position={[g.x, g.y, 0]}>
           <mesh position={[0, 0, 0.03]} receiveShadow><boxGeometry args={[g.w, g.d, 0.06]} /><meshStandardMaterial color="#7fae6a" roughness={1} /></mesh>
           {[[0, g.d / 2 - 0.1, g.w, 0.2], [0, -g.d / 2 + 0.1, g.w, 0.2], [g.w / 2 - 0.1, 0, 0.2, g.d], [-g.w / 2 + 0.1, 0, 0.2, g.d]].map(([x, y, w, d], i) => (
-            <mesh key={i} position={[x, y, 0.16]} castShadow><boxGeometry args={[w, d, 0.32]} /><meshStandardMaterial color="#4c7f45" roughness={0.9} /></mesh>
+            <mesh key={i} position={[x, y, 0.08]}><boxGeometry args={[w, d, 0.16]} /><meshStandardMaterial color="#4c7f45" roughness={0.9} /></mesh>
           ))}
           <mesh position={[0, 0, 0.065]}><boxGeometry args={[Math.min(1, g.w * 0.25), g.d - 0.6, 0.02]} /><meshStandardMaterial color="#e3d8c2" roughness={0.9} /></mesh>
         </group>
       ))}
-      {trees.length > 0 && <>
-        <instancedMesh key={'t' + trees.length} ref={refs.trunk} args={[null, null, trees.length]} castShadow>
-          <cylinderGeometry args={[0.07, 0.09, 0.5, 8]} /><meshStandardMaterial color="#6b5236" roughness={0.9} />
-        </instancedMesh>
-        <instancedMesh key={'c' + trees.length} ref={refs.crown} args={[null, null, trees.length]} castShadow>
-          <icosahedronGeometry args={[0.5, 1]} /><meshStandardMaterial color="#3f7d4a" roughness={0.9} flatShading />
-        </instancedMesh>
-      </>}
     </group>
   );
 }

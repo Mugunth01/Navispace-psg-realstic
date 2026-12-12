@@ -2,7 +2,7 @@
 # features traced from "Ground floor-Model.svg" (AutoCAD export, ~82 mm per SVG unit).
 # Writes src/data/hospitalSeed.json and supabase/hospital_seed.sql.
 # Coordinates below are SVG units (x right, y down). Map: 1 unit = 2.5 m.
-import json, re, os
+import json, re, os, math
 
 K = 0.082 / 2.5            # SVG unit -> map unit
 CX, CY = 1150, 800         # SVG point that becomes the map origin
@@ -205,7 +205,7 @@ W = [
   (1760, 750, 1880, 995, "GI Surgery waiting hall"),
   (420, 405, 446, 560, "Emergency entrance"),
   (890, 508, 1760, 532, "North link"),
-  (1705, 505, 1753, 875, "East link"),
+  (1705, 505, 1753, 750, "East link"),
   (757, 605, 890, 650, "West portico walk"),
   (420, 562, 800, 590, "Portico path"),
   (770, 562, 800, 650, "West portico link"),
@@ -217,6 +217,11 @@ W = [
   (1885, 10, 1945, 660, "East wing corridor"),
   (1945, 440, 2400, 500, "Psychiatry wing corridor"),
   (1753, 605, 1945, 645, "East courtyard walk"),
+  (1795, 640, 1845, 790, "MDC north entrance"),
+  (528, 925, 547, 995, "Orthopaedics passage"),
+  (620, 925, 650, 995, "Orthopaedics passage 2"),
+  (1100, 750, 1159, 900, "Billing counter hall"),
+  (468, 380, 529, 505, "Emergency reception hall"),
   (380, 140, 890, 175, "Blood bank walk"),
 ]
 
@@ -231,7 +236,7 @@ P = [
 ]
 
 # Outdoor features drawn round the building (not rooms; not routed).
-# kind: portico (covered, pillars), driveway, ramp, lawn, courtyard, shaft
+# kind: portico (covered, pillars), driveway, ramp, lawn, courtyard, shaft, path (paved footpath)
 O = [
   ("portico", "Main Portico", 802, 1290, 1066, 1465),
   ("portico", "Emergency Portico", 168, 505, 405, 560),
@@ -242,6 +247,10 @@ O = [
   ("shaft", "Duct", 1330, 512, 1390, 565),
   ("shaft", "Duct", 1390, 532, 1680, 565),
   ("lawn", "Garden", 168, 676, 700, 745),
+  # Paved footpaths outside the building that routes use.
+  ("path", "Footpath", 420, 562, 800, 590),
+  ("path", "Footpath", 418, 505, 448, 562),
+  ("path", "Footpath", 843, 605, 890, 650),
   ("lawn", "Garden", 1066, 1290, 1320, 1465),
   ("lawn", "Garden", 540, 1290, 802, 1465),
   # Building floor plates (the floor slab is drawn only where the building is).
@@ -259,9 +268,11 @@ O = [
   ("plate", "Laboratory block", 1337, -115, 2405, 150),
   ("plate", "Blood bank & pathology", 377, -145, 1345, 178),
   ("plate", "Ramp link", 1337, 145, 1393, 198),
+  ("plate", "Spine north end", 887, 147, 981, 198),
   ("plate", "Radiology corridor end", 1758, 352, 1888, 408),
   ("plate", "East wing", 1882, 145, 2405, 663),
   ("plate", "East courtyard walk", 1750, 602, 1948, 648),
+  ("plate", "MDC north entrance", 1792, 645, 1848, 750),
 ]
 
 RN = {'Neuro Consultation Room 1': ('Neurology Room 1', '60 neuro'), 'Neuro Consultation Room 2': ('Neurology Room 2', '60 neuro'), 'Neuro Consultation Room 3': ('Neurology Room 3', '60 neuro'), 'Neuro Consultation Room 4': ('Neurology Room 4', '60 neuro'), 'Neuro Waiting Area': ('Neurology Waiting Area', '60 neuro'), 'Neuro Surgery Room 1': ('Neuro Surgery Room 1', '69'), 'Neuro Surgery Room 2': ('Neuro Surgery Room 2', '69'), 'Neuro Surgery Room 3': ('Neuro Surgery Room 3', '69'), 'Neuro Surgery Room 4': ('Neuro Surgery Room 4', '69'), 'Waiting Area (Neuro Surgery)': ('Neuro Surgery Waiting Area', '69'), 'Dental Consultation Room 1': ('Gastroenterology Room 1', '59 gastrology gastro'), 'Dental Consultation Room 2': ('Gastroenterology Room 2', '59 gastrology gastro'), 'Endoscopy Waiting Area': ('Gastroenterology & Endoscopy Waiting', '59 gastrology gastro'), 'Surgery Consultation Room 1': ('HPBLT / Surgical Gastro Room 1', '50 hpblt surgical gastro'), 'Surgery Consultation Room 2': ('HPBLT / Surgical Gastro Room 2', '50 hpblt surgical gastro'), 'Surgery Consultation Room 3': ('HPBLT / Surgical Gastro Room 3', '50 hpblt surgical gastro'), 'Surgery Consultation Room 4': ('HPBLT / Surgical Gastro Room 4', '50 hpblt surgical gastro'), 'Assessment & Waiting Area': ('Surgical Gastro Assessment & Waiting', '50 hpblt'), 'Onco Consultation Room 1': ('OPD (MDC) Room 1', '40 mdc opd'), 'Onco Consultation Room 2': ('OPD (MDC) Room 2', '40 mdc opd'), 'Onco Consultation Room 3': ('OPD (MDC) Room 3', '40 mdc opd'), 'Onco Consultation Room 4': ('OPD (MDC) Room 4', '40 mdc opd'), 'Onco Consultation Room 5': ('OPD (MDC) Room 5', '40 mdc opd'), 'Onco Consultation Room 6': ('OPD (MDC) Room 6', '40 mdc opd'), 'Onco Consultation Room 7': ('OPD (MDC) Room 7', '40 mdc opd'), 'GI Surgery Waiting Area': ('OPD (MDC) Waiting Area', '40 mdc opd'), 'GI Surgery Waiting Area 2': ('OPD (MDC) Waiting Area 2', '40 mdc opd'), 'Billing Counters': ('Billing Counters', '761'), 'Billing': ('Billing', '761'), 'Insurance Department': ('Insurance Department', '343 insurance'), 'Bariatric Surgery Room 1': ('Consultation Room 74A', '74'), 'Bariatric Surgery Room 2': ('Consultation Room 74B', '74'), 'Waiting Area (Bariatric)': ('OPD 74 Waiting Area', '74'), 'HPB & Liver Transplant Room 1': ('Consultation Room 70A', '70'), 'HPB & Liver Transplant Room 2': ('Consultation Room 70B', '70'), 'Waiting Area (HPB)': ('OPD 70 Waiting Area', '70'), 'Gastro Consultation Room 2': ('Paediatrics Room 1', '89 pediatrics child children'), 'Gastro Consultation Room 3': ('Paediatrics Room 2', '89 pediatrics child children'), 'SGE Consultation Room': ('Paediatrics Room 3', '89 pediatrics child children'), 'SGO Consultation Room': ('Paediatrics Room 4', '89 pediatrics child children'), 'Gastro Waiting Area': ('Paediatrics Waiting Area', '89 pediatrics child children'), 'Plastic Surgery Room 1': ('Orthopaedics Room 1', '80 ortho bone'), 'Plastic Surgery Room 2': ('Orthopaedics Room 2', '80 ortho bone'), 'Gastro Consultation Room 4': ('Orthopaedics Room 3', '80 ortho bone'), 'Gastro Consultation Room 5': ('Orthopaedics Room 4', '80 ortho bone'), 'Ortho Consultation Room': ('Orthopaedics Room 5', '80 ortho bone'), 'Scan Room (OG)': ('Scan Room 28', '28 scan fetal'), 'Endo Gynaecology': ('Fetal Medicine Room', '28 fetal'), 'HOD Room (Gastro)': ('Fetal Medicine Office', '28 fetal'), 'Gastro Consultation Room 1': ('Consultation Room 28', '28'), 'Consultation Room (OPD)': ('Consultation Room 25', '25'), 'OG Consultation Room 1': ('Obstetrics & Gynaecology Room 1', '99 og obg pregnancy'), 'OG Consultation Room 2': ('Obstetrics & Gynaecology Room 2', '99 og obg pregnancy'), 'OG Consultation Room 3': ('Obstetrics & Gynaecology Room 3', '99 og obg pregnancy'), 'OG Consultation Room 4': ('Obstetrics & Gynaecology Room 4', '99 og obg pregnancy'), 'OG Waiting Area': ('Obstetrics & Gynaecology Waiting Area', '99 og obg pregnancy'), 'Consultation Room (Casualty)': ('EMD Room 14', '14 emd emergency'), 'Consultation Room (Emergency)': ('EMD Room 15', '15 emd emergency'), 'X-Ray (640 mA)': ('X-Ray 1', 'x-ray xray'), 'X-Ray (300 mA)': ('X-Ray 2', 'x-ray xray'), 'X-Ray (800 mA)': ('X-Ray 3 & 4', 'x-ray xray'), 'Radiology Room': ('X-Ray 11', 'x-ray xray 11'), 'CT Scan': ('CT Scan', '8 ct'), 'MRI Scan': ('MRI Scan', '7 mri'), 'Ultrasound Room 3': ('Ultrasound Room 3', '9 ult usg scan'), 'Ultrasound Room 4': ('Ultrasound Room 4', '9 ult usg scan'), 'Mammography': ('Mammography', '10 mammo')}
@@ -286,7 +297,15 @@ for x0, y0, x1, y1, name, cat, side, pos in R:
     rooms.append(dict(code=code_of(name, used), floor_id='G', name_en=name, name_ta=TA.get(name, name), category=cat,
                       door_side=side, door_pos=pos, door_width=1.4 if min(w, d) > 2 else 1.0, link_group=None, keywords=kw,
                       room_no=None, searchable=cat not in ('service',), x=mx(x0), z=mz(y0), w=w, d=d))
+# Doors whose link to the corridor would otherwise cut through a neighbouring room
+# (found by src/__tests__/pathAudit.test.js with the app's own router).
+DOOR_FIX = {'Emergency Waiting': ('N', .7), 'Radiology Office': ('S', .5), 'Gastroenterology Room 1': ('W', .85),
+            'Neuro Surgery Room 2': ('E', .15), 'Neuro Surgery Room 4': ('W', .15), 'Shop': ('N', .15),
+            'CMO Room': ('W', .5), 'Billing Office': ('W', .5), 'Orthopaedics Room 2': ('W', .5)}
+for r in rooms:
+    if r['name_en'] in DOOR_FIX: r['door_side'], r['door_pos'] = DOOR_FIX[r['name_en']]
 walkways = [dict(floor_id='G', name=n, x=mx(x0), z=mz(y0), w=ml(x1 - x0), d=ml(y1 - y0)) for x0, y0, x1, y1, n in W]
+
 starts = [dict(code=c, floor_id='G', kind=k, name_en=n, name_ta=TA.get(n, n), x=mx(x), z=mz(y)) for c, k, n, x, y in P]
 outdoor = [dict(floor_id='G', kind=k, name=n, x=mx(x0), z=mz(y0), w=ml(x1 - x0), d=ml(y1 - y0)) for k, n, x0, y0, x1, y1 in O]
 

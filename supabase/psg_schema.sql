@@ -68,7 +68,7 @@ create table public.nav_start_points (
 create table public.nav_outdoor (
   id uuid primary key default gen_random_uuid(),
   floor_id text not null references public.nav_floors(id) on delete cascade,
-  kind text not null check (kind in ('plate','portico','driveway','ramp','lawn','courtyard','shaft','parking')),
+  kind text not null check (kind in ('plate','portico','driveway','ramp','lawn','courtyard','shaft','parking','path')),
   name text not null default '',
   x double precision not null, z double precision not null,
   w double precision not null check (w > 0), d double precision not null check (d > 0),

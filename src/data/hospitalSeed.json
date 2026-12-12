@@ -289,7 +289,7 @@
    "name_ta": "Emergency Waiting",
    "category": "emergency",
    "door_side": "N",
-   "door_pos": 0.5,
+   "door_pos": 0.7,
    "door_width": 1.0,
    "link_group": null,
    "keywords": "",
@@ -342,7 +342,7 @@
    "name_en": "CMO Room",
    "name_ta": "CMO Room",
    "category": "services",
-   "door_side": "E",
+   "door_side": "W",
    "door_pos": 0.5,
    "door_width": 1.0,
    "link_group": null,
@@ -810,7 +810,7 @@
    "name_en": "Radiology Office",
    "name_ta": "Radiology Office",
    "category": "services",
-   "door_side": "W",
+   "door_side": "S",
    "door_pos": 0.5,
    "door_width": 1.0,
    "link_group": null,
@@ -1584,7 +1584,7 @@
    "name_en": "Billing Office",
    "name_ta": "Billing Office",
    "category": "services",
-   "door_side": "S",
+   "door_side": "W",
    "door_pos": 0.5,
    "door_width": 1.0,
    "link_group": null,
@@ -1765,7 +1765,7 @@
    "name_ta": "Gastroenterology Room 1",
    "category": "opd",
    "door_side": "W",
-   "door_pos": 0.5,
+   "door_pos": 0.85,
    "door_width": 1.0,
    "link_group": null,
    "keywords": "59 gastrology gastro",
@@ -1963,7 +1963,7 @@
    "name_ta": "Neuro Surgery Room 2",
    "category": "opd",
    "door_side": "E",
-   "door_pos": 0.5,
+   "door_pos": 0.15,
    "door_width": 1.0,
    "link_group": null,
    "keywords": "69",
@@ -2053,7 +2053,7 @@
    "name_ta": "Neuro Surgery Room 4",
    "category": "opd",
    "door_side": "W",
-   "door_pos": 0.5,
+   "door_pos": 0.15,
    "door_width": 1.0,
    "link_group": null,
    "keywords": "69",
@@ -2268,8 +2268,8 @@
    "name_en": "Shop",
    "name_ta": "Shop",
    "category": "amenities",
-   "door_side": "E",
-   "door_pos": 0.5,
+   "door_side": "N",
+   "door_pos": 0.15,
    "door_width": 1.4,
    "link_group": null,
    "keywords": "",
@@ -2940,7 +2940,7 @@
    "x": 18.2,
    "z": -9.68,
    "w": 1.57,
-   "d": 12.14
+   "d": 8.04
   },
   {
    "floor_id": "G",
@@ -3029,6 +3029,46 @@
    "z": -6.4,
    "w": 6.3,
    "d": 1.31
+  },
+  {
+   "floor_id": "G",
+   "name": "MDC north entrance",
+   "x": 21.16,
+   "z": -5.25,
+   "w": 1.64,
+   "d": 4.92
+  },
+  {
+   "floor_id": "G",
+   "name": "Orthopaedics passage",
+   "x": -20.4,
+   "z": 4.1,
+   "w": 0.62,
+   "d": 2.3
+  },
+  {
+   "floor_id": "G",
+   "name": "Orthopaedics passage 2",
+   "x": -17.38,
+   "z": 4.1,
+   "w": 0.98,
+   "d": 2.3
+  },
+  {
+   "floor_id": "G",
+   "name": "Billing counter hall",
+   "x": -1.64,
+   "z": -1.64,
+   "w": 1.94,
+   "d": 4.92
+  },
+  {
+   "floor_id": "G",
+   "name": "Emergency reception hall",
+   "x": -22.37,
+   "z": -13.78,
+   "w": 2.0,
+   "d": 4.1
   },
   {
    "floor_id": "G",
@@ -3179,6 +3219,33 @@
   },
   {
    "floor_id": "G",
+   "kind": "path",
+   "name": "Footpath",
+   "x": -23.94,
+   "z": -7.81,
+   "w": 12.46,
+   "d": 0.92
+  },
+  {
+   "floor_id": "G",
+   "kind": "path",
+   "name": "Footpath",
+   "x": -24.01,
+   "z": -9.68,
+   "w": 0.98,
+   "d": 1.87
+  },
+  {
+   "floor_id": "G",
+   "kind": "path",
+   "name": "Footpath",
+   "x": -10.07,
+   "z": -6.4,
+   "w": 1.54,
+   "d": 1.48
+  },
+  {
+   "floor_id": "G",
    "kind": "lawn",
    "name": "Garden",
    "x": -2.76,
@@ -3324,6 +3391,15 @@
   {
    "floor_id": "G",
    "kind": "plate",
+   "name": "Spine north end",
+   "x": -8.63,
+   "z": -21.42,
+   "w": 3.08,
+   "d": 1.67
+  },
+  {
+   "floor_id": "G",
+   "kind": "plate",
    "name": "Radiology corridor end",
    "x": 19.94,
    "z": -14.69,
@@ -3347,6 +3423,15 @@
    "z": -6.49,
    "w": 6.49,
    "d": 1.51
+  },
+  {
+   "floor_id": "G",
+   "kind": "plate",
+   "name": "MDC north entrance",
+   "x": 21.06,
+   "z": -5.08,
+   "w": 1.84,
+   "d": 3.44
   }
  ],
  "events": []
