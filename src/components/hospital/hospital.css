@@ -1,0 +1,65 @@
+/* NaviSpace Hospital additions — built on the NaviSpace tokens (style.css). */
+.hLogo{font-size:20px;line-height:1.15;text-wrap:balance}
+
+/* Quick destination tiles (home sheet on phones, Directions panel on desktop) */
+.hTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hTile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:72px;padding:8px 4px;border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--tc) 30%,var(--line));background:color-mix(in srgb,var(--tc) 14%,var(--panel));color:var(--text);
+  font-size:11.5px;font-weight:700;line-height:1.15;text-align:center}
+.hTile:hover{background:color-mix(in srgb,var(--tc) 22%,var(--panel))}
+.hTileIcon{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--tc);color:#fff}
+.deskTiles{margin-top:4px}
+.deskTiles .hTile{min-height:64px;font-size:11px}
+.hHomeSheet{padding-top:12px}
+
+/* Doctors */
+.hDocAvatar{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;letter-spacing:.02em;
+  background:color-mix(in srgb,var(--blue) 22%,var(--panel2));color:var(--blue2);border:1px solid color-mix(in srgb,var(--blue) 35%,var(--line))}
+.hDocRow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 4px 8px 0}
+.hDocMain{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;text-align:left}
+.hDocText{min-width:0;display:flex;flex-direction:column;gap:2px}
+.hDocText b{font-size:14px}
+.hDocText small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.hDocText .hDocWhere{color:var(--blue2);font-weight:600}
+.hDocRow.compact .hDocAvatar{width:32px;height:32px;font-size:11.5px}
+.hChips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.hChips::-webkit-scrollbar{display:none}
+.mSearchRowIcon .hDocAvatar{width:30px;height:30px;font-size:11px}
+
+/* Room page */
+.hRoomDocs{display:flex;flex-direction:column;gap:10px}
+.hRoomDoc{display:flex;gap:10px;align-items:center}
+.hRoomDoc > span:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hRoomDoc small{font-size:12px;color:var(--muted)}
+.frontBtn{display:inline-flex;align-items:center;gap:6px}
+.arrDocs{margin:-4px 0 10px;font-size:12.5px;color:var(--blue2);font-weight:600;text-align:center}
+@media (max-width:380px){.hTile{font-size:10.5px;min-height:66px}.hTileIcon{width:30px;height:30px}}
+
+/* Booking entry points */
+img.hDocAvatar{object-fit:cover;padding:0}
+.srDir.hBook{background:var(--blue);color:#fff;border-color:var(--blue)}
+.hBookBar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.hBookBar button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border-radius:12px;border:1px solid color-mix(in srgb,var(--blue) 40%,var(--line));
+  background:color-mix(in srgb,var(--blue) 12%,var(--panel));color:var(--text);font-weight:700;font-size:13px}
+button.hRoomDoc{width:100%;background:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left;color:var(--text)}
+.hRoomBook{margin-left:auto;padding:5px 12px;border-radius:999px;background:var(--blue);color:#fff;font-size:12.5px;font-weight:700}
+.hDocRow{flex-wrap:wrap;row-gap:6px}
+.hDocMain{flex:1 1 210px}
+.hDocBtns{display:flex;gap:6px;margin-left:auto}
+.mSearchTiles{padding:4px 12px 8px}
+
+/* Events (camps, blood donation …) */
+.hEvent { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--ev) 9%, transparent); border: 1px solid color-mix(in srgb, var(--ev) 28%, transparent); margin: 8px 0; }
+.hEventIcon { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--ev); box-shadow: 0 4px 12px color-mix(in srgb, var(--ev) 40%, transparent); }
+.hEventText { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hEventText b { font-size: 15px; }
+.hEventKind { color: var(--ev); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 10.5px; display: flex; gap: 8px; align-items: center; }
+.hEventLive { background: var(--ev); color: #fff; padding: 1px 7px; border-radius: 999px; font-size: 10px; letter-spacing: .02em; animation: evPulse 1.6s ease-in-out infinite; }
+.hEventWhere { align-self: flex-start; display: inline-flex; gap: 4px; align-items: center; border: 0; background: none; padding: 2px 0; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.hEventWhere:disabled { cursor: default; }
+.hEventDesc { font-size: 12.5px; opacity: .8; }
+.hEvent .srDir { align-self: center; }
+@keyframes evPulse { 50% { opacity: .55; } }
+.evBanner { position: absolute; left: 50%; transform: translateX(-50%); top: 10px; z-index: 6; display: flex; gap: 8px; align-items: center; padding: 8px 14px; border-radius: 999px; background: var(--ev, #e5484d); color: #fff; font-weight: 600; font-size: 13px; border: 0; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evPin { display: inline-flex; gap: 6px; align-items: center; padding: 6px 11px; border-radius: 999px; border: 2px solid #fff; background: var(--ev); color: #fff; font: 600 12px/1.1 Inter, system-ui, sans-serif; white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,.28); cursor: pointer; animation: evBob 2.2s ease-in-out infinite; }
+@keyframes evBob { 50% { transform: translateY(-4px); } }

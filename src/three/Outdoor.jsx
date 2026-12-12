@@ -1,0 +1,216 @@
+// The building's floor plates (slab drawn only where the building is) and the
+// outdoor features round it, all from nav_outdoor: porticos (canopy on pillars),
+// the ramp (sloped deck with rails and arrows), the drop-off drive, lawns with
+// trees, the courtyard and duct grilles. Plus event pins. Every kind is merged or
+// instanced, so the whole outside adds a handful of draw calls.
+import React, { useMemo, useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
+import * as THREE from 'three';
+import { plates, outdoor, BOUNDS } from '../data/floors.js';
+import { tileTexture, floorText } from './textures.js';
+
+const noRay = () => null;
+const C = (h) => new THREE.Color(h);
+
+function quad(b, x0, y0, x1, y1, z, c, uv) {
+  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) {
+    b.pos.push(x, y, z); if (c) b.col.push(c.r, c.g, c.b); if (uv) b.uv.push(x / 2.2, y / 2.2);
+  }
+}
+function box(b, x0, y0, x1, y1, z0, z1, c, top) {
+  const f = (pts, cc) => { for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...pts[k]); b.col.push(cc.r, cc.g, cc.b); } };
+  f([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], top || c);
+  f([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], c);
+  f([[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]], c);
+  f([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], c);
+  f([[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]], c);
+}
+const geo = (b) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+  if (b.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+  if (b.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+  g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+};
+const buf = () => ({ pos: [], col: [], uv: [] });
+
+// ---- Floor plates -----------------------------------------------------------
+export function Plates({ floor, pal }) {
+  const { top, side } = useMemo(() => {
+    const t = buf(), s = buf(), edge = C(pal.slabEdge);
+    for (const p of plates.filter((x) => x.floor === floor)) {
+      quad(t, p.x0, p.y0, p.x1, p.y1, 0, null, true);
+      box(s, p.x0, p.y0, p.x1, p.y1, -0.5, -0.01, edge);
+    }
+    return { top: geo(t), side: geo(s) };
+  }, [floor, pal.slabEdge]);
+  useEffect(() => () => { top.dispose(); side.dispose(); }, [top, side]);
+  const tile = useMemo(() => tileTexture(pal.floor, pal.grout, [1, 1]), [pal]);   // UVs are world units / 2.2: one tile per 5.5 m
+  return (
+    <group>
+      <mesh geometry={side} raycast={noRay}><meshStandardMaterial vertexColors roughness={0.9} /></mesh>
+      <mesh geometry={top} receiveShadow raycast={noRay}><meshStandardMaterial map={tile} roughness={0.35} metalness={0.05} /></mesh>
+    </group>
+  );
+}
+
+// ---- Outdoor ----------------------------------------------------------------
+const COL = {
+  ground: C('#9cc285'), pave: C('#d9d3c6'), asphalt: C('#4a4f57'), line: C('#f4f1e8'), kerb: C('#c9c2b2'),
+  lawn: C('#7fb069'), court: C('#cfe0c0'), path: C('#e7e1d4'), grille: C('#5b6470'), ramp: C('#d8d0c0'), rail: C('#8f99a6'),
+  canopy: C('#f3f6f9'), pillar: C('#e6e1d7'), yellow: C('#f2c94c'),
+};
+const rnd = (i) => { const x = Math.sin(i * 91.7 + 7.3) * 43758.5453; return x - Math.floor(x); };
+
+export function buildOutdoor(floor) {
+  const b = buf(), roofs = buf(), trees = [], labels = [], arrows = [];
+  const items = outdoor.filter((o) => o.floor === floor);
+  const M = 8;
+  // Ground round the whole site, then a paved apron under the building outline.
+  quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
+  for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.055, COL.pave);
+  for (const o of items) {
+    const { x0, x1, y0, y1 } = o; const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const horiz = w >= d;
+    switch (o.kind) {
+      case 'driveway': {
+        quad(b, x0, y0, x1, y1, -0.045, COL.kerb);
+        quad(b, x0 + 0.12, y0 + 0.12, x1 - 0.12, y1 - 0.12, -0.04, COL.asphalt);
+        // dashed centre line and direction arrows along the drive
+        if (horiz) { for (let x = x0 + 1; x < x1 - 1; x += 1.6) quad(b, x, cy - 0.04, x + 0.8, cy + 0.04, -0.035, COL.line); for (let x = x0 + 2.5; x < x1 - 2; x += 5) arrows.push([x, cy - d / 4, 0], [x + 2.5, cy + d / 4, Math.PI]); }
+        else { for (let y = y0 + 1; y < y1 - 1; y += 1.6) quad(b, cx - 0.04, y, cx + 0.04, y + 0.8, -0.035, COL.line); }
+        labels.push({ text: (o.name || 'DRIVE').toUpperCase(), color: '#ffffff', x: cx, y: cy, w: Math.min(6, w * 0.4), d: 0.7, rot: horiz ? 0 : Math.PI / 2 });
+        break;
+      }
+      case 'lawn': {
+        quad(b, x0, y0, x1, y1, -0.05, COL.lawn);
+        const n = Math.max(2, Math.floor((w * d) / 7));
+        for (let i = 0; i < n; i++) trees.push([x0 + 0.6 + rnd(i + x0 * 3) * (w - 1.2), y0 + 0.6 + rnd(i * 7 + y0) * (d - 1.2), 0.7 + rnd(i) * 0.5]);
+        break;
+      }
+      case 'courtyard': {
+        quad(b, x0, y0, x1, y1, -0.05, COL.court);
+        quad(b, cx - 0.4, y0, cx + 0.4, y1, -0.045, COL.path);
+        quad(b, x0, cy - 0.4, x1, cy + 0.4, -0.045, COL.path);
+        for (const [tx, ty] of [[x0 + w * 0.22, y0 + d * 0.25], [x0 + w * 0.78, y0 + d * 0.25], [x0 + w * 0.22, y0 + d * 0.75], [x0 + w * 0.78, y0 + d * 0.75]]) trees.push([tx, ty, 0.9]);
+        labels.push({ text: (o.name || 'COURTYARD').toUpperCase(), color: '#3f6b35', x: cx, y: cy + d * 0.3, w: Math.min(5, w * 0.4), d: 0.6, rot: 0 });
+        break;
+      }
+      case 'shaft': {
+        quad(b, x0, y0, x1, y1, -0.04, COL.grille);
+        for (let x = x0 + 0.25; x < x1; x += 0.35) quad(b, x, y0 + 0.05, x + 0.06, y1 - 0.05, -0.035, COL.rail);
+        break;
+      }
+      case 'ramp': {
+        // Deck with anti-slip bands, rails on both sides and direction arrows.
+        const n = Math.max(6, Math.round((horiz ? w : d) / 0.9));
+        for (let i = 0; i < n; i++) {
+          const t0 = i / n, t1 = (i + 1) / n, top = i % 2 ? COL.ramp : COL.yellow.clone().lerp(COL.ramp, 0.55);
+          if (horiz) box(b, x0 + w * t0, y0, x0 + w * t1, y1, -0.06, 0.02, COL.kerb, top);
+          else box(b, x0, y0 + d * t0, x1, y0 + d * t1, -0.06, 0.02, COL.kerb, top);
+        }
+        if (horiz) { box(b, x0, y0, x1, y0 + 0.07, 0, 0.55, COL.rail); box(b, x0, y1 - 0.07, x1, y1, 0, 0.55, COL.rail); for (let x = x1 - 1.4; x > x0 + 0.8; x -= 2.4) arrows.push([x, cy, Math.PI]); }
+        else { box(b, x0, y0, x0 + 0.07, y1, 0, 0.55, COL.rail); box(b, x1 - 0.07, y0, x1, y1, 0, 0.55, COL.rail); }
+        labels.push({ text: 'RAMP', color: '#1b2a3c', x: cx + (horiz ? w * 0.3 : 0), y: cy, w: 1.6, d: Math.min(0.7, d * 0.5), rot: horiz ? 0 : Math.PI / 2, z: 0.05 });
+        break;
+      }
+      case 'portico': {
+        // Paved drop-off under a canopy held on pillars; the canopy is translucent so routes stay visible.
+        quad(b, x0, y0, x1, y1, -0.045, COL.pave);
+        quad(b, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, -0.04, C('#e9e4d9'));
+        const nx = Math.max(2, Math.round(w / 3.2)), ny = Math.max(2, Math.round(d / 3.2));
+        for (let i = 0; i < nx; i++) for (const yy of [y0 + 0.3, y1 - 0.3]) { const x = x0 + 0.3 + (i * (w - 0.6)) / (nx - 1); box(b, x - 0.16, yy - 0.16, x + 0.16, yy + 0.16, -0.05, 1.35, COL.pillar); }
+        for (let j = 1; j < ny - 1; j++) for (const xx of [x0 + 0.3, x1 - 0.3]) { const y = y0 + 0.3 + (j * (d - 0.6)) / (ny - 1); box(b, xx - 0.16, y - 0.16, xx + 0.16, y + 0.16, -0.05, 1.35, COL.pillar); }
+        box(roofs, x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 1.35, 1.47, COL.canopy);
+        labels.push({ text: (o.name || 'PORTICO').toUpperCase(), color: '#1b2a3c', x: cx, y: cy, w: Math.min(5, w * 0.7), d: Math.min(0.7, d * 0.3), rot: horiz ? 0 : Math.PI / 2 });
+        break;
+      }
+      case 'parking': {
+        quad(b, x0, y0, x1, y1, -0.045, COL.asphalt);
+        if (horiz) for (let x = x0 + 0.1; x < x1; x += 1.05) quad(b, x, y0 + 0.1, x + 0.05, y0 + d * 0.45, -0.04, COL.line);
+        labels.push({ text: 'PARKING', color: '#ffffff', x: cx, y: cy, w: Math.min(4, w * 0.5), d: 0.7, rot: horiz ? 0 : Math.PI / 2 });
+        break;
+      }
+      default:
+    }
+  }
+  return { ground: geo(b), roofs: geo(roofs), trees, labels, arrows };
+}
+
+const TREE = { trunk: new THREE.CylinderGeometry(0.07, 0.09, 0.6, 6).rotateX(Math.PI / 2), crown: new THREE.IcosahedronGeometry(0.55, 0) };
+const MAT = {
+  ground: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
+  roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false }),
+  trunk: new THREE.MeshStandardMaterial({ color: '#6b5236', roughness: 0.9 }),
+  crown: new THREE.MeshStandardMaterial({ color: '#3f7d4a', roughness: 0.9, flatShading: true }),
+  arrow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+};
+const ARROW = (() => { const s = new THREE.Shape(); s.moveTo(0.45, 0); s.lineTo(-0.15, 0.28); s.lineTo(-0.05, 0); s.lineTo(-0.15, -0.28); s.closePath(); return new THREE.ShapeGeometry(s); })();
+
+function Instances({ items, geometry, material, at }) {
+  const ref = useRef();
+  useEffect(() => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), z = new THREE.Vector3(0, 0, 1);
+    items.forEach((it, i) => { const [x, y, h, rot, k] = at(it); ref.current.setMatrixAt(i, m.compose(p.set(x, y, h), q.setFromAxisAngle(z, rot || 0), s.setScalar(k || 1))); });
+    ref.current.instanceMatrix.needsUpdate = true;
+  }, [items, at]);
+  if (!items.length) return null;
+  return <instancedMesh key={items.length} ref={ref} args={[geometry, material, items.length]} raycast={noRay} />;
+}
+const trunkAt = (t) => [t[0], t[1], 0.25 * t[2], 0, t[2]];
+const crownAt = (t) => [t[0], t[1], 0.95 * t[2], 0, t[2]];
+const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
+
+export function Outdoor({ floor }) {
+  const o = useMemo(() => buildOutdoor(floor), [floor]);
+  useEffect(() => () => { o.ground.dispose(); o.roofs.dispose(); }, [o]);
+  return (
+    <group raycast={noRay}>
+      <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} />
+      <mesh geometry={o.roofs} material={MAT.roof} raycast={noRay} renderOrder={4} />
+      <Instances items={o.trees} geometry={TREE.trunk} material={MAT.trunk} at={trunkAt} />
+      <Instances items={o.trees} geometry={TREE.crown} material={MAT.crown} at={crownAt} />
+      <Instances items={o.arrows} geometry={ARROW} material={MAT.arrow} at={arrowAt} />
+      {o.labels.map((l, i) => (
+        <mesh key={i} position={[l.x, l.y, l.z ?? -0.025]} rotation={[0, 0, l.rot]} raycast={noRay}>
+          <planeGeometry args={[l.w, l.d]} />
+          <meshBasicMaterial map={floorText(l.text, l.color, l.w, l.d)} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+// ---- Event pins ---------------------------------------------------------------
+// A pulsing ring on the block plus a floating tag; tapping it opens the block.
+function Pulse({ x, y, color }) {
+  const ref = useRef();
+  useFrame(({ clock }) => {
+    const t = (clock.elapsedTime % 1.8) / 1.8;
+    if (ref.current) { ref.current.scale.setScalar(0.6 + t * 1.6); ref.current.material.opacity = 0.65 * (1 - t); }
+  });
+  return (
+    <mesh ref={ref} position={[x, y, 0.08]} raycast={noRay} renderOrder={20}>
+      <ringGeometry args={[0.55, 0.8, 40]} />
+      <meshBasicMaterial color={color} transparent depthTest={false} />
+    </mesh>
+  );
+}
+export function EventPins({ floor, events, kinds, onPick }) {
+  const here = events.filter((e) => e.place && e.place.floor === floor && e.place.x != null);
+  return here.map((e) => {
+    const k = kinds(e);
+    return (
+      <group key={e.id}>
+        <Pulse x={e.place.x} y={e.place.y} color={k.color} />
+        <Html center position={[e.place.x, e.place.y, 1.9]} zIndexRange={[6, 4]}>
+          <button type="button" className="evPin" style={{ '--ev': k.color }} onClick={() => onPick?.(e.place.id)}>
+            <k.Icon size={14} aria-hidden="true" /> {e.title}
+          </button>
+        </Html>
+      </group>
+    );
+  });
+}

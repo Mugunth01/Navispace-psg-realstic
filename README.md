@@ -1,0 +1,50 @@
+# NaviSpace PSG — indoor navigation demo for PSG Super Speciality Hospital (Ground Floor)
+
+3D wayfinding for the PSG hospital ground floor, built on the NaviSpace map engine: FROM / TO route card,
+panda "follow me" guide, Standard · Street · Top views, shortest route always. No appointment booking.
+
+## What's in the box
+| Path | What it is |
+|---|---|
+| `src/` | Visitor app (React + react-three-fiber) |
+| `src/three/HospitalRooms.jsx` | Rooms merged into a few meshes, label atlas, furniture (waiting chairs, counters with staff and queues) |
+| `src/three/Outdoor.jsx` | Building plates, porticos, driveway, ramp, courtyards, lawns, event pins |
+| `src/components/hospital/EventsPanel.jsx` | Events tab (camps, blood donation …): "Happening now" and "Coming up" |
+| `public/admin/` | Admin: map block editor and events |
+| `scripts/psg_trace.py` | Traced ground floor (from the CAD plan + the on-site signage photo) → `src/data/hospitalSeed.json` and `supabase/hospital_seed.sql` (`npm run trace`) |
+| `supabase/psg_schema.sql` | Tables, RLS (public read, admin write via `is_admin()`) |
+| `src/__tests__/hospitalRouting.test.js` | Every start point × every block must route |
+
+## Run
+```bash
+npm install
+npm run dev        # http://localhost:5173   admin: /admin/
+npm test
+npm run build      # → dist/
+```
+
+## Supabase
+Project `navispace-psg` (ap-south-1). The app reads `nav_settings, nav_floors, nav_rooms, nav_walkways,
+nav_start_points, nav_outdoor, nav_events` over REST with the publishable key.
+Env vars (Netlify → Site settings → Environment variables, and `.env` locally):
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. The admin reads `public/admin/config.js`.
+
+**Admin login:** create the user in Supabase → Authentication → Users → Add user (Auto confirm), and keep
+its email in the `admins` table. Set Authentication → URL configuration → Site URL to the Netlify URL.
+
+## Admin
+- **Map blocks:** click a block (or search the list) → rename its label, change category, door side, search words.
+  Drag to move; drag the corner / edge handles to crop or resize. **+ New block** asks for label, category,
+  length × breadth in metres and drops it in the middle of the view to drag into place (its door faces the
+  nearest corridor). Delete asks twice. Corridors (the routing network) and entrance / QR points are edited the
+  same way. Nothing is live until **Save**.
+- **Events:** name, type (camp, blood donation, vaccination, awareness, screening, other), block, start and end,
+  details, show / hide. Live events show a pulsing pin on the block and in the Events tab; they disappear when they end.
+
+## Links
+`/?to=<block code>` opens a route to a block, `/?at=<start code>` sets the start (QR posters).
+
+## Scale
+1 map unit = 2.5 m. 156 blocks, 27 corridors, 6 entrances, outdoor features from the egress plan.
+Blocks added from the signage photo (lab block, blood bank, psychiatry wing) are at approximate positions —
+correct them in the admin.
