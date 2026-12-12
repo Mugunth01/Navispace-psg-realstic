@@ -2,7 +2,7 @@
 // destination, take a guided round of the floor, or stand in front of a shop.
 // Pure functions only (no three.js / React) so the tests can run them directly.
 import { walkwayGraph } from './routing.js';
-import { escalators, lifts } from '../data/floors.js';
+import { escalators, lifts, walkRects } from '../data/floors.js';
 
 // Distance between viewpoints, in scene units (1 unit = METRES_PER_UNIT metres).
 export const ROAM_STEP = 2;
@@ -206,7 +206,7 @@ export function shopFace(d) {
   return best;
 }
 
-export const FRONT_EYE_Z = 1.3;     // above the 0.9 high blocks opposite, so nothing hides the facade
+export const FRONT_EYE_Z = 0.62;    // a person's eye height (walls are 0.9 = 2.25 m): you see the door and its name plate
 export const FRONT_FOV = 78;
 const FRONT_FOV_WIDE = 96;   // widest lens used when an escalator forces a closer stand
 const STORE_HEIGHT = 0.9;
@@ -240,8 +240,12 @@ export function frontViewPose(d, aspect = 1.6) {
   const hfov = 2 * Math.atan(Math.tan((FRONT_FOV * Math.PI) / 360) * ar);
   const ideal = Math.min(9, Math.max(2.4, (face.L / 2 / Math.tan(hfov / 2)) * 1.1 + 0.6));
   const at = (dist) => [face.mid[0] + face.nx * dist, face.mid[1] + face.ny * dist];
-  let dist = ideal;
-  while (dist > 2.4 && !sightClear(at(dist), face.mid)) dist = Math.max(2.4, dist - 0.3);
+  // Stand in the corridor (or open hall) in front of the door, never inside the block opposite.
+  const inWalk = (p) => walkRects.some((r) => r.floor === d.floor && p[0] > r.x0 + 0.12 && p[0] < r.x1 - 0.12 && p[1] > r.y0 + 0.12 && p[1] < r.y1 - 0.12);
+  let room = 0.5;
+  for (let t = 0.5; t <= ideal; t += 0.1) { if (inWalk(at(t))) room = t; else if (t > 0.8) break; }
+  let dist = Math.max(0.9, Math.min(ideal, room, 2.2));
+  while (dist > 0.9 && !sightClear(at(dist), face.mid)) dist = Math.max(0.9, dist - 0.3);
   // vertical lens needed to keep the whole frontage in frame from this (possibly closer) spot
   let fov = FRONT_FOV;
   if (dist < ideal - 0.01) {
@@ -252,7 +256,7 @@ export function frontViewPose(d, aspect = 1.6) {
     point: at(dist),
     heading: Math.atan2(-face.ny, -face.nx),
     eyeZ: FRONT_EYE_Z,
-    pitch: -Math.atan((FRONT_EYE_Z - STORE_HEIGHT * 0.55) / dist),
+    pitch: -0.06,   // level, a touch down: door and name plate sit in the middle of the picture
     fov,
   };
 }

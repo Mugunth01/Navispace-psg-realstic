@@ -28,7 +28,7 @@
   const T = t => "nav_" + t;
 
   const svg = $("plan");
-  const A = { sb: null, user: null, data: null, orig: null, floor: null, sel: null, vb: null, drag: null, confirmDel: false, mode: "layout", blockQ: "", showWalk: true, ev: null, events: [] };
+  const A = { qr: null, sb: null, user: null, data: null, orig: null, floor: null, sel: null, vb: null, drag: null, confirmDel: false, mode: "layout", blockQ: "", showWalk: true, ev: null, events: [] };
 
   function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), bad ? 6000 : 3200); }
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)));
@@ -155,12 +155,17 @@
   /* ---------- mode ---------- */
   function setMode(m) {
     A.mode = m;
-    for (const k of ["layout", "events"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
+    for (const k of ["layout", "events", "qr"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
     $("layoutTools").hidden = m !== "layout"; $("ftabs").hidden = m !== "layout"; $("save").hidden = m !== "layout";
     if (m === "events") renderEvents();
+    if (m === "qr") renderQr();
   }
   $("m-layout").addEventListener("click", () => setMode("layout"));
   $("m-events").addEventListener("click", () => setMode("events"));
+  $("m-qr").addEventListener("click", () => {
+    if (A.data && changes().count) { toast("Save or undo your map changes first.", true); return; }
+    setMode("qr");
+  });
 
   /* ---------- toolbar ---------- */
   function renderTabs() { $("ftabs").innerHTML = A.data.floors.map(f => `<button data-f="${esc(f.id)}" aria-pressed="${f.id === A.floor}">${esc(f.name_en)}</button>`).join(""); }
@@ -448,6 +453,129 @@
       const { data, error } = await q;
       if (error) { $("ev-err").textContent = "Save failed: " + error.message; return; }
       A.ev = data; toast(ev.active ? "Event published. Visitors see it on the map and in the Events tab." : "Event saved (hidden from visitors)."); loadEvents();
+    }
+  });
+
+
+  /* ---------- QR codes ---------- */
+  // A QR point is a start point (kind "kiosk") on the corridor in front of the block the poster is
+  // pasted next to. Scanning opens the visitor map with that spot as "You are here", zoomed in on it.
+  const scanUrl = code => new URL("../?at=" + encodeURIComponent(code), location.href).href;
+  const qrPoints = () => A.data.start_points.filter(p => p.kind === "kiosk");
+  function corridorSpot(room) {
+    const d = doorInfo(room), o = OUT[room.door_side] || [0, 0], p = { x: d.x + o[0] * 0.3, z: d.z + o[1] * 0.3 };
+    let best = null;
+    for (const w of A.data.walkways.filter(w => w.floor_id === room.floor_id)) {
+      const horiz = w.w >= w.d;
+      const a = horiz ? { x: w.x, z: w.z + w.d / 2 } : { x: w.x + w.w / 2, z: w.z }, b = horiz ? { x: w.x + w.w, z: w.z + w.d / 2 } : { x: w.x + w.w / 2, z: w.z + w.d };
+      const L2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2, t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / L2)) : 0;
+      const q = { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z) }, dist = Math.hypot(q.x - p.x, q.z - p.z);
+      if (!best || dist < best.dist) best = { ...q, dist };
+    }
+    return best && best.dist < 4 ? { x: r2(best.x), z: r2(best.z) } : { x: r2(p.x), z: r2(p.z) };
+  }
+  const nearestRoom = pt => {
+    const named = /^near\s+(.+)$/i.exec(pt.name_en || "");
+    const byName = named && A.data.rooms.find(r => r.name_en.toLowerCase() === named[1].trim().toLowerCase());
+    if (byName) return byName;
+    let best = null;
+    for (const r of A.data.rooms.filter(r => r.floor_id === pt.floor_id && !NOT_ROUTED.has(r.category))) {
+      const d = doorInfo(r), dist = Math.hypot(d.x - pt.x, d.z - pt.z);
+      if (!best || dist < best.dist) best = { r, dist };
+    }
+    return best ? best.r : null;
+  };
+  function renderQr() {
+    if (!A.data) return;
+    const q = ($("qq").value || "").trim().toLowerCase();
+    const rows = qrPoints().filter(p => !q || [p.name_en, p.code, nearestRoom(p)?.name_en].some(x => String(x || "").toLowerCase().includes(q)));
+    $("qbody").innerHTML = rows.map(p => `<tr data-qr="${p.id}" class="${A.qr?.id === p.id ? "on" : ""}"><td><b>${esc(p.name_en)}</b></td><td>${esc(nearestRoom(p)?.name_en || "—")}</td><td><small class="mono">?at=${esc(p.code)}</small></td></tr>`).join("")
+      || `<tr><td colspan="3" class="muted">No QR codes yet. Press <b>+ New QR code</b>, pick the block the poster will be pasted next to, and print it.</td></tr>`;
+    renderQrPanel();
+  }
+  function renderQrPanel() {
+    const el = $("qinsp"), p = A.qr;
+    if (!p) {
+      el.innerHTML = `<h3>QR codes</h3><p class="hint">Print a QR poster for a wall, pillar or reception desk. A visitor who scans it sees the map with <b>You are here</b> at that spot, zoomed in on it, and can search where to go from there.</p><button class="save" id="qr-new">+ New QR code</button>`;
+      return;
+    }
+    if (p === "new") {
+      const rooms = A.data.rooms.filter(r => !NOT_ROUTED.has(r.category)).sort((a, b) => a.name_en.localeCompare(b.name_en, undefined, { numeric: true }));
+      el.innerHTML = `<h3>New QR code</h3>
+        <label class="field"><span class="lbl">Where will the poster be pasted? Next to… *</span><input type="search" id="qr-rq" class="bsearch" placeholder="Type to filter, e.g. Billing, Lift, Pharmacy">
+          <select id="qr-room" size="8">${rooms.map(r => opt(r.code, "", r.name_en)).join("")}</select></label>
+        <label class="field"><span class="lbl">Text on the poster</span><input type="text" id="qr-name" placeholder="e.g. Near Billing Counters" maxlength="60"></label>
+        <p class="hint">The QR point is placed on the corridor in front of the chosen block's door. You can fine-tune it later in <b>Map blocks</b>.</p>
+        <p class="err" id="qr-err"></p>
+        <div class="row"><button class="save" id="qr-make">Generate QR</button><button class="tbtn" id="qr-cancel">Cancel</button></div>`;
+      return;
+    }
+    el.innerHTML = `<h3>${esc(p.name_en)}</h3>
+      <canvas id="qr-poster" class="qrPoster" width="1240" height="1754" aria-label="QR poster preview"></canvas>
+      <p class="hint mono qrLink">${esc(scanUrl(p.code))}</p>
+      <div class="row"><button class="save" id="qr-dl">Download poster (PNG)</button><button class="tbtn" id="qr-print">Print</button></div>
+      <div class="row"><a class="tbtn" href="${esc(scanUrl(p.code))}" target="_blank" rel="noopener">Test the link</a><button class="danger${A.confirmDel ? " sure" : ""}" id="qr-del">${A.confirmDel ? "Click again to delete" : "Delete"}</button></div>`;
+    drawPoster($("qr-poster"), p);
+  }
+  function drawPoster(cv, p) {
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height, near = nearestRoom(p);
+    const qr = qrcode(0, "M"); qr.addData(scanUrl(p.code)); qr.make();
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#1f3b5c"; g.fillRect(0, 0, W, 230);
+    g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "700 64px Inter, system-ui, sans-serif"; g.fillText(A.data.settings.hospital_name || "Hospital map", W / 2, 95, W - 120);
+    g.font = "500 38px Inter, system-ui, sans-serif"; g.fillText("Indoor map & directions", W / 2, 170);
+    g.fillStyle = "#e5484d"; g.beginPath(); g.arc(W / 2, 330, 34, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#14213d"; g.font = "800 92px Inter, system-ui, sans-serif"; g.fillText("You are here", W / 2, 450);
+    g.fillStyle = "#3d4b5f"; g.font = "600 50px Inter, system-ui, sans-serif"; g.fillText(p.name_en, W / 2, 545, W - 120);
+    const n = qr.getModuleCount(), size = 760, cell = Math.floor(size / (n + 8)), qs = cell * (n + 8), x0 = (W - qs) / 2, y0 = 610;
+    g.fillStyle = "#ffffff"; g.fillRect(x0, y0, qs, qs); g.fillStyle = "#000000";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(x0 + (c + 4) * cell, y0 + (r + 4) * cell, cell, cell);
+    g.strokeStyle = "#1f3b5c"; g.lineWidth = 6; g.strokeRect(x0 - 3, y0 - 3, qs + 6, qs + 6);
+    g.fillStyle = "#14213d"; g.font = "700 52px Inter, system-ui, sans-serif"; g.fillText("Scan with your phone camera", W / 2, y0 + qs + 85);
+    g.fillStyle = "#3d4b5f"; g.font = "500 38px Inter, system-ui, sans-serif";
+    g.fillText("See the map from this spot and get walking", W / 2, y0 + qs + 150); g.fillText("directions to any department.", W / 2, y0 + qs + 198);
+    g.fillStyle = "#eef2f7"; g.fillRect(0, H - 110, W, 110);
+    g.fillStyle = "#6b7a8f"; g.font = "500 30px Inter, system-ui, sans-serif"; g.fillText(`QR ${p.code}${near ? " · next to " + near.name_en : ""} · NaviSpace`, W / 2, H - 55, W - 80);
+  }
+  $("qq").addEventListener("input", renderQr);
+  $("add-qr").addEventListener("click", () => { A.qr = "new"; A.confirmDel = false; renderQr(); });
+  $("qbody").addEventListener("click", e => { const tr = e.target.closest("[data-qr]"); if (!tr) return; A.qr = qrPoints().find(p => p.id === tr.dataset.qr); A.confirmDel = false; renderQr(); });
+  $("qinsp").addEventListener("input", e => {
+    if (e.target.id === "qr-rq") { const q = e.target.value.trim().toLowerCase(); [...$("qr-room").options].forEach(o => (o.hidden = !!q && !o.text.toLowerCase().includes(q))); }
+  });
+  $("qinsp").addEventListener("change", e => {
+    if (e.target.id === "qr-room") { const n = $("qr-name"); const r = A.data.rooms.find(x => x.code === e.target.value); if (r && (!n.value || n.dataset.auto)) { n.value = "Near " + r.name_en; n.dataset.auto = "1"; } }
+    if (e.target.id === "qr-name") delete e.target.dataset.auto;
+  });
+  $("qinsp").addEventListener("click", async e => {
+    if (e.target.closest("#qr-new")) { A.qr = "new"; return renderQr(); }
+    if (e.target.closest("#qr-cancel")) { A.qr = null; return renderQr(); }
+    if (e.target.closest("#qr-make")) {
+      const room = A.data.rooms.find(x => x.code === $("qr-room").value), name = $("qr-name").value.trim() || (room ? "Near " + room.name_en : "");
+      if (!room) { $("qr-err").textContent = "Pick the block the poster will be pasted next to."; return; }
+      const spot = corridorSpot(room);
+      const row = { id: uid(), code: uniqueCode(slug("qr-" + room.code), "start_points"), floor_id: room.floor_id, kind: "kiosk", name_en: name, name_ta: "", x: spot.x, z: spot.z };
+      const { error } = await A.sb.from("nav_start_points").insert(row);
+      if (error) { $("qr-err").textContent = "Could not create: " + error.message; return; }
+      if (!A.data.start_points.some(x => x.id === row.id)) A.data.start_points.push(row);
+      if (!A.orig.start_points.some(x => x.id === row.id)) A.orig.start_points.push({ ...row });
+      A.qr = row; toast("QR code created. Download or print the poster."); return renderQr();
+    }
+    if (e.target.closest("#qr-dl")) {
+      const a = document.createElement("a"); a.download = `QR-${A.qr.code}.png`; a.href = $("qr-poster").toDataURL("image/png"); a.click(); return;
+    }
+    if (e.target.closest("#qr-print")) {
+      const w = window.open("", "_blank"); if (!w) { toast("Allow pop-ups to print.", true); return; }
+      w.document.write(`<title>QR ${esc(A.qr.code)}</title><style>@page{size:A5;margin:0}body{margin:0}img{width:100%;display:block}</style><img src="${$("qr-poster").toDataURL("image/png")}" onload="setTimeout(()=>print(),200)">`);
+      w.document.close(); return;
+    }
+    if (e.target.closest("#qr-del")) {
+      if (!A.confirmDel) { A.confirmDel = true; return renderQrPanel(); }
+      const { error } = await A.sb.from("nav_start_points").delete().eq("id", A.qr.id);
+      if (error) return toast("Delete failed: " + error.message, true);
+      A.data.start_points = A.data.start_points.filter(p => p.id !== A.qr.id); A.orig.start_points = A.orig.start_points.filter(p => p.id !== A.qr.id);
+      A.qr = null; A.confirmDel = false; toast("QR code deleted. Remove the printed poster too."); renderQr(); renderPlan();
     }
   });
 

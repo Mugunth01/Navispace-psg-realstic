@@ -13,6 +13,7 @@
   <div class="mode" role="group" aria-label="Section">
     <button id="m-layout" aria-pressed="true">Map blocks</button>
     <button id="m-events" aria-pressed="false">Events</button>
+    <button id="m-qr" aria-pressed="false">QR codes</button>
   </div>
   <nav class="ftabs" id="ftabs" aria-label="Floors"></nav>
   <div class="tools" id="layoutTools">
@@ -47,6 +48,17 @@
   <aside class="insp" id="einsp"></aside>
 </main>
 
+<main class="docs" id="qrView" hidden>
+  <section class="dlist">
+    <div class="dtools">
+      <input id="qq" type="search" placeholder="Search QR codes…" aria-label="Search QR codes">
+      <button class="tbtn primaryish" id="add-qr">+ New QR code</button>
+    </div>
+    <table class="dtable"><thead><tr><th>Poster text</th><th>Placed near</th><th>Scan link</th></tr></thead><tbody id="qbody"></tbody></table>
+  </section>
+  <aside class="insp" id="qinsp"></aside>
+</main>
+
 <div class="modal" id="newBlock" hidden>
   <form class="lcard" id="nbForm">
     <h2>New block</h2>
@@ -76,6 +88,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="qrcode.js"></script>
 <script src="config.js"></script>
 <script src="admin.js"></script>
 </body>

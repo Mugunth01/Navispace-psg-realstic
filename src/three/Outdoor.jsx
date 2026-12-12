@@ -58,7 +58,7 @@ export function Plates({ floor, pal }) {
 
 // ---- Outdoor ----------------------------------------------------------------
 const COL = {
-  ground: C('#9cc285'), pave: C('#d9d3c6'), asphalt: C('#4a4f57'), line: C('#f4f1e8'), kerb: C('#c9c2b2'),
+  ground: C('#262c34'), pave: C('#d9d3c6'), asphalt: C('#3f4650'), line: C('#f4f1e8'), kerb: C('#7d858f'),
   lawn: C('#7fb069'), court: C('#cfe0c0'), path: C('#e7e1d4'), grille: C('#5b6470'), ramp: C('#d8d0c0'), rail: C('#8f99a6'),
   canopy: C('#f3f6f9'), pillar: C('#e6e1d7'), yellow: C('#f2c94c'),
 };
@@ -97,7 +97,7 @@ function toRoad(b, x0, y0, x1, y1) {
 export function buildOutdoor(floor) {
   const b = buf(), roofs = buf(), labels = [], arrows = [];
   const items = outdoor.filter((o) => o.floor === floor);
-  const M = ROAD.gap + ROAD.foot + ROAD.w + 4;
+  const M = 160;   // dark ground right out to the horizon
   // Ground round the whole site, then a paved apron under the building outline.
   quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
   campusRoad(b, arrows);

@@ -4,7 +4,7 @@ import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
-  floorVoids, walkwaySegments, kiosks, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates,
+  floorVoids, walkwaySegments, kiosks, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -322,8 +322,8 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
       setFov(mode === 'lift' ? LIFT_FOV : FOV_Y_DEG);
       if (first.current && mode === 'overview' && controls) {
         // Opening fly-in: start high above the site, then sweep down to the framed view.
-        camera.position.set(goal.target[0] + 6, goal.target[1] - 26, 150);
-        controls.target.set(goal.target[0], goal.target[1] + 6, 0); controls.update();
+        camera.position.set(SHELL.cx, SHELL.cy - 0.5, 150);     // straight above the middle of the site
+        controls.target.set(SHELL.cx, SHELL.cy, 0); controls.update();
         go(goal, false, 2200);
       } else go(goal, first.current || mode === 'lift' || prevMode === 'lift');
       if (controls) first.current = false;      // controls arrive a frame later: keep the fly-in for that run
@@ -1570,7 +1570,7 @@ const Scene = forwardRef(function Scene({
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
   return (
-    <Canvas shadows flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 300 }} gl={{ antialias: true }}>
+    <Canvas shadows flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[pal.bg]} />
       <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
       <directionalLight castShadow position={[-12, -16, 40]} intensity={pal.sun}
@@ -1605,14 +1605,14 @@ const Scene = forwardRef(function Scene({
       {entrances.map((e, i) => {
         const o = { W: [-1.4, 0], E: [1.4, 0], S: [0, -1.4], N: [0, 1.4] }[e.side] || [0, 0];
         return (
-          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor ? 'block' : 'none', pointerEvents: 'none', background: '#0e9f4f', color: '#fff', fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
+          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId ? 'block' : 'none', pointerEvents: 'none', background: '#0e9f4f', color: '#fff', fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
             {e.name}
           </Html>
         );
       })}
 
       {events?.length > 0 && !navigating && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
-      <YouAreHere point={youAreHere} label={youLabel} />
+      <YouAreHere point={fp ? null : youAreHere} label={youLabel} />
       {/* Keep the mascot mounted across walk/transit transitions. React 19 + drei
           <Html> can throw removeChild when this subtree is conditionally mounted
           while the Canvas scene is reconciling. Visibility is safer than unmounting. */}
@@ -1638,7 +1638,7 @@ const Scene = forwardRef(function Scene({
         enablePan={!inCabin}
         minAzimuthAngle={-Infinity} maxAzimuthAngle={Infinity}
         minPolarAngle={inCabin ? 1.05 : 0.02} maxPolarAngle={inCabin ? 1.75 : 1.45}
-        minDistance={inCabin ? 1.0 : atExit ? 2 : walking ? WALK_MIN_DIST : 6} maxDistance={inCabin ? 1.6 : walking ? WALK_MAX_DIST : 120} zoomToCursor={!inCabin && !walking} />
+        minDistance={inCabin ? 1.0 : atExit ? 2 : walking ? WALK_MIN_DIST : 6} maxDistance={inCabin ? 1.6 : walking ? WALK_MAX_DIST : 220} zoomToCursor={!inCabin && !walking} />
     </Canvas>
   );
 });

@@ -74,7 +74,7 @@ export const FOV_Y_DEG = 32;
 // middle of what you can actually see.
 export function fitBoundsDistance({
   width, height, topInset = 0, polarRad, halfX, halfY, fill = 0.68,
-  height3d = BUILDING_HEIGHT, fovYDeg = FOV_Y_DEG, minDistance = 9, maxDistance = 120,
+  height3d = BUILDING_HEIGHT, fovYDeg = FOV_Y_DEG, minDistance = 9, maxDistance = 220,
 }) {
   if (!width || !height) return 40;
   const tan = Math.tan((fovYDeg * DEG) / 2);

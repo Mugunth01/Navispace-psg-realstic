@@ -6,6 +6,7 @@
 import React, { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { labelAtlas } from './textures.js';
+import { walkwayGraph } from '../utils/routing.js';
 
 export const ROOM_WALL_H = 0.9;
 const WALL_T = 0.09;          // wall thickness
@@ -68,8 +69,10 @@ function pieces(a, b, door) {
   return [[a, t - half], [t + half, b]].filter(([p, q]) => q - p > 0.04);
 }
 
+const FRAME = new THREE.Color('#5b6675'), LEAF = new THREE.Color('#c79a6b'), LEAF_TOP = new THREE.Color('#a87d52');
+
 export function buildRooms(stores, wallColor) {
-  const solid = newBuf(), glass = newBuf(), pick = newBuf(), owner = [];
+  const solid = newBuf(), glass = newBuf(), pick = newBuf(), owner = [], signs = [];
   const wall = new THREE.Color(wallColor), cap = new THREE.Color(wallColor).multiplyScalar(0.86);
   const rooms = stores.map((d) => {
     const x0 = d.x - d.w / 2 + INSET, x1 = d.x + d.w / 2 - INSET, y0 = d.y - d.d / 2 + INSET, y1 = d.y + d.d / 2 - INSET;
@@ -119,12 +122,25 @@ export function buildRooms(stores, wallColor) {
         const L = s.b - s.a, m = (s.a + s.b) / 2;
         if (s.horiz) pushBox(solid, m, s.at, H - LINTEL_H / 2, L, T * 1.3, LINTEL_H, lintel);
         else pushBox(solid, s.at, m, H - LINTEL_H / 2, T * 1.3, L, LINTEL_H, lintel);
+        // A real doorway: dark frame (two jambs), a door leaf standing open into the room,
+        // and a small name plate on the corridor side above the opening.
+        const half = Math.min(DOOR_W, L * 0.5) / 2, t = Math.max(s.a + half, Math.min(s.b - half, ds.t));
+        const out = { S: -1, N: 1, W: -1, E: 1 }[k];                   // corridor side of this wall
+        const inward = -out, jh = H - LINTEL_H, J = 0.05;
+        for (const e of [t - half, t + half]) {
+          if (s.horiz) pushBox(solid, e, s.at, jh / 2, J, T * 1.5, jh, FRAME);
+          else pushBox(solid, s.at, e, jh / 2, T * 1.5, J, jh, FRAME);
+        }
+        const leafW = half * 2 - 0.08, lz = jh * 0.92;
+        if (s.horiz) pushBox(solid, t - half + 0.04, s.at + inward * (leafW / 2 + h2), lz / 2, 0.035, leafW, lz, LEAF, LEAF_TOP);
+        else pushBox(solid, s.at + inward * (leafW / 2 + h2), t - half + 0.04, lz / 2, leafW, 0.035, lz, LEAF, LEAF_TOP);
+        signs.push({ name: d.name || '', horiz: s.horiz, at: s.at + out * (T * 0.65 + 0.012), t, out, w: Math.min(1.1, Math.max(0.7, half * 2 + 0.25)) });
       }
     }
     pushQuad(pick, x0, y0, x1, y1, H, null);
     owner.push(idx);
   });
-  return { solid: toGeo(solid), glass: toGeo(glass), pick: toGeo(pick), owner, rooms };
+  return { solid: toGeo(solid), glass: toGeo(glass), pick: toGeo(pick), owner, rooms, signs };
 }
 
 // Labels: the floor's room names in one atlas texture.
@@ -135,12 +151,41 @@ export function buildLabels(rooms) {
   labelled.forEach((r, i) => {
     const u = atlas.rects[i];
     if (!u) return;
-    const z = r.d.decor ? 0.42 : ROOM_WALL_H + 0.03;
-    const w = (r.x1 - r.x0) * 0.47, h = (r.y1 - r.y0) * 0.47, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    const z = r.d.decor ? 0.42 : OPEN_RE.test(r.d.name || '') ? 0.03 : ROOM_WALL_H + 0.03;   // open halls: name painted on the floor
+    const k = z < 0.1 ? 0.3 : 0.47;   // floor-painted names in open halls are smaller, so they never fill a street-level view
+    const w = (r.x1 - r.x0) * k, h = (r.y1 - r.y0) * k, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
     pushQuad(lab, cx - w, cy - h, cx + w, cy + h, z, null);
     lab.uv.push(u.u0, u.v0, u.u1, u.v0, u.u1, u.v1, u.u0, u.v0, u.u1, u.v1, u.u0, u.v1);
   });
   return { geo: toGeo(lab), texture: atlas.texture };
+}
+
+// Door name plates: one small atlas, one plate per room, on the lintel above the door.
+const SIGN_PX = [512, 72], SIGN_COLS = 4;
+export function buildDoorSigns(signs) {
+  if (!signs.length) return null;
+  const rows = Math.ceil(signs.length / SIGN_COLS);
+  const cv = document.createElement('canvas'); cv.width = SIGN_PX[0] * SIGN_COLS; cv.height = SIGN_PX[1] * rows;
+  const g = cv.getContext('2d');
+  const geo = newBuf();
+  signs.forEach((sg, i) => {
+    const cx = (i % SIGN_COLS) * SIGN_PX[0], cy = Math.floor(i / SIGN_COLS) * SIGN_PX[1];
+    g.fillStyle = '#1f3b5c'; g.fillRect(cx, cy, SIGN_PX[0], SIGN_PX[1]);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = 38; g.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+    while (fs > 18 && g.measureText(sg.name).width > SIGN_PX[0] - 28) { fs -= 2; g.font = `700 ${fs}px Inter, system-ui, sans-serif`; }
+    g.fillText(sg.name, cx + SIGN_PX[0] / 2, cy + SIGN_PX[1] / 2 + 2, SIGN_PX[0] - 24);
+    const u0 = cx / cv.width, u1 = (cx + SIGN_PX[0]) / cv.width, v1 = 1 - cy / cv.height, v0 = 1 - (cy + SIGN_PX[1]) / cv.height;
+    // Vertical plate facing the corridor; reading left-to-right from the corridor side.
+    const hw = sg.w / 2, z0 = ROOM_WALL_H - LINTEL_H - 0.01, z1 = z0 + sg.w * (SIGN_PX[1] / SIGN_PX[0]);
+    let P;
+    if (sg.horiz) { const y = sg.at, a = sg.out > 0 ? [sg.t + hw, sg.t - hw] : [sg.t - hw, sg.t + hw]; P = [[a[0], y, z0], [a[1], y, z0], [a[1], y, z1], [a[0], y, z1]]; geo.nor.push(...Array(6).fill([0, sg.out, 0]).flat()); }
+    else { const x = sg.at, a = sg.out > 0 ? [sg.t - hw, sg.t + hw] : [sg.t + hw, sg.t - hw]; P = [[x, a[0], z0], [x, a[1], z0], [x, a[1], z1], [x, a[0], z1]]; geo.nor.push(...Array(6).fill([sg.out, 0, 0]).flat()); }
+    for (const k of [0, 1, 2, 0, 2, 3]) geo.pos.push(...P[k]);
+    geo.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+  });
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true;
+  return { geo: toGeo(geo), texture: tex };
 }
 
 // ---- Furniture -------------------------------------------------------------
@@ -166,7 +211,46 @@ const FC = {
   scrub: new THREE.Color('#2a9d8f'), coat: new THREE.Color('#f5f7fa'), skin: new THREE.Color('#8d5a3c'), sign: new THREE.Color('#1f4e79'),
 };
 
-export function buildFurniture(rooms) {
+// Clear lines through open halls: every corridor centre line, plus the short link from each
+// door to its nearest centre line, keeps an aisle so the route never runs over a chair.
+const AISLE = 0.36;
+const segDist = (p, [a, b]) => {
+  const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
+  return Math.hypot(a[0] + t * (b[0] - a[0]) - p[0], a[1] + t * (b[1] - a[1]) - p[1]);
+};
+function aisleLines(rooms, segs) {
+  const lines = [...segs];
+  for (const r of rooms) {
+    const dr = r.d.door; if (!dr) continue;
+    if (r.d.spur) { lines.push([dr, r.d.spur]); continue; }      // the router's own door link
+    let best = null;
+    for (const sg of segs) {
+      const [a, b] = sg, L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+      const t = L2 ? Math.max(0, Math.min(1, ((dr[0] - a[0]) * (b[0] - a[0]) + (dr[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
+      const q = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], dd = Math.hypot(q[0] - dr[0], q[1] - dr[1]);
+      if (!best || dd < best.d) best = { q, d: dd };
+    }
+    if (best && best.d < 1.3) lines.push([dr, best.q]);
+  }
+  return lines;
+}
+
+// Every edge of the routing graph (corridor centre lines and their joins).
+export function graphEdges(floor) {
+  const g = walkwayGraph(floor), out = [];
+  for (const [u, list] of g.adj) for (const [v] of list) if (u < v) out.push([g.nodes.get(u), g.nodes.get(v)]);
+  return out;
+}
+
+export function buildFurniture(rooms, segs = []) {
+  const all = buildFurnitureRaw(rooms);
+  if (!segs.length) return all;
+  const lines = aisleLines(rooms, segs);
+  return all.filter(([x, y, , sx, sy]) => { const r = AISLE + Math.max(sx, sy) / 2; return !lines.some((l) => segDist([x, y], l) < r); });
+}
+
+function buildFurnitureRaw(rooms) {
   const out = [];   // [x, y, z(centre), sx, sy, sz, rot, colour]
   for (const r of rooms) {
     const d = r.d;
@@ -258,8 +342,8 @@ export function buildFurniture(rooms) {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const FURN_MAT = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-function Furniture({ rooms }) {
-  const items = useMemo(() => buildFurniture(rooms), [rooms]);
+function Furniture({ rooms, floor }) {
+  const items = useMemo(() => buildFurniture(rooms, floor ? graphEdges(floor) : []), [rooms, floor]);
   const ref = React.useRef();
   useEffect(() => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), z = new THREE.Vector3(0, 0, 1);
@@ -280,6 +364,8 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
   useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick]) g.dispose(); }, [built]);
   const labels = useMemo(() => buildLabels(built.rooms), [built]);
   useEffect(() => () => { labels.geo.dispose(); labels.texture.dispose(); }, [labels]);
+  const signs = useMemo(() => buildDoorSigns(built.signs), [built]);
+  useEffect(() => () => { if (signs) { signs.geo.dispose(); signs.texture.dispose(); } }, [signs]);
   const mats = useMemo(() => ({
     solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe2f2', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1, depthWrite: false }),
@@ -294,7 +380,12 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
       <mesh geometry={labels.geo} raycast={noRay} renderOrder={3}>
         <meshBasicMaterial map={labels.texture} transparent depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
       </mesh>
-      {late && <Furniture rooms={built.rooms} />}
+      {signs && (
+        <mesh geometry={signs.geo} raycast={noRay} renderOrder={1}>
+          <meshBasicMaterial map={signs.texture} toneMapped={false} side={THREE.FrontSide} />
+        </mesh>
+      )}
+      {late && <Furniture rooms={built.rooms} floor={stores[0]?.floor} />}
       <mesh geometry={built.pick} material={mats.pick}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}
         onPointerMove={(e) => { e.stopPropagation(); document.body.style.cursor = roomAt(e) ? 'pointer' : 'auto'; }}

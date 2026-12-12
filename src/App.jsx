@@ -459,18 +459,15 @@ function MallApp({ model }) {
     ? [...huntBoard.candidates].map((id) => model.placeByStore.get(id)).filter((p) => p && p.floor === floor).map((p) => [p.x, p.y]) : []), [huntBoard, floor, model]);
   const focus = useMemo(() => {
     if (huntPts.length && !route) return boundsOf(huntPts, 2);               // Panda Hunt: frame the suspects
-    if (route) return boundsOf(d && d.floor === floor && walkHere?.toId === d.id ? [...route, [d.x, d.y]] : route);
+    if (route) return boundsOf(d && d.floor === floor && walkHere?.toId === d.id ? [...route, [d.x, d.y]] : route, isMobile ? 3.5 : 2);   // room for the end labels
     if (step && step.type !== 'walk' && floor === step.from) return { x: step.x, y: step.y, halfX: 6, halfY: 6 };
     const sel = sheet?.type === 'store' ? placeById.get(sheet.id) : selectedSlot;
     if (sel && sel.floor === floor) return { x: sel.x, y: sel.y, halfX: 6.5, halfY: 6.5 };
     if (s && s.floor === floor && (d || startKnown)) return { x: s.door?.[0] ?? s.x, y: s.door?.[1] ?? s.y, halfX: 7, halfY: 7 };
-    // Wide hospital plan: a phone shows the wing around where you are; a desktop shows the whole floor.
-    if (isMobile) {   // fill the map's height with the floor (no dark bands above and below); pan sideways for the rest
-      const sx = s && s.floor === floor ? s.door?.[0] ?? s.x : FLOOR_BOUNDS.x;
-      const half = 11, lo = FLOOR_BOUNDS.x - FLOOR_BOUNDS.halfX + half, hi = FLOOR_BOUNDS.x + FLOOR_BOUNDS.halfX - half;
-      return { x: Math.min(hi, Math.max(lo, sx)), y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.25, halfX: 4, halfY: FLOOR_BOUNDS.halfY * 0.55 };
-    }
-    return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - 1, halfX: FLOOR_BOUNDS.halfX * 0.72, halfY: FLOOR_BOUNDS.halfY * 0.7 };
+    // Opening view: the middle of the site. A phone shows the central part of the plan
+    // (readable names; pan sideways for the wings), a desktop the whole floor.
+    if (isMobile) return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.2, halfX: FLOOR_BOUNDS.halfX * 0.6, halfY: FLOOR_BOUNDS.halfY * 0.5 };
+    return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * 0.78, halfY: FLOOR_BOUNDS.halfY * 0.75 };
   }, [route, step, s, d, floor, walkHere, startKnown, isMobile, sheet, selectedSlot, placeById, huntPts]);
 
   // Pixels of map hidden under the phone's top card (FROM/TO card, or just the floor title).

@@ -14,6 +14,8 @@ panda "follow me" guide, Standard · Street · Top views, shortest route always.
 | `scripts/psg_trace.py` | Traced ground floor (from the CAD plan + the on-site signage photo) → `src/data/hospitalSeed.json` and `supabase/hospital_seed.sql` (`npm run trace`) |
 | `supabase/psg_schema.sql` | Tables, RLS (public read, admin write via `is_admin()`) |
 | `src/__tests__/hospitalRouting.test.js` | Every start point × every block must route |
+| `src/__tests__/pathAudit.test.js` | No route passes through a walled room, a garden, or off the floor |
+| `src/__tests__/aisle.test.js` | No route runs over a chair / counter (aisles are kept through waiting halls) |
 
 ## Run
 ```bash
@@ -40,6 +42,10 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
   same way. Nothing is live until **Save**.
 - **Events:** name, type (camp, blood donation, vaccination, awareness, screening, other), block, start and end,
   details, show / hide. Live events show a pulsing pin on the block and in the Events tab; they disappear when they end.
+
+- **QR codes:** + New QR code → pick the block the poster will be pasted next to → Generate. The QR point is placed
+  on the corridor in front of that block's door. Download the poster (PNG) or print it (A5). Scanning opens the map
+  with *You are here* at that spot, zoomed in on it.
 
 ## Links
 `/?to=<block code>` opens a route to a block, `/?at=<start code>` sets the start (QR posters).

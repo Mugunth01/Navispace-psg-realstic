@@ -53,6 +53,7 @@ export const gardens = [];            // per floor: { id, floor, poly, x, y, w, 
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
 export const anchorPlaces = [];       // entrances and kiosks = starting points
+export const walkRects = [];          // corridor rectangles (map coords) per floor: { floor, x0, x1, y0, y1 }
 export const entrances = [];          // { floor, x, y, name, side }
 export const boardAnchors = [];
 export const tablesFor = () => [];
@@ -130,6 +131,7 @@ export function configureLayout(db) {
   floors.forEach((f) => { FLOORS.push([f.id, f.name_en]); floorInfo[f.id] = { kind: 'hospital', walk: 'paths', theme: f.name_en, letter: f.id }; });
   for (const k of Object.keys(segs)) delete segs[k];
   for (const f of floors) segs[f.id] = corridorLines(db.walkways.filter((w) => w.floor_id === f.id).map(rectOf));
+  walkRects.length = 0; for (const w of db.walkways) walkRects.push({ floor: w.floor_id, ...rectOf(w) });
 
   // Building outline: everything drawn, plus a small margin.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
