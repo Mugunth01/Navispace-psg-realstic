@@ -5,14 +5,17 @@
 //              flights when the next escalator is elsewhere.
 // Walks come from the walkway graph (routing.js); if any walk is impossible
 // the whole plan fails with ok:false — never a straight "fake" line.
-import { lifts, escalatorLinks, escalatorFloors, floorIndex } from '../data/floors.js';
+import { lifts, stairCores, escalatorLinks, escalatorFloors, floorIndex, FLOORS } from '../data/floors.js';
 import { routeOnFloor, pathLength } from './routing.js';
 
 export const NO_ROUTE = 'No walkable route found.';
 
 const pt = (p) => (p.door ? { x: p.door[0], y: p.door[1] } : { x: p.x, y: p.y });
 const straight = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const coreStop = (c, label) => ({ id: c.id, name: label, x: c.at[0], y: c.at[1], door: c.at });
+const coreStop = (c, label, floor) => {
+  const at = (floor && c.atBy?.[floor]) || c.at;
+  return { id: c.id, name: label, x: at[0], y: at[1], door: at };
+};
 
 function walkStep(floor, from, to, storesFor) {
   if (straight(pt(from), pt(to)) < 0.05) return { type: 'walk', floor, path: null, length: 0 };   // already there
@@ -21,25 +24,64 @@ function walkStep(floor, from, to, storesFor) {
   return { type: 'walk', floor, path, length: pathLength(path), fromName: from.name, toName: to.name, toId: to.id };
 }
 
-function liftPlan(start, dest, storesFor, note = null) {
+// One vertical ride (lift) or climb (linked staircase) from start.floor to dest.floor.
+// Cores are tried nearest-first (walk to it + walk from it), keeping the first one
+// both walks can actually reach. Returns the steps or null.
+function coreLeg(kind, start, dest, storesFor) {
   const a = pt(start), b = pt(dest);
-  // Try lifts nearest-first (walk to lift + lift to destination), keep the
-  // first one both walks can actually reach.
-  const ranked = lifts
-    .filter((l) => l.floors.includes(start.floor) && l.floors.includes(dest.floor))
-    .map((l) => ({
-      l,
-      score: straight(a, { x: l.at[0], y: l.at[1] }) + straight(b, { x: l.at[0], y: l.at[1] }),
+  const cores = kind === 'lift' ? lifts : stairCores;
+  const atOn = (c, f) => (kind === 'lift' ? (c.atBy?.[f] || c.at) : c.at[f]);
+  const ranked = cores
+    .filter((c) => c.floors.includes(start.floor) && c.floors.includes(dest.floor) && atOn(c, start.floor) && atOn(c, dest.floor))
+    .map((c) => {
+      const p = atOn(c, start.floor), q = atOn(c, dest.floor);
       // Lifts in a row share one walkway point; prefer the car actually standing next to it.
-      gap: Math.hypot(l.x - l.at[0], l.y - l.at[1]),
-    }))
+      return { c, score: straight(a, { x: p[0], y: p[1] }) + straight(b, { x: q[0], y: q[1] }), gap: Math.hypot(c.x - p[0], c.y - p[1]) };
+    })
     .sort((m, n) => m.score - n.score || m.gap - n.gap);
-  for (const { l } of ranked) {
-    const stop = coreStop(l, `Lift ${l.id}`);
-    const first = walkStep(start.floor, start, stop, storesFor);
-    const last = first && walkStep(dest.floor, stop, dest, storesFor);
+  for (const { c } of ranked) {
+    const label = kind === 'lift' ? `Lift ${c.id}` : c.name || 'Stairs';
+    const p = atOn(c, start.floor), q = atOn(c, dest.floor);
+    const up = { id: c.id, name: label, x: p[0], y: p[1], door: p }, down = { id: `${c.id}@${dest.floor}`, name: label, x: q[0], y: q[1], door: q };
+    const first = walkStep(start.floor, start, up, storesFor);
+    const last = first && walkStep(dest.floor, down, dest, storesFor);
     if (first && last) {
-      return finish([first, { type: 'lift', coreId: l.id, from: start.floor, to: dest.floor, floors: l.floors, x: l.x, y: l.y }, last], note);
+      const ride = kind === 'lift'
+        ? { type: 'lift', coreId: c.id, from: start.floor, to: dest.floor, floors: c.floors, x: c.x, y: c.y }
+        : { type: 'stairs', coreId: c.id, name: label, from: start.floor, to: dest.floor, floors: c.floors, x: c.x, y: c.y };
+      return [first, ride, last];
+    }
+  }
+  return null;
+}
+const walked = (steps) => steps.reduce((n, s) => n + (s.type === 'walk' ? s.length : 0), 0);
+
+// Lift or stairs, whichever is the shorter walk (lifts win ties; mode 'lift' = lifts only).
+// When no single core joins the two floors (e.g. two different blocks), go down to the
+// ground floor, walk across, and go up the other block's lift / stairs.
+function liftPlan(start, dest, storesFor, note = null, mode = 'auto') {
+  const kinds = mode === 'lift' ? ['lift'] : mode === 'stairs' ? ['stairs'] : ['lift', 'stairs'];
+  const best = (s, d) => {
+    let out = null;
+    for (const k of kinds) {
+      const legs = coreLeg(k, s, d, storesFor);
+      // Stairs must save a real distance (≥ 10 m) before they beat a lift.
+      if (legs && (!out || walked(legs) + (k === 'stairs' ? 4 : 0) < walked(out))) out = legs;
+    }
+    return out;
+  };
+  const direct = best(start, dest);
+  if (direct) return finish(direct, note);
+  const ground = FLOORS[0]?.[0];
+  if (ground && start.floor !== ground && dest.floor !== ground) {
+    // Via the ground floor: pick the transfer point that makes the whole trip shortest.
+    const down = best(start, { ...dest, floor: ground, id: '__ground', name: dest.name, door: null, x: pt(dest).x, y: pt(dest).y });
+    if (down) {
+      const arrive = down[down.length - 1];
+      const mid = arrive.path?.length ? arrive.path[0] : null;
+      const groundPos = mid ? { id: '__g', name: 'Ground floor', floor: ground, x: mid[0], y: mid[1] } : null;
+      const up = groundPos && best(groundPos, dest);
+      if (up) return finish([...down.slice(0, 2), ...up], note);
     }
   }
   return { ok: false, error: NO_ROUTE, steps: [] };
@@ -98,7 +140,7 @@ export function planJourney({ start, dest, mode = 'lift', storesFor = () => [], 
     const w = walkStep(start.floor, start, dest, storesFor);
     return w ? finish([w], null) : { ok: false, error: NO_ROUTE, steps: [] };
   }
-  return mode === 'escalator' ? escalatorPlan(start, dest, storesFor, closed) : liftPlan(start, dest, storesFor);
+  return mode === 'escalator' ? escalatorPlan(start, dest, storesFor, closed) : liftPlan(start, dest, storesFor, null, mode);
 }
 
 // Where you are standing when a step begins — used to pick the floor to show.
@@ -110,5 +152,6 @@ export const walkOnFloor = (plan, floor) => plan?.steps?.find((s) => s.type === 
 export function describeStep(s) {
   if (s.type === 'lift') return `Take Lift ${s.coreId} from ${s.from} to ${s.to}`;
   if (s.type === 'escalator') return `Escalator ${s.direction === 'up' ? 'up' : 'down'}: ${s.from} → ${s.to}`;
+  if (s.type === 'stairs') return `Take the ${s.name || 'stairs'} ${floorIndex(s.to) > floorIndex(s.from) ? 'up' : 'down'}: ${s.from} → ${s.to}`;
   return `Walk to ${s.toName} on ${s.floor}`;
 }

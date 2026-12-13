@@ -13,7 +13,7 @@ export default function TransportStep({ step, floor, onContinue, onChooseFloor, 
   if (floor !== step.from) {
     return (
       <div className="tStep">
-        <div className="tTitle">{step.type === 'lift' ? <LiftIcon /> : <EscalatorIcon />} {step.type === 'lift' ? `Lift ${step.coreId}` : 'Escalator'} on {step.from}</div>
+        <div className="tTitle">{step.type === 'lift' ? <LiftIcon /> : <EscalatorIcon />} {step.type === 'lift' ? `Lift ${step.coreId}` : step.type === 'stairs' ? (step.name || 'Stairs') : 'Escalator'} on {step.from}</div>
         <button type="button" className="route small" onClick={onShow}>Show {step.from}</button>
       </div>
     );
@@ -29,6 +29,22 @@ export default function TransportStep({ step, floor, onContinue, onChooseFloor, 
     );
   }
   if (step.type === 'lift') return <LiftStep step={step} up={up} onChooseFloor={onChooseFloor} />;
+  if (step.type === 'stairs') {
+    return (
+      <div className="tStep" role="group" aria-label="Stairs">
+        <div className="tHead">
+          <span className="tBadge"><EscalatorIcon size={20} /></span>
+          <div><b>{step.name || 'Stairs'} {up ? 'up' : 'down'}</b><small>{Math.abs(floorIndex(step.to) - floorIndex(step.from))} floor{Math.abs(floorIndex(step.to) - floorIndex(step.from)) > 1 ? 's' : ''} {up ? 'up' : 'down'}</small></div>
+        </div>
+        <div className="tFlow">
+          <div><small>Current floor</small><b>{step.from}</b></div>
+          <span aria-hidden="true">{up ? '↑' : '↓'}</span>
+          <div><small>Get off at</small><b>{step.to}</b></div>
+        </div>
+        <button type="button" className="route tBig" onClick={onContinue}>I'm on {step.to}</button>
+      </div>
+    );
+  }
   return (
     <div className="tStep" role="group" aria-label="Escalator">
       <div className="tHead">

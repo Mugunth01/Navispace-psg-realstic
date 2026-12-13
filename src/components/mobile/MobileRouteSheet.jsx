@@ -7,8 +7,8 @@ const TRAVEL_MODES = [
   { id: 'escalator', Icon: EscalatorIcon, label: 'Escalator' },
 ];
 const WalkDot = () => <span className="stepDot" aria-hidden="true" />;
-const STEP_ICON = { walk: WalkDot, lift: LiftIcon, escalator: EscalatorIcon };
-const stepText = (s) => (s.type === 'walk' ? `Walk to ${s.toName}` : s.type === 'lift' ? `Lift ${s.coreId} · ${s.from} → ${s.to}` : `Escalator · ${s.from} → ${s.to}`);
+const STEP_ICON = { walk: WalkDot, lift: LiftIcon, escalator: EscalatorIcon, stairs: EscalatorIcon };
+const stepText = (s) => (s.type === 'walk' ? `Walk to ${s.toName}` : s.type === 'lift' ? `Lift ${s.coreId} · ${s.from} → ${s.to}` : s.type === 'stairs' ? `${s.name || 'Stairs'} · ${s.from} → ${s.to}` : `Escalator · ${s.from} → ${s.to}`);
 
 // Compact route summary. Collapsed: destination, time, distance, Start.
 // Expanded: travel mode and the full step list. Kept short so the route on

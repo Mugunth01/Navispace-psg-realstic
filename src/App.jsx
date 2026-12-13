@@ -14,7 +14,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -102,7 +102,7 @@ function MallApp({ model }) {
     if (!t) return null;
     return placeById.get(t) ? t : model.unitByCode.get(t)?.id || null;
   });
-  const [transportPref, setTransportPref] = useState('lift');
+  const [transportPref, setTransportPref] = useState('auto');
   function setStart(id) { setStartRaw(id); setStartKnown(true); }
 
   const [floor, setFloor] = useState(() => getPlace(params().get('from') || (qr ? qr.id : DEFAULT_START))?.floor || getPlace(DEFAULT_START)?.floor || 'G');
@@ -530,7 +530,7 @@ function MallApp({ model }) {
   // otherwise name the assumed start, e.g. "Main Entrance".
   // While navigating, only the first step still starts where you were known to be.
   const youLabel = viewMode === '2d' ? '' : navigating && step
-    ? (stepIdx === 0 && startKnown ? 'You are here' : step.type === 'walk' ? step.fromName : `${step.type === 'lift' ? `Lift ${step.coreId}` : 'Escalator'}`)
+    ? (stepIdx === 0 && startKnown ? 'You are here' : step.type === 'walk' ? step.fromName : `${step.type === 'lift' ? `Lift ${step.coreId}` : step.type === 'stairs' ? (step.name || 'Stairs') : 'Escalator'}`)
     : startKnown ? 'You are here' : `${s?.name || 'Start'}`;
   const [searchQuery, setSearchQuery] = useState('');
   function quickSearch(q) { setSearchQuery(q); setTab('search'); }
@@ -540,7 +540,7 @@ function MallApp({ model }) {
   const shownDestId = d && floor === d.floor ? d.id : null;
   const nextAfterWalk = walkHere && plan?.ok ? plan.steps[plan.steps.indexOf(walkHere) + 1] : null;
   const destLabel = walkHere ? (nextAfterWalk && nextAfterWalk.type !== 'walk'
-    ? `${nextAfterWalk.type === 'lift' ? `Lift ${nextAfterWalk.coreId}` : 'Escalator'} → ${nextAfterWalk.to}` : walkHere.toName) : null;
+    ? `${nextAfterWalk.type === 'lift' ? `Lift ${nextAfterWalk.coreId}` : nextAfterWalk.type === 'stairs' ? (nextAfterWalk.name || 'Stairs') : 'Escalator'} → ${nextAfterWalk.to}` : walkHere.toName) : null;
   // Walk to the lift is finished: the guide stands at the doors, floor buttons are shown.
   const nextStep = navigating && plan?.ok && step?.type === 'walk' ? plan.steps[stepIdx + 1] : null;
   const liftDoor = nextStep?.type === 'lift' && walkProgress >= 0.995 && !walkPlaying && !overview && guidePhase === 'walk' ? nextStep : null;
@@ -564,7 +564,7 @@ function MallApp({ model }) {
   // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
   const outdoorView = outdoorOn && !navigating && !dest && !roam;
   function setOutdoor(v) {
-    if (v) { if (roam) exitRoam(); if (dest) clearRoute(); setViewMode('3d'); }
+    if (v) { if (roam) exitRoam(); if (dest) clearRoute(); setViewMode('3d'); if (FLOORS[0] && floor !== FLOORS[0][0]) setFloor(FLOORS[0][0]); }
     setOutdoorOn(v);
   }
   const sceneElement = (

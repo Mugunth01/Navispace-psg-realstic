@@ -52,6 +52,26 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
   on the corridor in front of that block's door. Download the poster (PNG) or print it (A5). Scanning opens the map
   with *You are here* at that spot, zoomed in on it.
 
+## Blocks, floors and routes between floors
+Ground floor `G` is the whole site (every block's ground floor); a block's upper floors are `<letter><level>` (e.g. `B1`).
+Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`, entrance `direction` / `is_main` /
+`photo_url`, exit kind, ramp walkways) — apply once after `psg_schema.sql`.
+- **+ New block** (admin): letter, name, floors above ground, length × breadth → the outline on the Ground plan plus a
+  blank sheet per floor. Drag the outline to its real spot (everything on the block's floors moves with it).
+- **+ Floor** adds a floor on top of the block you are viewing; its lifts and stairs are copied up and linked.
+- **+ Add ▾** → Room, Lift, Staircase, Restroom (lifts / stairs can be linked on every floor of the block), Ramp,
+  Walking path (drag to draw), Entrance (In & Out / In only / Out only, ★ main), Fire / emergency exit, QR point,
+  Photo point. Every item can be selected and deleted. Room names must be unique on a floor; each block needs a
+  ★ main entrance before saving. Entrance / exit photos are cropped to 16 : 9 in the browser and shown to visitors
+  when they tap the gate or arrive there.
+- Routes between floors take the nearest **linked lift or staircase** (lifts win unless the stairs save ≥ 10 m);
+  between upper floors of two blocks they go down to the ground floor, across, and up the other block.
+
+## Ground floor sources
+Rooms come from the CAD file; lifts, stairs, rest rooms, the west-entrance lifts, emergency exits and visitor names
+(Gift Shop, HOD Pharmacy, Pharmacy Billing, MCR, Manager Security, Blood Collection Lab) from the two wall maps
+on site (yellow "LEVEL-1" visitor map = the CAD plan turned 180°, and the green emergency egress plan).
+
 ## Outdoor view
 **Indoor / Outdoor** toggle (top-left of the map). Outdoor shows the campus from outside (`src/three/Exterior.jsx`):
 the floor plates extruded to 4 storeys (tan brick, punched windows), the main block in silver cladding with ribbon

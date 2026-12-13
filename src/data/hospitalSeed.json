@@ -1,4 +1,17 @@
 {
+ "blocks": [
+  {
+   "id": "A",
+   "name_en": "A Block – Super Speciality",
+   "name_ta": "ஏ பிளாக்",
+   "storeys": 4,
+   "x": -34.37,
+   "z": -30.34,
+   "w": 75.53,
+   "d": 46.74,
+   "sort": 0
+  }
+ ],
  "settings": {
   "hospital_name": "PSG Hospitals – A Block",
   "hospital_name_ta": "பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்"
@@ -7,6 +20,7 @@
   {
    "id": "G",
    "level": 0,
+   "block_id": null,
    "name_en": "Ground Floor",
    "name_ta": "தரைத்தளம்"
   }
@@ -211,10 +225,10 @@
    "d": 1.64
   },
   {
-   "code": "toilets-emergency-block",
+   "code": "rest-rooms-emergency-wing",
    "floor_id": "G",
-   "name_en": "Toilets (Emergency Block)",
-   "name_ta": "Toilets (Emergency Block)",
+   "name_en": "Rest Rooms (Emergency Wing)",
+   "name_ta": "Rest Rooms (Emergency Wing)",
    "category": "restroom",
    "door_side": "S",
    "door_pos": 0.5,
@@ -445,10 +459,10 @@
    "d": 1.64
   },
   {
-   "code": "central-sample-collection",
+   "code": "blood-collection-lab-male",
    "floor_id": "G",
-   "name_en": "Central Sample Collection",
-   "name_ta": "Central Sample Collection",
+   "name_en": "Blood Collection Lab (Male)",
+   "name_ta": "Blood Collection Lab (Male)",
    "category": "diagnostics",
    "door_side": "N",
    "door_pos": 0.5,
@@ -733,10 +747,10 @@
    "d": 3.28
   },
   {
-   "code": "female-sample-collection",
+   "code": "blood-collection-lab-female",
    "floor_id": "G",
-   "name_en": "Female Sample Collection",
-   "name_ta": "Female Sample Collection",
+   "name_en": "Blood Collection Lab (Female)",
+   "name_ta": "Blood Collection Lab (Female)",
    "category": "diagnostics",
    "door_side": "N",
    "door_pos": 0.5,
@@ -949,22 +963,58 @@
    "d": 3.28
   },
   {
-   "code": "public-toilets",
+   "code": "lift-centre",
    "floor_id": "G",
-   "name_en": "Public Toilets",
-   "name_ta": "Public Toilets",
-   "category": "restroom",
-   "door_side": "N",
+   "name_en": "Lift (Centre)",
+   "name_ta": "Lift (Centre)",
+   "category": "lift",
+   "door_side": "W",
    "door_pos": 0.5,
-   "door_width": 1.4,
+   "door_width": 1.0,
    "link_group": null,
    "keywords": "",
    "room_no": null,
    "searchable": true,
-   "x": -2.85,
-   "z": -6.66,
-   "w": 5.48,
-   "d": 2.79
+   "x": -5.64,
+   "z": -8.69,
+   "w": 2.03,
+   "d": 1.21
+  },
+  {
+   "code": "rest-room-female",
+   "floor_id": "G",
+   "name_en": "Rest Room (Female)",
+   "name_ta": "Rest Room (Female)",
+   "category": "restroom",
+   "door_side": "W",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": -5.64,
+   "z": -7.38,
+   "w": 8.27,
+   "d": 1.25
+  },
+  {
+   "code": "rest-room-male",
+   "floor_id": "G",
+   "name_en": "Rest Room (Male)",
+   "name_ta": "Rest Room (Male)",
+   "category": "restroom",
+   "door_side": "W",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": -5.64,
+   "z": -4.85,
+   "w": 8.27,
+   "d": 1.25
   },
   {
    "code": "power-room",
@@ -980,9 +1030,45 @@
    "room_no": null,
    "searchable": false,
    "x": -5.64,
-   "z": -4.92,
+   "z": -3.28,
    "w": 2.76,
-   "d": 1.41
+   "d": 1.48
+  },
+  {
+   "code": "lift-west-entrance-north",
+   "floor_id": "G",
+   "name_en": "Lift (West Entrance North)",
+   "name_ta": "Lift (West Entrance North)",
+   "category": "lift",
+   "door_side": "E",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": -11.48,
+   "z": -8.04,
+   "w": 2.95,
+   "d": 1.48
+  },
+  {
+   "code": "lift-west-entrance-south",
+   "floor_id": "G",
+   "name_en": "Lift (West Entrance South)",
+   "name_ta": "Lift (West Entrance South)",
+   "category": "lift",
+   "door_side": "E",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": -11.48,
+   "z": -4.76,
+   "w": 2.95,
+   "d": 1.48
   },
   {
    "code": "ultrasound-og",
@@ -2263,13 +2349,13 @@
    "d": 8.04
   },
   {
-   "code": "shop",
+   "code": "gift-shop",
    "floor_id": "G",
-   "name_en": "Shop",
-   "name_ta": "Shop",
+   "name_en": "Gift Shop",
+   "name_ta": "Gift Shop",
    "category": "amenities",
-   "door_side": "N",
-   "door_pos": 0.15,
+   "door_side": "E",
+   "door_pos": 0.5,
    "door_width": 1.4,
    "link_group": null,
    "keywords": "",
@@ -2299,10 +2385,10 @@
    "d": 4.33
   },
   {
-   "code": "pharmacy-counter",
+   "code": "pharmacy-billing",
    "floor_id": "G",
-   "name_en": "Pharmacy Counter",
-   "name_ta": "Pharmacy Counter",
+   "name_en": "Pharmacy Billing",
+   "name_ta": "Pharmacy Billing",
    "category": "pharmacy",
    "door_side": "S",
    "door_pos": 0.5,
@@ -2317,11 +2403,11 @@
    "d": 1.31
   },
   {
-   "code": "pharmacy-director-room",
+   "code": "hod-pharmacy",
    "floor_id": "G",
-   "name_en": "Pharmacy Director Room",
-   "name_ta": "Pharmacy Director Room",
-   "category": "services",
+   "name_en": "HOD Pharmacy",
+   "name_ta": "HOD Pharmacy",
+   "category": "pharmacy",
    "door_side": "S",
    "door_pos": 0.5,
    "door_width": 1.0,
@@ -2371,10 +2457,10 @@
    "d": 1.31
   },
   {
-   "code": "help-desk-office",
+   "code": "manager-security",
    "floor_id": "G",
-   "name_en": "Help Desk Office",
-   "name_ta": "Help Desk Office",
+   "name_en": "Manager Security",
+   "name_ta": "Manager Security",
    "category": "services",
    "door_side": "S",
    "door_pos": 0.5,
@@ -2385,7 +2471,25 @@
    "searchable": true,
    "x": -2.76,
    "z": 9.68,
-   "w": 3.74,
+   "w": 1.87,
+   "d": 1.31
+  },
+  {
+   "code": "mcr",
+   "floor_id": "G",
+   "name_en": "MCR",
+   "name_ta": "MCR",
+   "category": "services",
+   "door_side": "S",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": -0.89,
+   "z": 9.68,
+   "w": 1.87,
    "d": 1.31
   },
   {
@@ -2438,9 +2542,9 @@
    "room_no": null,
    "searchable": true,
    "x": -11.81,
-   "z": -30.83,
+   "z": -30.18,
    "w": 8.53,
-   "d": 9.18
+   "d": 4.2
   },
   {
    "code": "pathology",
@@ -2456,9 +2560,9 @@
    "room_no": null,
    "searchable": true,
    "x": -2.95,
-   "z": -30.83,
-   "w": 9.18,
-   "d": 9.18
+   "z": -30.18,
+   "w": 9.02,
+   "d": 4.2
   },
   {
    "code": "administrative-office",
@@ -2474,9 +2578,9 @@
    "room_no": null,
    "searchable": true,
    "x": -25.26,
-   "z": -30.83,
+   "z": -30.18,
    "w": 13.12,
-   "d": 9.18
+   "d": 4.2
   },
   {
    "code": "clinical-biochemistry",
@@ -2653,10 +2757,46 @@
    "keywords": "",
    "room_no": null,
    "searchable": true,
+   "x": 28.04,
+   "z": -9.84,
+   "w": 3.12,
+   "d": 4.76
+  },
+  {
+   "code": "lift-psychiatry-wing",
+   "floor_id": "G",
+   "name_en": "Lift (Psychiatry Wing)",
+   "name_ta": "Lift (Psychiatry Wing)",
+   "category": "lift",
+   "door_side": "N",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
    "x": 26.08,
    "z": -9.84,
-   "w": 5.08,
-   "d": 4.76
+   "w": 1.9,
+   "d": 1.97
+  },
+  {
+   "code": "staircase-psychiatry-wing",
+   "floor_id": "G",
+   "name_en": "Staircase (Psychiatry Wing)",
+   "name_ta": "Staircase (Psychiatry Wing)",
+   "category": "stairs",
+   "door_side": "W",
+   "door_pos": 0.5,
+   "door_width": 1.0,
+   "link_group": null,
+   "keywords": "",
+   "room_no": null,
+   "searchable": true,
+   "x": 26.08,
+   "z": -7.81,
+   "w": 1.9,
+   "d": 2.72
   },
   {
    "code": "psychiatry-room-4",
@@ -2718,17 +2858,17 @@
    "name_en": "Central Staircase",
    "name_ta": "Central Staircase",
    "category": "stairs",
-   "door_side": "N",
+   "door_side": "W",
    "door_pos": 0.5,
    "door_width": 1.0,
    "link_group": null,
    "keywords": "",
    "room_no": null,
    "searchable": true,
-   "x": -4.92,
-   "z": -6.63,
-   "w": 2.03,
-   "d": 1.71
+   "x": -5.64,
+   "z": -6.07,
+   "w": 2.76,
+   "d": 1.15
   },
   {
    "code": "lobby-staircase",
@@ -2825,6 +2965,7 @@
   {
    "floor_id": "G",
    "name": "North corridor",
+   "kind": "corridor",
    "x": -34.18,
    "z": -14.6,
    "w": 58.45,
@@ -2833,6 +2974,7 @@
   {
    "floor_id": "G",
    "name": "South corridor",
+   "kind": "corridor",
    "x": -32.41,
    "z": 1.64,
    "w": 58.32,
@@ -2841,6 +2983,7 @@
   {
    "floor_id": "G",
    "name": "Central spine",
+   "kind": "corridor",
    "x": -8.53,
    "z": -21.32,
    "w": 2.89,
@@ -2849,6 +2992,7 @@
   {
    "floor_id": "G",
    "name": "Lobby",
+   "kind": "corridor",
    "x": -15.68,
    "z": 11.09,
    "w": 16.66,
@@ -2857,6 +3001,7 @@
   {
    "floor_id": "G",
    "name": "Emergency waiting hall",
+   "kind": "corridor",
    "x": -16.4,
    "z": -17.88,
    "w": 3.94,
@@ -2865,6 +3010,7 @@
   {
    "floor_id": "G",
    "name": "OG waiting hall",
+   "kind": "corridor",
    "x": -30.21,
    "z": -1.64,
    "w": 3.94,
@@ -2873,6 +3019,7 @@
   {
    "floor_id": "G",
    "name": "Fetal waiting hall",
+   "kind": "corridor",
    "x": -24.3,
    "z": -1.64,
    "w": 1.97,
@@ -2881,6 +3028,7 @@
   {
    "floor_id": "G",
    "name": "Gastro waiting hall",
+   "kind": "corridor",
    "x": -20.37,
    "z": -1.64,
    "w": 3.97,
@@ -2889,6 +3037,7 @@
   {
    "floor_id": "G",
    "name": "Bariatric / HPB waiting hall",
+   "kind": "corridor",
    "x": -12.46,
    "z": -1.64,
    "w": 1.97,
@@ -2897,6 +3046,7 @@
   {
    "floor_id": "G",
    "name": "Neuro waiting hall",
+   "kind": "corridor",
    "x": 4.23,
    "z": -1.64,
    "w": 3.94,
@@ -2905,6 +3055,7 @@
   {
    "floor_id": "G",
    "name": "Endoscopy waiting hall",
+   "kind": "corridor",
    "x": 12.1,
    "z": -0.49,
    "w": 3.97,
@@ -2913,6 +3064,7 @@
   {
    "floor_id": "G",
    "name": "GI Surgery waiting hall",
+   "kind": "corridor",
    "x": 20.01,
    "z": -1.64,
    "w": 3.94,
@@ -2921,6 +3073,7 @@
   {
    "floor_id": "G",
    "name": "Emergency entrance",
+   "kind": "corridor",
    "x": -23.94,
    "z": -12.96,
    "w": 0.85,
@@ -2929,6 +3082,7 @@
   {
    "floor_id": "G",
    "name": "North link",
+   "kind": "corridor",
    "x": -8.53,
    "z": -9.58,
    "w": 28.54,
@@ -2937,6 +3091,7 @@
   {
    "floor_id": "G",
    "name": "East link",
+   "kind": "corridor",
    "x": 18.2,
    "z": -9.68,
    "w": 1.57,
@@ -2945,6 +3100,7 @@
   {
    "floor_id": "G",
    "name": "West portico walk",
+   "kind": "corridor",
    "x": -12.89,
    "z": -6.4,
    "w": 4.36,
@@ -2953,6 +3109,7 @@
   {
    "floor_id": "G",
    "name": "Portico path",
+   "kind": "corridor",
    "x": -23.94,
    "z": -7.81,
    "w": 12.46,
@@ -2961,6 +3118,7 @@
   {
    "floor_id": "G",
    "name": "West portico link",
+   "kind": "corridor",
    "x": -12.46,
    "z": -7.81,
    "w": 0.98,
@@ -2968,15 +3126,8 @@
   },
   {
    "floor_id": "G",
-   "name": "Toilet lobby",
-   "x": -5.64,
-   "z": -7.87,
-   "w": 8.59,
-   "d": 1.15
-  },
-  {
-   "floor_id": "G",
    "name": "Courtyard path",
+   "kind": "corridor",
    "x": 7.05,
    "z": -8.79,
    "w": 0.98,
@@ -2985,6 +3136,7 @@
   {
    "floor_id": "G",
    "name": "Ramp",
+   "kind": "ramp",
    "x": -8.53,
    "z": -21.32,
    "w": 16.4,
@@ -2993,6 +3145,7 @@
   {
    "floor_id": "G",
    "name": "Lab link",
+   "kind": "corridor",
    "x": 6.23,
    "z": -25.91,
    "w": 1.64,
@@ -3001,14 +3154,16 @@
   {
    "floor_id": "G",
    "name": "Laboratory corridor",
-   "x": 6.23,
+   "kind": "corridor",
+   "x": -25.26,
    "z": -25.91,
-   "w": 34.77,
+   "w": 66.26,
    "d": 1.31
   },
   {
    "floor_id": "G",
    "name": "East wing corridor",
+   "kind": "corridor",
    "x": 24.11,
    "z": -25.91,
    "w": 1.97,
@@ -3017,6 +3172,7 @@
   {
    "floor_id": "G",
    "name": "Psychiatry wing corridor",
+   "kind": "corridor",
    "x": 26.08,
    "z": -11.81,
    "w": 14.92,
@@ -3025,6 +3181,7 @@
   {
    "floor_id": "G",
    "name": "East courtyard walk",
+   "kind": "corridor",
    "x": 19.78,
    "z": -6.4,
    "w": 6.3,
@@ -3033,6 +3190,7 @@
   {
    "floor_id": "G",
    "name": "MDC north entrance",
+   "kind": "corridor",
    "x": 21.16,
    "z": -5.25,
    "w": 1.64,
@@ -3041,6 +3199,7 @@
   {
    "floor_id": "G",
    "name": "Orthopaedics passage",
+   "kind": "corridor",
    "x": -20.4,
    "z": 4.1,
    "w": 0.62,
@@ -3049,6 +3208,7 @@
   {
    "floor_id": "G",
    "name": "Orthopaedics passage 2",
+   "kind": "corridor",
    "x": -17.38,
    "z": 4.1,
    "w": 0.98,
@@ -3057,6 +3217,7 @@
   {
    "floor_id": "G",
    "name": "Billing counter hall",
+   "kind": "corridor",
    "x": -1.64,
    "z": -1.64,
    "w": 1.94,
@@ -3065,18 +3226,11 @@
   {
    "floor_id": "G",
    "name": "Emergency reception hall",
+   "kind": "corridor",
    "x": -22.37,
    "z": -13.78,
    "w": 2.0,
    "d": 4.1
-  },
-  {
-   "floor_id": "G",
-   "name": "Blood bank walk",
-   "x": -25.26,
-   "z": -21.65,
-   "w": 16.73,
-   "d": 1.15
   }
  ],
  "start_points": [
@@ -3087,7 +3241,10 @@
    "name_en": "Main Entrance (Portico)",
    "name_ta": "Main Entrance (Portico)",
    "x": -7.08,
-   "z": 16.4
+   "z": 16.4,
+   "direction": "both",
+   "is_main": true,
+   "photo_url": ""
   },
   {
    "code": "emergency-entrance",
@@ -3096,16 +3253,22 @@
    "name_en": "Emergency Entrance",
    "name_ta": "Emergency Entrance",
    "x": -23.52,
-   "z": -7.87
+   "z": -7.87,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
   },
   {
    "code": "west-portico",
    "floor_id": "G",
    "kind": "entrance",
-   "name_en": "West Portico Entrance",
-   "name_ta": "West Portico Entrance",
+   "name_en": "West Entrance",
+   "name_ta": "West Entrance",
    "x": -12.63,
-   "z": -5.64
+   "z": -5.64,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
   },
   {
    "code": "ramp-entrance",
@@ -3114,7 +3277,10 @@
    "name_en": "Ramp Entrance",
    "name_ta": "Ramp Entrance",
    "x": 4.92,
-   "z": -20.6
+   "z": -20.6,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
   },
   {
    "code": "main-reception-kiosk",
@@ -3123,7 +3289,10 @@
    "name_en": "Main Reception",
    "name_ta": "Main Reception",
    "x": -3.94,
-   "z": 11.81
+   "z": 11.81,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
   },
   {
    "code": "psychiatry-exit",
@@ -3132,7 +3301,58 @@
    "name_en": "Psychiatry Wing Entrance",
    "name_ta": "Psychiatry Wing Entrance",
    "x": 25.09,
-   "z": -4.59
+   "z": -4.59,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
+  },
+  {
+   "code": "west-entrance-reception",
+   "floor_id": "G",
+   "kind": "kiosk",
+   "name_en": "West Entrance Reception",
+   "name_ta": "West Entrance Reception",
+   "x": -11.48,
+   "z": -5.64,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
+  },
+  {
+   "code": "exit-billing",
+   "floor_id": "G",
+   "kind": "exit",
+   "name_en": "Emergency Exit (near Billing)",
+   "name_ta": "Emergency Exit (near Billing)",
+   "x": -5.51,
+   "z": -2.56,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
+  },
+  {
+   "code": "exit-ramp",
+   "floor_id": "G",
+   "kind": "exit",
+   "name_en": "Emergency Exit (Ramp end)",
+   "name_ta": "Emergency Exit (Ramp end)",
+   "x": -8.66,
+   "z": -20.6,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
+  },
+  {
+   "code": "exit-og",
+   "floor_id": "G",
+   "kind": "exit",
+   "name_en": "Emergency Exit (OB-GYN side)",
+   "name_ta": "Emergency Exit (OB-GYN side)",
+   "x": -32.28,
+   "z": 2.46,
+   "direction": "both",
+   "is_main": false,
+   "photo_url": ""
   }
  ],
  "outdoor": [
@@ -3160,7 +3380,7 @@
    "name": "West Portico",
    "x": -12.89,
    "z": -8.04,
-   "w": 2.82,
+   "w": 1.41,
    "d": 4.76
   },
   {
@@ -3178,7 +3398,7 @@
    "name": "Ramp",
    "x": -5.64,
    "z": -21.32,
-   "w": 10.89,
+   "w": 11.87,
    "d": 1.48
   },
   {
@@ -3314,7 +3534,7 @@
    "x": -5.74,
    "z": -9.68,
    "w": 8.76,
-   "d": 6.4
+   "d": 7.94
   },
   {
    "floor_id": "G",
@@ -3375,9 +3595,18 @@
    "kind": "plate",
    "name": "Blood bank & pathology",
    "x": -25.35,
-   "z": -31.0,
+   "z": -30.34,
    "w": 31.75,
-   "d": 10.59
+   "d": 5.9
+  },
+  {
+   "floor_id": "G",
+   "kind": "plate",
+   "name": "West entrance",
+   "x": -11.58,
+   "z": -8.13,
+   "w": 3.05,
+   "d": 4.95
   },
   {
    "floor_id": "G",

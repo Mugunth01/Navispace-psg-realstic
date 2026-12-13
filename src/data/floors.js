@@ -47,7 +47,9 @@ export const escalatorFloors = [];
 export const escalatorLinks = [];
 export const stairs = [];             // per floor: { id, floor, x, y, w, d, at, label }
 export const restrooms = [];          // per floor: { id, floor, x, y, w, d, at }
-export const fireExits = [];
+export const fireExits = [];        // { id, floor, x, y, name }
+export const blocks = [];           // building blocks: { id, name, name_ta, storeys, x0, x1, y0, y1, floors: [ids] }
+export const stairCores = [];       // stairs linked across floors: { id, group, floors, at: {floor: [x,y]}, x, y }
 export const kiosks = [];             // per floor: { id, floor, x, y, w, d }
 export const gardens = [];            // per floor: { id, floor, poly, x, y, w, d }
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
@@ -127,12 +129,17 @@ export function doorOfRoom(r, out = 0.3) {
  * { floors, rooms, walkways, start_points }.
  */
 export function configureLayout(db) {
-  const floors = [...db.floors].sort((a, b) => a.level - b.level);
+  const floors = [...db.floors].sort((a, b) => a.level - b.level || String(a.block_id || '').localeCompare(String(b.block_id || '')));
   FLOORS.length = 0;
-  floors.forEach((f) => { FLOORS.push([f.id, f.name_en]); floorInfo[f.id] = { kind: 'hospital', walk: 'paths', theme: f.name_en, letter: f.id }; });
+  floors.forEach((f) => { FLOORS.push([f.id, f.name_en]); floorInfo[f.id] = { kind: 'hospital', walk: 'paths', theme: f.name_en, letter: f.id, block: f.block_id || null, level: f.level }; });
+  blocks.length = 0;
+  for (const b of [...(db.blocks || [])].sort((a, c) => (a.sort || 0) - (c.sort || 0))) {
+    blocks.push({ id: b.id, name: b.name_en, name_ta: b.name_ta || '', storeys: b.storeys || 1, ...rectOf(b),
+      floors: floors.filter((f) => f.block_id === b.id).map((f) => f.id) });
+  }
   for (const k of Object.keys(segs)) delete segs[k];
   for (const f of floors) segs[f.id] = corridorLines(db.walkways.filter((w) => w.floor_id === f.id).map(rectOf));
-  walkRects.length = 0; for (const w of db.walkways) walkRects.push({ floor: w.floor_id, ...rectOf(w) });
+  walkRects.length = 0; for (const w of db.walkways) walkRects.push({ floor: w.floor_id, kind: w.kind || 'corridor', name: w.name, ...rectOf(w) });
 
   // Building outline: everything drawn, plus a small margin.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -144,7 +151,7 @@ export function configureLayout(db) {
   Object.assign(SHELL, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, halfX: (x1 - x0) / 2 + 1, halfY: (y1 - y0) / 2 + 1 });
 
   // Cores. Lifts: one record per car; cars of a link group serve every floor that has the group.
-  lifts.length = 0; stairs.length = 0; restrooms.length = 0; gardens.length = 0; kiosks.length = 0; entrances.length = 0; anchorPlaces.length = 0;
+  lifts.length = 0; stairs.length = 0; stairCores.length = 0; fireExits.length = 0; restrooms.length = 0; gardens.length = 0; kiosks.length = 0; entrances.length = 0; anchorPlaces.length = 0;
   const groups = new Map();
   for (const r of db.rooms.filter((x) => x.category === 'lift')) {
     const g = r.link_group || r.code;
@@ -157,28 +164,42 @@ export function configureLayout(db) {
     const R = rectOf(base), horiz = base.door_side === 'N' || base.door_side === 'S';
     const len = horiz ? R.x1 - R.x0 : R.y1 - R.y0, n = Math.max(1, Math.min(4, Math.round(len / 1.2)));
     const served = [...new Set(rs.map((r) => r.floor_id))].sort((a, b) => floorIndex(a) - floorIndex(b));
+    // Where the lift doors meet the corridor on each floor it serves (the shafts line up; corridors may not).
+    const atBy = Object.fromEntries(rs.map((r) => [r.floor_id, nearestOnWalkways(r.floor_id, doorOfRoom(r)).point]));
     for (let i = 0; i < n; i++) {
       const k = (i + 0.5) / n;
       const x = horiz ? R.x0 + len * k : (R.x0 + R.x1) / 2, y = horiz ? (R.y0 + R.y1) / 2 : R.y0 + len * k;
       const door = horiz ? [x, base.door_side === 'N' ? R.y1 + 0.3 : R.y0 - 0.3] : [base.door_side === 'E' ? R.x1 + 0.3 : R.x0 - 0.3, y];
       const at = nearestOnWalkways(base.floor_id, door).point;
-      lifts.push({ id: String.fromCharCode(65 + letter++), type: 'lift', x: r3(x), y: r3(y), at, floors: served, group: base.link_group || base.code });
+      lifts.push({ id: String.fromCharCode(65 + letter++), type: 'lift', x: r3(x), y: r3(y), at, atBy: { ...atBy, [base.floor_id]: at }, floors: served, group: base.link_group || base.code, name: base.name_en });
     }
   }
   for (const r of db.rooms) {
     const R = rectOf(r), c = { x: r3((R.x0 + R.x1) / 2), y: r3((R.y0 + R.y1) / 2), w: r3(R.x1 - R.x0), d: r3(R.y1 - R.y0) };
     const at = () => nearestOnWalkways(r.floor_id, doorOfRoom(r)).point;
-    if (r.category === 'stairs') stairs.push({ id: r.code, floor: r.floor_id, ...c, at: at(), label: r.name_en, name_ta: r.name_ta });
+    if (r.category === 'stairs') stairs.push({ id: r.code, floor: r.floor_id, ...c, at: at(), label: r.name_en, name_ta: r.name_ta, group: r.link_group || null });
     else if (r.category === 'restroom') restrooms.push({ id: r.code, floor: r.floor_id, ...c, at: at() });
     else if (r.category === 'garden') gardens.push({ id: r.code, floor: r.floor_id, ...c, name: r.name_en });
+  }
+  // Staircases with the same link group on several floors form one stair core that routes can climb.
+  const sg = new Map();
+  for (const t of stairs) if (t.group) { if (!sg.has(t.group)) sg.set(t.group, []); sg.get(t.group).push(t); }
+  for (const [g, ts] of sg) {
+    const fl = [...new Set(ts.map((t) => t.floor))].sort((a, b) => floorIndex(a) - floorIndex(b));
+    if (fl.length < 2) continue;
+    const base = ts.find((t) => t.floor === fl[0]);
+    stairCores.push({ id: g, group: g, name: base.label, floors: fl, x: base.x, y: base.y, at: Object.fromEntries(ts.map((t) => [t.floor, t.at])) });
   }
   for (const p of [...db.start_points].sort((a, b) => (a.kind === 'entrance' ? 0 : 1) - (b.kind === 'entrance' ? 0 : 1) || floorIndex(a.floor_id) - floorIndex(b.floor_id))) {
     const pt = [r3(p.x), r3(-p.z)];
     const n = nearestOnWalkways(p.floor_id, pt);
-    anchorPlaces.push({ id: p.code, name: p.name_en, name_ta: p.name_ta, floor: p.floor_id, x: pt[0], y: pt[1], w: 0.6, d: 0.6, category: 'services', door: n.dist <= 0.05 ? pt : n.point, kind: p.kind === 'entrance' ? 'entry' : 'kiosk' });
-    if (p.kind === 'entrance') {
+    const kind = p.kind === 'entrance' ? 'entry' : p.kind === 'exit' ? 'exit' : 'kiosk';
+    anchorPlaces.push({ id: p.code, name: p.name_en, name_ta: p.name_ta, floor: p.floor_id, x: pt[0], y: pt[1], w: 0.6, d: 0.6, category: 'services', door: n.dist <= 0.05 ? pt : n.point, kind,
+      main: !!p.is_main, direction: p.direction || 'both', photo: p.photo_url || '' });
+    if (p.kind === 'entrance' || p.kind === 'exit') {
       const d = [[Math.abs(pt[0] - x0), 'W'], [Math.abs(pt[0] - x1), 'E'], [Math.abs(pt[1] - y0), 'S'], [Math.abs(pt[1] - y1), 'N']].sort((a, b) => a[0] - b[0])[0];
-      entrances.push({ floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en, side: d[1] });
+      entrances.push({ id: p.code, floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en, side: d[1], exit: p.kind === 'exit', main: !!p.is_main, direction: p.direction || 'both', photo: p.photo_url || '' });
+      if (p.kind === 'exit') fireExits.push({ id: p.code, floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en });
     } else {
       kiosks.push({ id: p.code, floor: p.floor_id, x: pt[0], y: r3(pt[1] + WALK_HALF - 0.45), w: 0.9, d: 0.6 });
     }

@@ -6,6 +6,7 @@ export default function ArrivalCard({ place, offers = [], onOffer, onDone, isMob
   return (
     <div className={'arrival' + (isMobile ? ' mobile' : '')} role="status" aria-live="polite">
       <h2><span className="arrTick" aria-hidden="true"><Check size={20} strokeWidth={3} /></span>You have arrived</h2>
+      {place.photo && <img className="entPhoto" src={place.photo} alt={`Photo of ${place.name}`} />}
       <p className="arrPlace">{place.name}<small>{place.floor}{place.subtitle ? ` · ${place.subtitle}` : ''}</small></p>
       {offers.length > 0 && (
         <div className="arrOffers">

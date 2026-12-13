@@ -26,7 +26,7 @@ R = [
   (650, 255, 770, 355, "Emergency Waiting Area", "emergency", "S", .5),
   (770, 255, 830, 305, "Plaster Room", "emergency", "W", .5),
   (770, 305, 830, 355, "Orthopaedic Consultation Room", "emergency", "W", .5),
-  (830, 255, 890, 355, "Toilets (Emergency Block)", "restroom", "S", .5),
+  (830, 255, 890, 355, "Rest Rooms (Emergency Wing)", "restroom", "S", .5),
   # rooms south of the corridor
   (108, 405, 169, 455, "Emergency Store", "service", "N", .5),
   (108, 455, 169, 505, "Emergency Room 2", "emergency", "E", .5),
@@ -40,7 +40,7 @@ R = [
   (650, 405, 770, 505, "Waiting Area (Emergency)", "emergency", "N", .5),
   (770, 405, 830, 455, "Consultation Room (Casualty)", "emergency", "W", .5),
   (770, 455, 830, 505, "HOD Room (Emergency)", "services", "W", .5),
-  (830, 405, 890, 505, "Central Sample Collection", "diagnostics", "N", .5),
+  (830, 405, 890, 505, "Blood Collection Lab (Male)", "diagnostics", "N", .5),
 
   # ---------------- Radiology wing (north-east) ----------------
   (978, 255, 1036, 355, "RSO Room", "services", "S", .5),
@@ -58,7 +58,7 @@ R = [
   (1579, 255, 1640, 355, "Radiology Waiting Area", "diagnostics", "S", .5),
   (1640, 255, 1700, 355, "AHU Room", "service", "S", .5),
   (1700, 255, 1825, 355, "MRI Scan", "diagnostics", "S", .3),
-  (978, 405, 1036, 505, "Female Sample Collection", "diagnostics", "N", .5),
+  (978, 405, 1036, 505, "Blood Collection Lab (Female)", "diagnostics", "N", .5),
   (1036, 405, 1098, 505, "Waiting Area (Radiology)", "diagnostics", "N", .5),
   (1098, 405, 1220, 505, "CT Scan", "diagnostics", "N", .5),
   (1220, 405, 1279, 445, "Secretary Office", "services", "N", .5),
@@ -72,8 +72,14 @@ R = [
   (1700, 405, 1760, 505, "Scan Room", "diagnostics", "N", .5),
 
   # ---------------- Centre: toilets, power room ----------------
-  (1063, 597, 1230, 682, "Public Toilets", "restroom", "N", .5),
-  (978, 650, 1062, 693, "Power Room", "service", "W", .5),
+  # From the wall maps: lift by the radiology row, female rest room, stairs, male rest room, power room (north to south).
+  (978, 535, 1040, 572, "Lift (Centre)", "lift", "W", .5),
+  (978, 575, 1230, 613, "Rest Room (Female)", "restroom", "W", .5),
+  (978, 652, 1230, 690, "Rest Room (Male)", "restroom", "W", .5),
+  (978, 700, 1062, 745, "Power Room", "service", "W", .5),
+  # West entrance (courtyard doors): a lift on each side of the doors.
+  (800, 555, 890, 600, "Lift (West Entrance North)", "lift", "E", .5),
+  (800, 655, 890, 700, "Lift (West Entrance South)", "lift", "E", .5),
 
   # ---------------- Ground Floor-1 (south-west wing) ----------------
   (169, 750, 229, 800, "Ultrasound (OG)", "diagnostics", "E", .5),
@@ -151,21 +157,22 @@ R = [
   (1940, 750, 2181, 995, "Kitchen", "service", "W", .52),
 
   # ---------------- Main block (entrance lobby) ----------------
-  (807, 999, 887, 1085, "Shop", "amenities", "E", .5),
+  (807, 999, 887, 1085, "Gift Shop", "amenities", "E", .5),
   (562, 1090, 672, 1222, "Pharmacy", "pharmacy", "E", .45),
-  (672, 1095, 800, 1135, "Pharmacy Counter", "pharmacy", "S", .5),
-  (800, 1095, 840, 1135, "Pharmacy Director Room", "services", "S", .5),
+  (672, 1095, 800, 1135, "Pharmacy Billing", "pharmacy", "S", .5),
+  (800, 1095, 840, 1135, "HOD Pharmacy", "pharmacy", "S", .5),
   (840, 1095, 890, 1135, "Drug Counselling Room", "pharmacy", "S", .5),
   (1010, 1095, 1066, 1135, "Statue", "amenities", "S", .5),
-  (1066, 1095, 1180, 1135, "Help Desk Office", "services", "S", .5),
+  (1066, 1095, 1123, 1135, "Manager Security", "services", "S", .5),
+  (1123, 1095, 1180, 1135, "MCR", "services", "S", .5),
   (995, 1180, 1065, 1226, "Main Reception", "services", "N", .5),
   (1180, 1090, 1307, 1222, "Medical Records Department (MRD)", "services", "W", .45),
 
   # ---------------- From the on-site "Emergency egress route plan" (photo): areas beyond the A-Block drawing.
   # Positions are approximate (read off a photo); fine-tune them in the admin editor.
-  (790, -140, 1050, 140, "Blood Bank", "diagnostics", "S", .5),
-  (1060, -140, 1340, 140, "Pathology", "diagnostics", "S", .5),
-  (380, -140, 780, 140, "Administrative Office", "services", "S", .5),
+  (790, -120, 1050, 8, "Blood Bank", "diagnostics", "S", .5),
+  (1060, -120, 1335, 8, "Pathology", "diagnostics", "S", .5),
+  (380, -120, 780, 8, "Administrative Office", "services", "S", .5),
   (1455, -110, 1720, 10, "Clinical Biochemistry", "diagnostics", "S", .5),
   (1720, -110, 1885, 10, "Mycology", "diagnostics", "S", .5),
   (1945, -110, 2400, 10, "Laboratory Rooms", "diagnostics", "S", .5),
@@ -175,13 +182,15 @@ R = [
   (1945, 300, 2100, 440, "Psychiatry Room 1", "opd", "S", .5),
   (2100, 300, 2250, 440, "Psychiatry Room 2", "opd", "S", .5),
   (2250, 300, 2400, 440, "Psychiatry Room 3", "opd", "S", .5),
-  (1945, 500, 2100, 645, "Psychiatry Waiting Area", "opd", "N", .5),
+  (2005, 500, 2100, 645, "Psychiatry Waiting Area", "opd", "N", .5),
+  (1945, 500, 2003, 560, "Lift (Psychiatry Wing)", "lift", "N", .5),
+  (1945, 562, 2003, 645, "Staircase (Psychiatry Wing)", "stairs", "W", .5),
   (2100, 500, 2250, 645, "Psychiatry Room 4", "opd", "N", .5),
   (2250, 500, 2400, 645, "Psychiatry Room 5", "opd", "N", .5),
 
   # ---------------- Stairs and lifts ----------------
   (105, 852, 162, 898, "West Staircase (Outside)", "stairs", "E", .5),
-  (1000, 598, 1062, 650, "Central Staircase", "stairs", "N", .5),
+  (978, 615, 1062, 650, "Central Staircase", "stairs", "W", .5),
   (978, 1003, 1062, 1050, "Lobby Staircase", "stairs", "W", .5),
   (978, 1053, 1012, 1085, "Lobby Lift", "lift", "W", .5),
   (562, 1222, 612, 1290, "Pharmacy Staircase", "stairs", "N", .5),
@@ -209,11 +218,10 @@ W = [
   (757, 605, 890, 650, "West portico walk"),
   (420, 562, 800, 590, "Portico path"),
   (770, 562, 800, 650, "West portico link"),
-  (978, 560, 1240, 595, "Toilet lobby"),
   (1365, 532, 1395, 690, "Courtyard path"),
   (890, 150, 1390, 195, "Ramp"),
   (1340, 10, 1390, 195, "Lab link"),
-  (1340, 10, 2400, 50, "Laboratory corridor"),
+  (380, 10, 2400, 50, "Laboratory corridor"),
   (1885, 10, 1945, 660, "East wing corridor"),
   (1945, 440, 2400, 500, "Psychiatry wing corridor"),
   (1753, 605, 1945, 645, "East courtyard walk"),
@@ -222,17 +230,21 @@ W = [
   (620, 925, 650, 995, "Orthopaedics passage 2"),
   (1100, 750, 1159, 900, "Billing counter hall"),
   (468, 380, 529, 505, "Emergency reception hall"),
-  (380, 140, 890, 175, "Blood bank walk"),
 ]
 
 # Entrances / start points.
 P = [
   ("main-entrance", "entrance", "Main Entrance (Portico)", 934, 1300),
   ("emergency-entrance", "entrance", "Emergency Entrance", 433, 560),
-  ("west-portico", "entrance", "West Portico Entrance", 765, 628),
+  ("west-portico", "entrance", "West Entrance", 765, 628),
   ("ramp-entrance", "entrance", "Ramp Entrance", 1300, 172),
   ("main-reception-kiosk", "kiosk", "Main Reception", 1030, 1160),
   ("psychiatry-exit", "entrance", "Psychiatry Wing Entrance", 1915, 660),
+  ("west-entrance-reception", "kiosk", "West Entrance Reception", 800, 628),
+  # Emergency exits from the wall maps.
+  ("exit-billing", "exit", "Emergency Exit (near Billing)", 982, 722),
+  ("exit-ramp", "exit", "Emergency Exit (Ramp end)", 886, 172),
+  ("exit-og", "exit", "Emergency Exit (OB-GYN side)", 166, 875),
 ]
 
 # Outdoor features drawn round the building (not rooms; not routed).
@@ -240,9 +252,9 @@ P = [
 O = [
   ("portico", "Main Portico", 802, 1290, 1066, 1465),
   ("portico", "Emergency Portico", 168, 505, 405, 560),
-  ("portico", "West Portico", 757, 555, 843, 700),
+  ("portico", "West Portico", 757, 555, 800, 700),
   ("driveway", "Drop-off Drive", 130, 597, 700, 676),
-  ("ramp", "Ramp", 978, 150, 1310, 195),
+  ("ramp", "Ramp", 978, 150, 1340, 195),
   ("courtyard", "Courtyard", 1222, 565, 1695, 745),
   ("shaft", "Duct", 1330, 512, 1390, 565),
   ("shaft", "Duct", 1390, 532, 1680, 565),
@@ -259,14 +271,15 @@ O = [
   ("plate", "Central spine", 887, 195, 981, 1300),
   ("plate", "North link", 890, 505, 1760, 535),
   ("plate", "East link", 1699, 505, 1760, 750),
-  ("plate", "Services core", 975, 505, 1242, 700),
+  ("plate", "Services core", 975, 505, 1242, 747),
   ("plate", "East stair", 1352, 680, 1408, 750),
   ("plate", "Ground Floor-1", 102, 747, 890, 998),
   ("plate", "Ground Floor-2", 975, 747, 2184, 998),
   ("plate", "Lobby link", 804, 995, 1065, 1090),
   ("plate", "Main block", 559, 1087, 1310, 1296),
   ("plate", "Laboratory block", 1337, -115, 2405, 150),
-  ("plate", "Blood bank & pathology", 377, -145, 1345, 178),
+  ("plate", "Blood bank & pathology", 377, -125, 1345, 55),
+  ("plate", "West entrance", 797, 552, 890, 703),
   ("plate", "Ramp link", 1337, 145, 1393, 198),
   ("plate", "Spine north end", 887, 147, 981, 198),
   ("plate", "Radiology corridor end", 1758, 352, 1888, 408),
@@ -304,13 +317,21 @@ DOOR_FIX = {'Emergency Waiting': ('N', .7), 'Radiology Office': ('S', .5), 'Gast
             'CMO Room': ('W', .5), 'Billing Office': ('W', .5), 'Orthopaedics Room 2': ('W', .5)}
 for r in rooms:
     if r['name_en'] in DOOR_FIX: r['door_side'], r['door_pos'] = DOOR_FIX[r['name_en']]
-walkways = [dict(floor_id='G', name=n, x=mx(x0), z=mz(y0), w=ml(x1 - x0), d=ml(y1 - y0)) for x0, y0, x1, y1, n in W]
+walkways = [dict(floor_id='G', name=n, kind='ramp' if n == 'Ramp' else 'corridor', x=mx(x0), z=mz(y0), w=ml(x1 - x0), d=ml(y1 - y0)) for x0, y0, x1, y1, n in W]
 
-starts = [dict(code=c, floor_id='G', kind=k, name_en=n, name_ta=TA.get(n, n), x=mx(x), z=mz(y)) for c, k, n, x, y in P]
+starts = [dict(code=c, floor_id='G', kind=k, name_en=n, name_ta=TA.get(n, n), x=mx(x), z=mz(y),
+               direction='both', is_main=(c == 'main-entrance'), photo_url='') for c, k, n, x, y in P]
 outdoor = [dict(floor_id='G', kind=k, name=n, x=mx(x0), z=mz(y0), w=ml(x1 - x0), d=ml(y1 - y0)) for k, n, x0, y0, x1, y1 in O]
 
-seed = dict(settings=dict(hospital_name='PSG Hospitals – A Block', hospital_name_ta='பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்'),
-            floors=[dict(id='G', level=0, name_en='Ground Floor', name_ta='தரைத்தளம்')],
+# Building blocks. The ground floor ('G') is the whole site; each block's upper floors are '<block>-<level>'.
+# Block A's footprint is the box round its ground-floor plates.
+pl = [o for o in outdoor if o['kind'] == 'plate']
+bx0 = min(o['x'] for o in pl); bz0 = min(o['z'] for o in pl)
+bx1 = max(o['x'] + o['w'] for o in pl); bz1 = max(o['z'] + o['d'] for o in pl)
+blocks = [dict(id='A', name_en='A Block – Super Speciality', name_ta='ஏ பிளாக்', storeys=4, x=round(bx0, 2), z=round(bz0, 2), w=round(bx1 - bx0, 2), d=round(bz1 - bz0, 2), sort=0)]
+
+seed = dict(blocks=blocks, settings=dict(hospital_name='PSG Hospitals – A Block', hospital_name_ta='பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்'),
+            floors=[dict(id='G', level=0, block_id=None, name_en='Ground Floor', name_ta='தரைத்தளம்')],
             rooms=rooms, walkways=walkways, start_points=starts, outdoor=outdoor, events=[], photo_points=[])
 root = os.path.dirname(os.path.dirname(__file__))
 json.dump(seed, open(os.path.join(root, 'src/data/hospitalSeed.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -326,7 +347,7 @@ def ins(table, rows):
     vals = ',\n'.join('(' + ','.join(q(r[c]) for c in cols) + ')' for r in rows)
     return f'insert into public.{table} ({",".join(cols)}) values\n{vals};\n'
 sql = '-- PSG Hospitals A-Block ground floor seed (generated by scripts/psg_trace.py)\n'
-sql += ins('nav_settings', [dict(id=1, **seed['settings'])])
+sql += ins('nav_settings', [dict(id=1, **seed['settings'])]) + ins('nav_blocks', blocks)
 sql += ins('nav_floors', seed['floors']) + ins('nav_rooms', rooms) + ins('nav_walkways', walkways) + ins('nav_start_points', starts) + ins('nav_outdoor', outdoor)
 open(os.path.join(root, 'supabase/hospital_seed.sql'), 'w', encoding='utf-8').write(sql)
 print(len(rooms), 'rooms', len(walkways), 'walkways', len(starts), 'starts', len(outdoor), 'outdoor')

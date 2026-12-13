@@ -131,7 +131,7 @@ export function buildModel(bundle, { publicOnly = true } = {}) {
 
   // ---- places (everything routable) -------------------------------------
   const liftPlaces = lifts.flatMap((l) => l.floors.map((f) => ({
-    id: `lift-${l.id}-${f}`, name: `Lift ${l.id} · ${f}`, floor: f, x: l.x, y: l.y, w: 0.6, d: 0.6, door: l.at, hidden: true, kind: 'LIFT',
+    id: `lift-${l.id}-${f}`, name: `Lift ${l.id} · ${f}`, floor: f, x: l.x, y: l.y, w: 0.6, d: 0.6, door: l.atBy?.[f] || l.at, hidden: true, kind: 'LIFT',
   })));
   const slotPlaces = Object.values(parkingByFloor).flatMap((p) => p.slots.filter((s) => s.door).map((s) => ({
     id: s.id, name: `Parking ${s.floor} · ${s.code}`, floor: s.floor, x: s.x, y: s.y, w: s.w, d: s.d, door: s.door, hidden: true, kind: 'PARKING_SLOT', slot: s,

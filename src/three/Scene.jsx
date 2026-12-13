@@ -761,9 +761,7 @@ function Props({ floor, clear = false }) {
       {!clear && tables.map((t, i) => (
         <mesh key={i} position={[t[0], t[1], 0.1]}><cylinderGeometry args={[0.22, 0.22, 0.14, 12]} /><meshStandardMaterial color="#d8c3a0" roughness={0.7} /></mesh>
       ))}
-      {!isParking(floor) && fireExits.map((f, i) => (
-        <mesh key={'fx' + i} position={[f[0], f[1], 0.03]}><circleGeometry args={[0.12, 12]} /><meshBasicMaterial color="#0e9f4f" /></mesh>
-      ))}
+      {/* Emergency exits are drawn as gates (EntranceGate), not floor dots. */}
     </group>
   );
 }
@@ -1019,17 +1017,19 @@ function gateSpot(e, u) {
   }
   return best == null ? [e.x, e.y] : [e.x + u[0] * best, e.y + u[1] * best];
 }
-function EntranceGate({ e }) {
+function EntranceGate({ e, onPick }) {
   const out = useMemo(() => gateOutward(e), [e]);
   const at = useMemo(() => gateSpot(e, out), [e, out]);
   const yaw = Math.atan2(out[1], out[0]) - Math.PI / 2;          // local +y = outside
-  const main = /main/i.test(e.name), emerg = /emergency/i.test(e.name);
-  const W = main ? 2.6 : 1.8, H = 1.05, post = 0.12;
-  const label = e.name.replace(/\s*\(.*\)\s*/g, '').toUpperCase();
+  const main = e.main || /main/i.test(e.name), emerg = e.exit || /emergency/i.test(e.name);
+  const W = main ? 2.6 : e.exit ? 1.3 : 1.8, H = 1.05, post = 0.12;
+  const base = e.name.replace(/\s*\(.*\)\s*/g, '').toUpperCase();
+  const label = e.direction === 'out' && !e.exit ? `${base} · EXIT ONLY` : base;
+  const inside = e.direction === 'in' ? 'NO EXIT' : 'EXIT';
   const tex = useMemo(() => ({
     outside: gateSignTexture(label, emerg ? '#e5484d' : '#0e9f4f', false),
-    inside: gateSignTexture('EXIT', '#0e9f4f', true),
-  }), [label, emerg]);
+    inside: gateSignTexture(inside, inside === 'EXIT' ? '#0e9f4f' : '#e5484d', inside === 'EXIT'),
+  }), [label, emerg, inside]);
   useEffect(() => () => { tex.outside.dispose(); tex.inside.dispose(); }, [tex]);
   const signH = W * 160 / 1024;
   return (
@@ -1047,6 +1047,11 @@ function EntranceGate({ e }) {
       <mesh position={[0, post * 0.7 + 0.004, H + 0.09 + signH / 2 + 0.1]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[W, signH]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
       <mesh position={[0, -(post * 0.7 + 0.004), H + 0.09 + signH / 2 + 0.1]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>
       <mesh position={[0, 0, H + 0.09 + signH / 2 + 0.1]} material={GATE_MAT.steel}><boxGeometry args={[W, post * 1.3, signH + 0.02]} /></mesh>
+      {/* tap target: opens the entrance card (with its photo) */}
+      {onPick && e.id && <mesh position={[0, 0, H / 2 + 0.2]} onClick={(ev) => { ev.stopPropagation(); onPick(e.id); }}
+        onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
+        <boxGeometry args={[W + 0.4, 0.8, H + 0.6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>}
     </group>
   );
 }
@@ -1758,7 +1763,7 @@ const Scene = forwardRef(function Scene({
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       {late && grounds && <Outdoor floor={floor} />}
 
-      {outdoor && late && <Exterior floor={floor} hospitalName={hospitalName} />}
+      {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} />}
       {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
       <group visible={!outdoor}>
       {plates.some((p) => p.floor === floor) ? <Plates floor={floor} pal={pal} /> : <Slab floor={floor} pal={pal} />}
@@ -1787,7 +1792,7 @@ const Scene = forwardRef(function Scene({
       {/* Entrances are shown by their gate (ENTRANCE / EXIT sign). Only the main entrance keeps its
           blue name box; the other entrance chips are gone. Kept mounted and only hidden (React 19 + drei
           <Html> removeChild issue on unmount). */}
-      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} />)}
+      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} />)}
       {entrances.filter((e) => /main/i.test(e.name)).map((e, i) => {
         const o = { W: [-1.4, 0], E: [1.4, 0], S: [0, -1.4], N: [0, 1.4] }[e.side] || [0, 0];
         return (

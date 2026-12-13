@@ -283,3 +283,5 @@
 .ioToggle{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--line);background:var(--glass);border-radius:10px;backdrop-filter:blur(8px)}
 .ioToggle button{border:0;background:transparent;color:var(--muted,#8c9ab3);font:600 12.5px/1 Inter,system-ui,sans-serif;padding:7px 12px;border-radius:7px;cursor:pointer}
 .ioToggle button.on{background:#2f80ff;color:#fff}
+/* entrance / exit photo (admin crops it to 16:9) */
+.entPhoto{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:8px 0 4px;background:#e9edf2}

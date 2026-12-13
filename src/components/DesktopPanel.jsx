@@ -8,9 +8,9 @@ import HomeTiles from './hospital/HomeTiles.jsx';
 
 const PREFS = [{ id: 'lift', Icon: LiftIcon, label: 'Lift' }];
 const WalkDot = () => <span className="stepDot" aria-hidden="true" />;
-const STEP_ICON = { walk: WalkDot, lift: LiftIcon, escalator: EscalatorIcon };
+const STEP_ICON = { walk: WalkDot, lift: LiftIcon, escalator: EscalatorIcon, stairs: EscalatorIcon };
 const stepText = (s) => (s.type === 'walk' ? `Walk to ${s.toName} (${s.floor})`
-  : s.type === 'lift' ? `Lift ${s.coreId}: ${s.from} → ${s.to}` : `Escalator: ${s.from} → ${s.to}`);
+  : s.type === 'lift' ? `Lift ${s.coreId}: ${s.from} → ${s.to}` : s.type === 'stairs' ? `${s.name || 'Stairs'}: ${s.from} → ${s.to}` : `Escalator: ${s.from} → ${s.to}`);
 const TABS = [['map', 'Directions', Route], ['search', 'Search', Search], ['events', 'Events', CalendarHeart]];
 import { floorOptions, categoryOptions, filterPlaces, topStores } from '../utils/placeFilter.js';
 const label = (p) => `${p.name} · ${p.floor}`;

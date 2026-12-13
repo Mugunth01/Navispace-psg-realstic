@@ -4,7 +4,7 @@
 // water tanks and solar panels, and trees round the site (outside the building only).
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { plates, BOUNDS } from '../data/floors.js';
+import { plates, BOUNDS, blocks } from '../data/floors.js';
 
 export const STOREY_H = 1.4;     // 3.5 m
 const STOREYS = 4;
@@ -44,11 +44,14 @@ function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
 // Narrow connectors (corridors across the courtyards, the lobby link, entrance links) are single-storey.
 function isLink(p) { return /link|walk|spine|entrance|stair|corridor end/i.test(p.name || '') || Math.min(p.x1 - p.x0, p.y1 - p.y0) < 2.2; }
 
+// The building block a plate belongs to (its centre inside the block's outline).
+const blockOf = (p) => blocks.find((b) => { const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2; return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1; }) || null;
+
 function buildShell(floor) {
   const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4);
   const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] };
   const BAY = 1.6;
-  const H = (p) => (isLink(p) ? 1 : isFrontBlock(p) ? STOREYS - 1 : STOREYS) * STOREY_H;
+  const H = (p) => { const n = blockOf(p)?.storeys || STOREYS; return (isLink(p) ? 1 : isFrontBlock(p) ? Math.max(1, n - 1) : n) * STOREY_H; };
   const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
   for (const p of list) {
     const b = isFrontBlock(p) || isLink(p) ? clad : brick, h = H(p);
@@ -85,7 +88,43 @@ function buildShell(floor) {
     if (w > 6 && d > 3) props.push({ t: 'solar', x: cx + w * 0.05, y: cy - d * 0.15, z: h, w: Math.min(6, w * 0.4), d: Math.min(2.4, d * 0.35) });
   });
   const front = list.filter(isFrontBlock).sort((a, c) => a.y0 - c.y0)[0] || null;
-  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, H: front ? H(front) : STOREYS * STOREY_H };
+  // Name board for every block: on its front (silver) block if it has one, else on its southmost wall.
+  const names = blocks.map((b) => {
+    const own = list.filter((p) => blockOf(p) === b && !isLink(p));
+    if (!own.length) return null;
+    const face = own.find(isFrontBlock) || [...own].sort((a, c) => a.y0 - c.y0)[0];
+    const top = Math.max(...own.map(H));
+    return { id: b.id, name: b.name, x: (face.x0 + face.x1) / 2, y: face.y0, h: H(face), w: face.x1 - face.x0, front: isFrontBlock(face),
+      cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, top };
+  }).filter(Boolean);
+  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, names, H: front ? H(front) : STOREYS * STOREY_H };
+}
+
+function boardTex(text) {
+  return canvasTex(1024, 128, (g, W, H) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1d4f91'; g.font = '800 72px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 3, W - 40);
+  });
+}
+// Floating label above a block in the outdoor overview (always faces the camera).
+function tagTex(text) {
+  return canvasTex(768, 128, (g, W, H) => {
+    g.fillStyle = 'rgba(20,33,61,.88)'; const r = 56; g.beginPath(); g.roundRect(4, 4, W - 8, H - 8, r); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 58px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 3, W - 60);
+  });
+}
+function BlockName({ n }) {
+  const tex = useMemo(() => ({ board: boardTex(n.name.toUpperCase()), tag: tagTex(n.name) }), [n.name]);
+  useEffect(() => () => { tex.board.dispose(); tex.tag.dispose(); }, [tex]);
+  const bw = Math.min(9, n.w * 0.7);
+  return (
+    <group>
+      <mesh position={[n.x, n.y - 0.04, n.h - (n.front ? 1.45 : 0.6)]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[bw, bw * 128 / 1024]} /><meshBasicMaterial map={tex.board} toneMapped={false} />
+      </mesh>
+      <sprite position={[n.cx, n.cy, n.top + 2.2]} scale={[12, 2, 1]}><spriteMaterial map={tex.tag} depthTest={false} toneMapped={false} /></sprite>
+    </group>
+  );
 }
 
 function signTex(text) {
@@ -161,6 +200,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
           <meshBasicMaterial map={sign} toneMapped={false} />
         </mesh>
       )}
+      {shell.names.map((n) => <BlockName key={n.id} n={n} />)}
       <Trees pts={trees} />
     </group>
   );

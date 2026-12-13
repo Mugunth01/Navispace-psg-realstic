@@ -28,8 +28,11 @@ async function fetchLive() {
     get('nav_events', `select=*&active=eq.true&ends_at=gt.${encodeURIComponent(now)}&order=starts_at`),
   ]);
   if (!floors.length || !rooms.length) throw new Error('empty layout');
-  const photo_points = await get('nav_photo_points', 'select=*&active=eq.true').catch(() => []);   // optional table
-  return { settings: settings[0] || {}, floors, rooms, walkways, start_points, outdoor, events, photo_points };
+  const [photo_points, blocks] = await Promise.all([
+    get('nav_photo_points', 'select=*&active=eq.true').catch(() => []),   // optional tables
+    get('nav_blocks', 'select=*&order=sort').catch(() => []),
+  ]);
+  return { settings: settings[0] || {}, blocks, floors, rooms, walkways, start_points, outdoor, events, photo_points };
 }
 
 const NOT_PLACES = new Set(['lift', 'stairs', 'restroom', 'garden']);

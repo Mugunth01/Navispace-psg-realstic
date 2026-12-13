@@ -12,10 +12,12 @@ const units = Object.values(model.unitsByFloor).flat().filter((u) => u.mapped);
 describe('hospital layout', () => {
   it('installs floors, corridors and cores', () => {
     expect(walkwaySegments('G').length).toBeGreaterThanOrEqual(19);
-    expect(lifts.length).toBe(1);
-    expect(stairs.length).toBe(6);
-    expect(restrooms.length).toBe(5);
-    expect(anchorPlaces.length).toBe(6);
+    // From the wall maps: lifts by the centre rest rooms, both sides of the west entrance, the lobby and the psychiatry wing.
+    expect(new Set(lifts.map((l) => l.group)).size).toBe(5);
+    expect(stairs.length).toBe(7);
+    expect(restrooms.length).toBe(6);
+    expect(anchorPlaces.length).toBe(10);
+    expect(anchorPlaces.filter((a) => a.kind === 'exit').length).toBe(3);
     expect(units.length).toBeGreaterThan(110);
   });
   it('every start reaches every room (and no walk is absurdly long: wings join only via the spine and the porticos)', () => {
