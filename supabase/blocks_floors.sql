@@ -34,3 +34,9 @@ alter table public.nav_start_points add column if not exists is_main boolean not
 alter table public.nav_start_points add column if not exists photo_url text not null default '';
 
 alter table public.nav_walkways add column if not exists kind text not null default 'corridor' check (kind in ('corridor', 'ramp'));
+
+-- Site boundary, roads and gates drawn by the admin; outdoor footpaths that routes use.
+alter table public.nav_outdoor drop constraint if exists nav_outdoor_kind_check;
+alter table public.nav_outdoor add constraint nav_outdoor_kind_check check (kind in ('plate','portico','driveway','ramp','lawn','courtyard','shaft','parking','path','site','road','gate'));
+alter table public.nav_walkways drop constraint if exists nav_walkways_kind_check;
+alter table public.nav_walkways add constraint nav_walkways_kind_check check (kind in ('corridor','ramp','outdoor'));

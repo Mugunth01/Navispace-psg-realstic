@@ -78,8 +78,8 @@ R = [
   (978, 652, 1230, 690, "Rest Room (Male)", "restroom", "W", .5),
   (978, 700, 1062, 745, "Power Room", "service", "W", .5),
   # West entrance (courtyard doors): a lift on each side of the doors.
-  (800, 555, 890, 600, "Lift (West Entrance North)", "lift", "E", .5),
-  (800, 655, 890, 700, "Lift (West Entrance South)", "lift", "E", .5),
+  (800, 555, 890, 600, "Lift (West Entrance North)", "lift", "S", .5),
+  (800, 655, 890, 700, "Lift (West Entrance South)", "lift", "N", .5),
 
   # ---------------- Ground Floor-1 (south-west wing) ----------------
   (169, 750, 229, 800, "Ultrasound (OG)", "diagnostics", "E", .5),

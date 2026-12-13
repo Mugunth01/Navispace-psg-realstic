@@ -41,6 +41,9 @@
   const slug = s => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
   const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
 
+  const SQFT_PER_M2 = 10.7639, SQFT_PER_CENT = 435.6;
+  const areaText = (w, d) => { const m2 = w * d * M * M, ft = m2 * SQFT_PER_M2; return `${Math.round(ft).toLocaleString("en-IN")} sq ft · ${(ft / SQFT_PER_CENT).toFixed(1)} cents · ${Math.round(m2).toLocaleString("en-IN")} m²`; };
+  const OUT_KINDS = { road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary" };
   const floorOrder = (a, b) => a.level - b.level || String(a.block_id || "").localeCompare(String(b.block_id || ""));
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
   /* ---------- geometry ---------- */
@@ -134,7 +137,7 @@
     return e;
   }
   const overlaps = r => A.data.rooms.some(o => o !== r && o.floor_id === r.floor_id && r.x < o.x + o.w - 0.05 && r.x + r.w > o.x + 0.05 && r.z < o.z + o.d - 0.05 && r.z + r.d > o.z + 0.05);
-  const warnOf = r => !doorNearWalkway(r) ? "The door does not open onto a corridor, so visitors can't be routed here" : overlaps(r) ? "Overlaps another block" : "";
+  const warnOf = r => !doorNearWalkway(r) ? "The door does not open onto a corridor, so visitors can't be routed here" : overlaps(r) ? "Overlaps another room" : "";
   const pick = (o, cols) => Object.fromEntries(cols.map(c => [c, o[c] === undefined ? null : o[c]]));
   function changes() {
     const out = { upserts: {}, deletes: {}, settings: JSON.stringify(A.data.settings) !== JSON.stringify(A.orig.settings), count: 0 };
@@ -220,6 +223,19 @@
       $("newBlock").hidden = false; $("nb-name").focus(); $("nb-name").select(); return;
     }
     if (k === "ramp") { const o = { id: uid(), floor_id: A.floor, name: "Ramp", kind: "ramp", x: r2(c.x - 3), z: r2(c.z - 0.75), w: 6, d: 1.5 }; A.data.walkways.push(o); A.showWalk = true; $("show-walk").checked = true; select("walkways", o.id); toast("Ramp added: drag it into place and crop it. Routes can walk along it."); return; }
+    if (k === "footpath") { A.drawMode = "outdoor"; document.body.classList.add("drawing"); goGround(); toast("Drag on the plan to draw the outdoor footpath. Let it overlap the entrance or path it joins — routes use it."); return; }
+    if (OUT_KINDS[k]) {
+      goGround(); const cc = centre();
+      const sz = { road: [16, 2.6], parking: [10, 5], gate: [3.2, 0.6], lawn: [8, 5], site: null }[k];
+      let o;
+      if (k === "site") {
+        if (A.data.outdoor.some(x => x.kind === "site")) { select("outdoor", A.data.outdoor.find(x => x.kind === "site").id); toast("The site boundary already exists: drag its edges outward to extend the campus.", true); return; }
+        const b = floorBounds(GROUND()); o = { id: uid(), floor_id: GROUND(), kind: "site", name: "Site boundary", x: r2(b.x0 - 4), z: r2(b.z0 - 4), w: r2(b.x1 - b.x0 + 8), d: r2(b.z1 - b.z0 + 8) };
+        fitView();
+      } else o = { id: uid(), floor_id: GROUND(), kind: k, name: { road: "Road", parking: "Parking", gate: "Gate", lawn: "Garden" }[k], x: r2(cc.x - sz[0] / 2), z: r2(cc.z - sz[1] / 2), w: sz[0], d: sz[1] };
+      A.data.outdoor.push(o); select("outdoor", o.id);
+      toast(k === "site" ? "Site boundary added: drag its edges outward — the ring road moves out with it." : `${OUT_KINDS[k]} added: drag it into place and crop it with the handles.`); return;
+    }
     if (k === "path") { A.drawMode = true; document.body.classList.add("drawing"); toast("Drag on the plan to draw the walking path (Esc to cancel). Overlap it with the corridor it joins."); return; }
     if (k === "photo") {
       if (!A.photosReady) { toast("Photo points are not set up in the database yet (run supabase/photo_points.sql).", true); return; }
@@ -235,6 +251,7 @@
     toast(k === "entrance" ? "Entrance added: drag the dot onto the doorway, name it and set In / Out." : k === "exit" ? "Exit added: drag it onto the exit door." : "QR point added: drag it to where the poster will be.");
   });
 
+  function goGround() { if (A.floor !== GROUND()) { A.floor = GROUND(); A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); } }
   // New room / lift / stairs / restroom: label, category, length x breadth (metres); it appears in the middle of the view, selected, ready to drag.
   $("nb-cat").innerHTML = Object.entries(CATEGORIES).map(([k, c]) => opt(k, "amenities", c.en)).join("");
   $("nb-cat").addEventListener("change", () => { const v = $("nb-cat").value; $("nb-allwrap").hidden = !(v === "lift" || v === "stairs") || !blockForNew(centre()); });
@@ -265,18 +282,21 @@
   $("add-bldg").addEventListener("click", () => {
     const used = new Set(A.data.blocks.map(b => b.id));
     let L = "B"; for (let i = 0; i < 26; i++) { const c = String.fromCharCode(65 + i); if (!used.has(c)) { L = c; break; } }
-    $("bg-id").value = L; $("bg-name").value = `${L} Block`; $("newBldg").hidden = false; $("bg-name").focus(); $("bg-name").select();
+    $("bg-id").value = L; $("bg-name").value = `${L} Block`; showSide(); $("newBldg").hidden = false; $("bg-name").focus(); $("bg-name").select();
   });
   $("bg-cancel").addEventListener("click", () => ($("newBldg").hidden = true));
+  const sqftOf = () => { const v = parseFloat($("bg-area").value), u = $("bg-unit").value; return !(v > 0) ? 0 : u === "cent" ? v * SQFT_PER_CENT : u === "sqm" ? v * SQFT_PER_M2 : v; };
+  const showSide = () => { const ft = sqftOf(), m = Math.sqrt(ft / SQFT_PER_M2); $("bg-side").textContent = ft ? `≈ ${Math.round(ft).toLocaleString("en-IN")} sq ft = ${(ft / SQFT_PER_CENT).toFixed(1)} cents → starts as a ${m.toFixed(1)} m × ${m.toFixed(1)} m square.` : ""; };
+  ["input", "change"].forEach(ev => { $("bg-area").addEventListener(ev, showSide); $("bg-unit").addEventListener(ev, showSide); });
   $("bgForm").addEventListener("submit", e => {
     e.preventDefault();
     const id = $("bg-id").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ""), name = $("bg-name").value.trim(), n = Math.max(0, Math.min(30, parseInt($("bg-floors").value, 10) || 0));
-    const len = parseFloat($("bg-len").value), br = parseFloat($("bg-br").value);
+    const ft = sqftOf();
     if (!id || !name) { toast("Give the block a letter and a name.", true); return; }
     if (A.data.blocks.some(b => b.id === id)) { toast(`Block ${id} already exists.`, true); return; }
     if (A.data.blocks.some(b => b.name_en.trim().toLowerCase() === name.toLowerCase())) { toast("Another block already has that name.", true); return; }
-    if (!(len >= 10 && br >= 10)) { toast("A block must be at least 10 m × 10 m.", true); return; }
-    const G = GROUND(), w = r2(len / M), d = r2(br / M);
+    if (!(ft >= 1000)) { toast("A block must be at least 1,000 sq ft (about 2.3 cents).", true); return; }
+    const side = Math.sqrt(ft / SQFT_PER_M2) / M, G = GROUND(), w = r2(side), d = r2(side);
     let x = 0, z = 0;
     if (A.data.blocks.length) { x = Math.max(...A.data.blocks.map(b => b.x + b.w)) + 8; z = Math.min(...A.data.blocks.map(b => b.z)); }
     else { const b = floorBounds(G); x = b.x1 + 8; z = b.z0; }
@@ -284,6 +304,12 @@
     A.data.blocks.push(blk);
     A.data.outdoor.push({ id: uid(), floor_id: G, kind: "plate", name, x: blk.x, z: blk.z, w, d });
     for (let lv = 1; lv <= n; lv++) addFloor(blk, lv);
+    // keep the new block inside the site boundary (the ring road moves out with it)
+    const site = A.data.outdoor.find(o => o.kind === "site");
+    if (site) {
+      const x0 = Math.min(site.x, blk.x - 4), z0 = Math.min(site.z, blk.z - 4), x1 = Math.max(site.x + site.w, blk.x + blk.w + 4), z1 = Math.max(site.z + site.d, blk.z + blk.d + 4);
+      Object.assign(site, { x: r2(x0), z: r2(z0), w: r2(x1 - x0), d: r2(z1 - z0) });
+    }
     $("newBldg").hidden = true; A.floor = G; renderTabs(); select("blocks", blk.id); zoomTo(blk);
     toast(`${name} created${n ? ` with ${n} floor${n > 1 ? "s" : ""} above ground` : ""}. Drag its outline to the right spot, then add its main entrance and walking paths that join it to the others.`);
   });
@@ -317,7 +343,7 @@
   function zoomTo(r) { const w = Math.max(A.vb.w * 0.45, 22), h = A.vb.h * (w / A.vb.w); A.vb = { x: r.x + r.w / 2 - w / 2, y: r.z + r.d / 2 - h / 2, w, h }; applyVB(); }
   function applyVB() { svg.setAttribute("viewBox", `${A.vb.x} ${A.vb.y} ${A.vb.w} ${A.vb.h}`); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); }
   function toWorld(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, z: r.y }; }
-  const OUTDOOR_FILL = { plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77", path: "#e7e1d4" };
+  const OUTDOOR_FILL = { plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", road: "#4a5059", gate: "#e5484d", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77", path: "#e7e1d4" };
   function renderPlan() {
     if (!A.data) return;
     const f = A.floor, sel = A.sel, b = floorBounds(f);
@@ -325,14 +351,18 @@
     for (let x = Math.floor(b.x0 - 4); x <= b.x1 + 4; x++) h += `<line class="${x % 5 ? "p-grid" : "p-grid5"}" x1="${x}" y1="${b.z0 - 4}" x2="${x}" y2="${b.z1 + 4}"/>`;
     for (let z = Math.floor(b.z0 - 4); z <= b.z1 + 4; z++) h += `<line class="${z % 5 ? "p-grid" : "p-grid5"}" x1="${b.x0 - 4}" y1="${z}" x2="${b.x1 + 4}" y2="${z}"/>`;
     // Building plates and outdoor features: context only (not editable here).
-    A.data.outdoor.filter(o => o.floor_id === f).sort((a, b2) => (a.kind === "plate" ? 1 : 0) - (b2.kind === "plate" ? 1 : 0)).forEach(o => {
-      h += `<rect class="p-out p-${o.kind}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}" fill="${OUTDOOR_FILL[o.kind] || "#eee"}" rx="${o.kind === "driveway" ? Math.min(o.d, o.w) / 2 : 0}"/>`;
+    A.data.outdoor.filter(o => o.floor_id === f && o.kind !== "site").sort((a, b2) => (a.kind === "plate" ? 0 : 1) - (b2.kind === "plate" ? 0 : 1)).forEach(o => {
+      const pickable = o.kind !== "plate", s = sel && sel.type === "outdoor" && sel.id === o.id;
+      h += `<rect class="p-out p-${o.kind}${pickable ? " pick" : ""}${s ? " p-sel" : ""}"${pickable ? ` data-t="outdoor" data-id="${o.id}"` : ""} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}" fill="${OUTDOOR_FILL[o.kind] || "#eee"}" rx="${o.kind === "driveway" ? Math.min(o.d, o.w) / 2 : 0}"/>`;
       if (o.kind !== "plate" && o.kind !== "shaft" && o.w > 3) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + o.d / 2}" font-size="0.6">${esc(o.name)}</text>`;
     });
     if (A.showWalk) A.data.walkways.filter(w => w.floor_id === f).forEach(w => {
       const s = sel && sel.type === "walkways" && sel.id === w.id;
-      h += `<rect class="${w.kind === "ramp" ? "p-ramp" : "p-walk"}${s ? " p-sel" : ""}" data-t="walkways" data-id="${w.id}" x="${w.x}" y="${w.z}" width="${w.w}" height="${w.d}"/>`;
+      h += `<rect class="${w.kind === "ramp" ? "p-ramp" : w.kind === "outdoor" ? "p-foot" : "p-walk"}${s ? " p-sel" : ""}" data-t="walkways" data-id="${w.id}" x="${w.x}" y="${w.z}" width="${w.w}" height="${w.d}"/>`;
       if (w.kind === "ramp" && w.w > 2) h += `<text class="p-text p-outtxt" x="${w.x + w.w / 2}" y="${w.z + w.d / 2}" font-size="0.5">RAMP</text>`;
+    });
+    A.data.outdoor.filter(o => o.floor_id === f && o.kind === "site").forEach(o => {
+      h += `<rect class="p-site" data-t="outdoor" data-id="${o.id}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/><text class="p-sitetag" data-t="outdoor" data-id="${o.id}" x="${o.x + 0.4}" y="${o.z + o.d + 1.2}">⬚ Site boundary — select and drag its edges to extend</text>`;
     });
     // Building blocks: dashed outline + name tag (click the tag to select the block).
     const fbk = floorBlock(f);
@@ -350,7 +380,7 @@
         const di = doorInfo(r), hw = Math.min(r.door_width, r.door_side === "N" || r.door_side === "S" ? r.w : r.d) / 2, horiz = r.door_side === "N" || r.door_side === "S";
         h += `<line class="p-door" stroke="${warn ? "#D93A3F" : "#2F80FF"}" x1="${horiz ? di.x - hw : di.x}" y1="${horiz ? di.z : di.z - hw}" x2="${horiz ? di.x + hw : di.x}" y2="${horiz ? di.z : di.z + hw}"/>`;
       }
-      const name = r.name_en || "Unnamed block", fs = Math.max(0.22, Math.min(0.55, (r.w * 0.9) / Math.max(4, name.length * 0.56)));
+      const name = r.name_en || "Unnamed room", fs = Math.max(0.22, Math.min(0.55, (r.w * 0.9) / Math.max(4, name.length * 0.56)));
       const fit = name.length * fs * 0.56 > r.w * 0.9 ? ` textLength="${r.w * 0.9}" lengthAdjust="spacingAndGlyphs"` : "";
       h += `<text class="p-text" x="${r.x + r.w / 2}" y="${r.z + r.d / 2}" font-size="${fs}" font-weight="600"${fit}${r.name_en ? "" : ' fill="#D93A3F"'}>${esc(name)}</text>`;
       if (evAt.has(r.code)) h += `<circle class="p-ev" cx="${r.x + r.w - 0.35}" cy="${r.z + 0.35}" r="0.28"/>`;
@@ -429,13 +459,14 @@
   const endDrag = () => {
     const d = A.drag, o = item();
     if (d && d.kind === "draw") {
-      A.drag = null; A.drawMode = false; document.body.classList.remove("drawing");
+      const mode = A.drawMode; A.drag = null; A.drawMode = false; document.body.classList.remove("drawing");
       let r = d.r;
       if (!r || (r.w < MIN && r.d < MIN)) r = { x: r2(snap(d.p0.x - 3)), z: r2(snap(d.p0.z - 0.75)), w: 6, d: 1.5 };   // a click: default 15 m path
       r.w = Math.max(MIN, r.w); r.d = Math.max(MIN, r.d);
-      const w = { id: uid(), floor_id: A.floor, name: "Walking path", kind: "corridor", ...r };
+      const outdoorPath = mode === "outdoor";
+      const w = { id: uid(), floor_id: A.floor, name: outdoorPath ? "Outdoor footpath" : "Walking path", kind: outdoorPath ? "outdoor" : "corridor", ...r };
       A.data.walkways.push(w); A.showWalk = true; $("show-walk").checked = true; select("walkways", w.id);
-      toast("Walking path added. Routes follow its centre line; make it overlap the corridor or door it should join."); return;
+      toast(outdoorPath ? "Outdoor footpath added. Let it overlap the entrance or path it joins — routes use it." : "Walking path added. Routes follow its centre line; make it overlap the corridor or door it should join."); return;
     }
     if (d && d.kind === "move" && d.moved && o && A.sel.type === "blocks") moveBlockContent(o, r2(o.x - d.o0.x), r2(o.z - d.o0.z));
     if (d && d.kind === "resize" && o && A.sel.type === "blocks") {   // plates drawn as the block's outline follow it
@@ -509,7 +540,7 @@
         <p class="hint">Or drag the corner / edge handles on the plan to crop it.</p>
         ${NOT_ROUTED.has(o.category) ? "" : `<div class="row"><label class="field"><span class="lbl">Door side</span><select data-k="door_side">${[["N", "Top"], ["S", "Bottom"], ["W", "Left"], ["E", "Right"]].map(([k, l]) => opt(k, o.door_side, l)).join("")}</select></label>
         <label class="field"><span class="lbl">Door position</span><input type="range" min="0.05" max="0.95" step="0.05" data-k="door_pos" data-num="1" value="${o.door_pos}"></label></div>
-        <p class="hint">Tip: drag the blue round handle on the block's edge to place its entrance.</p>
+        <p class="hint">Tip: drag the blue round handle on the room's edge to place its entrance.</p>
         <button class="linkbtn" id="autodoor" type="button">Face the nearest corridor</button>
         ${txt("keywords", o.keywords, "Search words (e.g. 60, scan, blood)")}
         <label class="chk"><input type="checkbox" data-k="searchable"${o.searchable ? " checked" : ""}> Show in visitor search</label>`}
@@ -521,8 +552,8 @@
           ${txt("name_ta", o.name_ta, "Label in Tamil (optional)", false, "ta")}
           ${txt("code", o.code, "Code (used in links and QR)")}<p class="hint mono" id="qrlink">${esc(visitorUrl())}?to=${esc(o.code)}</p></details>`;
     } else if (t === "walkways") {
-      h = `<h3>${o.kind === "ramp" ? "Ramp" : "Walking path"}</h3>${txt("name", o.name, "Label")}
-        <label class="field"><span class="lbl">Type</span><select data-k="kind">${opt("corridor", o.kind, "Walking path / corridor")}${opt("ramp", o.kind, "Ramp (sloped)")}</select></label>
+      h = `<h3>${o.kind === "ramp" ? "Ramp" : o.kind === "outdoor" ? "Outdoor footpath" : "Walking path"}</h3>${txt("name", o.name, "Label")}
+        <label class="field"><span class="lbl">Type</span><select data-k="kind">${opt("corridor", o.kind, "Walking path / corridor (indoor)")}${opt("ramp", o.kind, "Ramp (sloped)")}${opt("outdoor", o.kind, "Outdoor footpath (paved)")}</select></label>
         <p class="hint">Routes follow the centre line of each path and always take the shortest way. Let paths overlap where they meet, and keep every room's door next to one.</p>
         <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`;
     } else if (t === "photo_points") {
@@ -537,6 +568,12 @@
         <label class="field"><span class="lbl">Facing (°) — the short line on the plan shows which way it looks</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot || 0}"></label>
         <label class="chk"><input type="checkbox" data-k="active"${o.active !== false ? " checked" : ""}> Show to visitors</label>
         <details class="adv"><summary>Position</summary><div class="row">${num("x", o.x, "X (units)")}${num("z", o.z, "Y (units)")}</div></details>`;
+    } else if (t === "outdoor") {
+      h = `<h3>${esc(OUT_KINDS[o.kind] || "Outdoor")}</h3>
+        ${o.kind === "site" ? '<p class="hint">The campus edge. Drag its edges outward to make room for new blocks — the ring road and footpath move out with it. It is not drawn itself.</p>' : txt("name", o.name, "Label")}
+        ${o.kind === "site" ? "" : `<label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(OUT_KINDS).filter(([k]) => k !== "site").map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>`}
+        <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>
+        <p class="hint">${o.kind === "road" || o.kind === "driveway" ? "Roads that reach the edge of the site join the ring road by themselves. " : ""}Visitors are not routed over this; for a walkable path use <b>+ Add → Outdoor footpath</b>.</p>`;
     } else if (t === "blocks") {
       const fls = A.data.floors.filter(f => f.block_id === o.id);
       h = `<h3>Block (building)</h3>
@@ -544,6 +581,7 @@
         ${txt("name_ta", o.name_ta, "Name in Tamil (optional)", false, "ta")}
         <label class="field"><span class="lbl">Storeys seen from outside</span><input type="number" min="1" max="40" step="1" data-k="storeys" data-num="1" value="${o.storeys || 1}"></label>
         <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>
+        <p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p>
         <p class="hint">Drag the outline to move the whole block (its rooms on every floor move with it). Floors: Ground${fls.map(f => " · " + esc(ordinal(f.level))).join("")}.</p>
         ${mainEntranceOf(o) ? `<p class="hint">Main entrance: <b>${esc(mainEntranceOf(o).name_en)}</b></p>` : '<p class="err">No main entrance yet: + Add → Entrance on its ground floor and tick “Main entrance”. Required before saving.</p>'}
         <button class="tbtn" id="blk-floor" type="button">+ Add a floor on top</button>`;
@@ -566,6 +604,7 @@
     const o = item(); if (!o) return;
     ["x", "z"].forEach(k => { const f = $("f-" + k); if (f && document.activeElement !== f) f.value = o[k]; });
     ["w", "d"].forEach(k => { const f = $("f-" + k + "m"); if (f && document.activeElement !== f) f.value = (o[k] * M).toFixed(1); });
+    const ar = $("blk-area"); if (ar) ar.innerHTML = `Area: <b>${areaText(o.w, o.d)}</b>`;
   }
   $("insp").addEventListener("input", e => {
     if (e.target.id === "bq") { A.blockQ = e.target.value; const q = A.blockQ.trim().toLowerCase(); $("insp").querySelectorAll(".blist li[data-s]").forEach(li => (li.hidden = !!q && !li.dataset.s.includes(q))); return; }
@@ -716,12 +755,12 @@
   }
   function renderEventForm() {
     const el = $("einsp"), e = A.ev;
-    if (!e) { el.innerHTML = `<h3>Events</h3><p class="hint">Announce camps, blood donation drives and other events. Each event is pinned to a block on the map with a pulsing marker, listed in the visitor app's <b>Events</b> tab, and disappears by itself when it ends.</p><button class="save" id="ev-new">+ Announce event</button>`; return; }
+    if (!e) { el.innerHTML = `<h3>Events</h3><p class="hint">Announce camps, blood donation drives and other events. Each event is pinned to a room on the map with a pulsing marker, listed in the visitor app's <b>Events</b> tab, and disappears by itself when it ends.</p><button class="save" id="ev-new">+ Announce event</button>`; return; }
     const rooms = A.data.rooms.filter(r => !["service", "garden"].includes(r.category)).sort((a, b) => a.name_en.localeCompare(b.name_en, undefined, { numeric: true }));
     el.innerHTML = `<h3>${e.id ? "Edit event" : "New event"}</h3>
       <label class="field"><span class="lbl">Event name *</span><input type="text" id="ev-title" value="${esc(e.title)}" placeholder="e.g. Free Diabetes Screening Camp"></label>
       <label class="field"><span class="lbl">Type</span><select id="ev-kind">${Object.entries(EVENT_KINDS).map(([k, l]) => opt(k, e.kind, l)).join("")}</select></label>
-      <label class="field"><span class="lbl">Where (block) *</span><input type="search" id="ev-rq" class="bsearch" placeholder="Type to filter blocks…">
+      <label class="field"><span class="lbl">Where (room) *</span><input type="search" id="ev-rq" class="bsearch" placeholder="Type to filter rooms…">
         <select id="ev-room" size="6">${rooms.map(r => opt(r.code, e.room_code, r.name_en)).join("")}</select></label>
       <label class="field"><span class="lbl">Starts *</span><input type="datetime-local" id="ev-start" value="${toLocal(e.starts_at)}"></label>
       <label class="field"><span class="lbl">Ends *</span><input type="datetime-local" id="ev-end" value="${toLocal(e.ends_at)}"></label>
@@ -752,7 +791,7 @@
         starts_at: new Date($("ev-start").value).toISOString(), ends_at: new Date($("ev-end").value).toISOString(),
         description: $("ev-desc").value.trim(), active: $("ev-active").checked,
       };
-      const err = !ev.title ? "Give the event a name." : !ev.room_code ? "Pick the block where it happens." : !(new Date(ev.ends_at) > new Date(ev.starts_at)) ? "The end must be after the start." : "";
+      const err = !ev.title ? "Give the event a name." : !ev.room_code ? "Pick the room where it happens." : !(new Date(ev.ends_at) > new Date(ev.starts_at)) ? "The end must be after the start." : "";
       if (err) { $("ev-err").textContent = err; return; }
       const q = A.ev.id ? A.sb.from("nav_events").update(ev).eq("id", A.ev.id).select().single() : A.sb.from("nav_events").insert(ev).select().single();
       const { data, error } = await q;
@@ -795,7 +834,7 @@
     const q = ($("qq").value || "").trim().toLowerCase();
     const rows = qrPoints().filter(p => !q || [p.name_en, p.code, nearestRoom(p)?.name_en].some(x => String(x || "").toLowerCase().includes(q)));
     $("qbody").innerHTML = rows.map(p => `<tr data-qr="${p.id}" class="${A.qr?.id === p.id ? "on" : ""}"><td><b>${esc(p.name_en)}</b></td><td>${esc(nearestRoom(p)?.name_en || "—")}</td><td><small class="mono">?at=${esc(p.code)}</small></td></tr>`).join("")
-      || `<tr><td colspan="3" class="muted">No QR codes yet. Press <b>+ New QR code</b>, pick the block the poster will be pasted next to, and print it.</td></tr>`;
+      || `<tr><td colspan="3" class="muted">No QR codes yet. Press <b>+ New QR code</b>, pick the room the poster will be pasted next to, and print it.</td></tr>`;
     renderQrPanel();
   }
   function renderQrPanel() {
@@ -810,7 +849,7 @@
         <label class="field"><span class="lbl">Where will the poster be pasted? Next to… *</span><input type="search" id="qr-rq" class="bsearch" placeholder="Type to filter, e.g. Billing, Lift, Pharmacy">
           <select id="qr-room" size="8">${rooms.map(r => opt(r.code, "", r.name_en)).join("")}</select></label>
         <label class="field"><span class="lbl">Text on the poster</span><input type="text" id="qr-name" placeholder="e.g. Near Billing Counters" maxlength="60"></label>
-        <p class="hint">The QR point is placed on the corridor in front of the chosen block's door. You can fine-tune it later in <b>Map blocks</b>.</p>
+        <p class="hint">The QR point is placed on the corridor in front of the chosen room's door. You can fine-tune it later in <b>Map</b>.</p>
         <p class="err" id="qr-err"></p>
         <div class="row"><button class="save" id="qr-make">Generate QR</button><button class="tbtn" id="qr-cancel">Cancel</button></div>`;
       return;
@@ -858,7 +897,7 @@
     if (e.target.closest("#qr-cancel")) { A.qr = null; return renderQr(); }
     if (e.target.closest("#qr-make")) {
       const room = A.data.rooms.find(x => x.code === $("qr-room").value), name = $("qr-name").value.trim() || (room ? "Near " + room.name_en : "");
-      if (!room) { $("qr-err").textContent = "Pick the block the poster will be pasted next to."; return; }
+      if (!room) { $("qr-err").textContent = "Pick the room the poster will be pasted next to."; return; }
       const spot = corridorSpot(room);
       const row = { id: uid(), code: uniqueCode(slug("qr-" + room.code), "start_points"), floor_id: room.floor_id, kind: "kiosk", name_en: name, name_ta: "", x: spot.x, z: spot.z };
       const { error } = await A.sb.from("nav_start_points").insert(row);

@@ -29,7 +29,7 @@ export const CATEGORIES = {
   inpatient: { color: '#c9b3ea', label: 'Day care & wards' },
   amenities: { color: '#eed9a6', label: 'Amenities' },
   unit: { color: '#d9dce1', label: 'Room' },
-  custom: { color: '#9cc7e6', label: 'Custom block' },
+  custom: { color: '#9cc7e6', label: 'Custom room' },
 };
 export const CATEGORY_LIST = Object.entries(CATEGORIES).filter(([k]) => k !== 'custom' && k !== 'unit');
 
@@ -171,7 +171,7 @@ export function configureLayout(db) {
       const x = horiz ? R.x0 + len * k : (R.x0 + R.x1) / 2, y = horiz ? (R.y0 + R.y1) / 2 : R.y0 + len * k;
       const door = horiz ? [x, base.door_side === 'N' ? R.y1 + 0.3 : R.y0 - 0.3] : [base.door_side === 'E' ? R.x1 + 0.3 : R.x0 - 0.3, y];
       const at = nearestOnWalkways(base.floor_id, door).point;
-      lifts.push({ id: String.fromCharCode(65 + letter++), type: 'lift', x: r3(x), y: r3(y), at, atBy: { ...atBy, [base.floor_id]: at }, floors: served, group: base.link_group || base.code, name: base.name_en });
+      lifts.push({ id: String.fromCharCode(65 + letter++), type: 'lift', x: r3(x), y: r3(y), at, atBy: { ...atBy, [base.floor_id]: at }, floors: served, group: base.link_group || base.code, name: base.name_en, side: base.door_side || 'S' });
     }
   }
   for (const r of db.rooms) {

@@ -818,12 +818,14 @@ const steel = new THREE.MeshStandardMaterial({ color: '#c3c9d0', metalness: 0.25
 const doorGlass = new THREE.MeshStandardMaterial({ color: '#2a3441', metalness: 0.1, roughness: 0.15 });
 const doorLine = new THREE.MeshBasicMaterial({ color: '#8b96a3' });
 
-// One lift car: stainless cabinet, dark glass doors with a centre seam.
+// One lift car: stainless cabinet, dark glass doors with a centre seam. The doors are modelled on the
+// car's -y side and turned to the room's door side, so every lift faces the corridor in front of it.
+const LIFT_YAW = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
 function Lift({ l, active, highlight, onClick }) {
   const [hov, setHov] = useState(false);
   const click = (e) => { e.stopPropagation(); onClick(l.id); };
   return (
-    <group position={[l.x, l.y, 0]} onClick={click} {...hoverProps(setHov)}>
+    <group position={[l.x, l.y, 0]} rotation={[0, 0, LIFT_YAW[l.side] || 0]} onClick={click} {...hoverProps(setHov)}>
       <mesh castShadow position={[0, 0, 0.8]} material={steel}><boxGeometry args={[0.92, 0.92, 1.6]} /></mesh>
       <mesh position={[0, -0.465, 0.66]} material={doorGlass}><boxGeometry args={[0.62, 0.02, 1.2]} /></mesh>
       <mesh position={[0, -0.478, 0.66]} material={doorLine}><boxGeometry args={[0.02, 0.01, 1.2]} /></mesh>

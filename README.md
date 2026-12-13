@@ -56,12 +56,14 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
 Ground floor `G` is the whole site (every block's ground floor); a block's upper floors are `<letter><level>` (e.g. `B1`).
 Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`, entrance `direction` / `is_main` /
 `photo_url`, exit kind, ramp walkways) — apply once after `psg_schema.sql`.
-- **+ New block** (admin): letter, name, floors above ground, length × breadth → the outline on the Ground plan plus a
-  blank sheet per floor. Drag the outline to its real spot (everything on the block's floors moves with it).
+- Naming: a **block** is a building (today the whole map is A Block); everything inside it is a **room** (nav_rooms).
+- **+ New block** (admin): letter, name, floors above ground and built-up area (sq ft / cents / m²) → a square outline
+  on the Ground plan (drag its edges to the real shape; the area is shown) plus a blank sheet per floor. Drag the outline to its real spot (everything on the block's floors moves with it).
 - **+ Floor** adds a floor on top of the block you are viewing; its lifts and stairs are copied up and linked.
 - **+ Add ▾** → Room, Lift, Staircase, Restroom (lifts / stairs can be linked on every floor of the block), Ramp,
   Walking path (drag to draw), Entrance (In & Out / In only / Out only, ★ main), Fire / emergency exit, QR point,
-  Photo point. Every item can be selected and deleted. Room names must be unique on a floor; each block needs a
+  Photo point; outside: Outdoor footpath (routed), Road, Parking, Gate, Garden, Site boundary (drag its edges out to
+  extend the campus — the ring road follows). Lift doors face the room's door side. Every item can be selected and deleted. Room names must be unique on a floor; each block needs a
   ★ main entrance before saving. Entrance / exit photos are cropped to 16 : 9 in the browser and shown to visitors
   when they tap the gate or arrive there.
 - Routes between floors take the nearest **linked lift or staircase** (lifts win unless the stairs save ≥ 10 m);

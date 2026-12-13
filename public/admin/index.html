@@ -11,7 +11,7 @@
   <div class="logo"><svg class="ic" viewBox="0 0 16 16"><path d="M6 1.5h4v4.5h4.5v4H10v4.5H6V10H1.5V6H6z"/></svg></div>
   <div class="atitle">NaviSpace admin<small id="who"></small></div>
   <div class="mode" role="group" aria-label="Section">
-    <button id="m-layout" aria-pressed="true">Map blocks</button>
+    <button id="m-layout" aria-pressed="true">Map</button>
     <button id="m-events" aria-pressed="false">Events</button>
     <button id="m-qr" aria-pressed="false">QR codes</button>
   </div>
@@ -30,6 +30,13 @@
         <button role="menuitem" data-add="exit">🟥 Fire / emergency exit</button>
         <button role="menuitem" data-add="kiosk">▦ QR / You-are-here point</button>
         <button role="menuitem" data-add="photo">📷 Photo point</button>
+        <div class="amsep">Outside (ground floor)</div>
+        <button role="menuitem" data-add="footpath">🚶 Outdoor footpath (routes use it)</button>
+        <button role="menuitem" data-add="road">🛣️ Road</button>
+        <button role="menuitem" data-add="parking">🅿️ Parking</button>
+        <button role="menuitem" data-add="gate">⛩️ Gate</button>
+        <button role="menuitem" data-add="lawn">🌿 Garden / lawn</button>
+        <button role="menuitem" data-add="site">⬚ Site boundary (extend the campus)</button>
       </div>
     </div>
     <button class="tbtn" id="add-bldg">+ New block</button>
@@ -98,10 +105,11 @@
     </div>
     <label class="field"><span class="lbl">Block name *</span><input id="bg-name" required placeholder="e.g. B Block – Cardiac Sciences"></label>
     <div class="row2">
-      <label class="field"><span class="lbl">Length (m) *</span><input id="bg-len" type="number" min="10" max="400" step="1" value="60" required></label>
-      <label class="field"><span class="lbl">Breadth (m) *</span><input id="bg-br" type="number" min="10" max="400" step="1" value="30" required></label>
+      <label class="field"><span class="lbl">Built-up area *</span><input id="bg-area" type="number" min="1" step="any" value="20000" required></label>
+      <label class="field"><span class="lbl">Unit</span><select id="bg-unit"><option value="sqft">Square feet</option><option value="cent">Cents</option><option value="sqm">Square metres</option></select></label>
     </div>
-    <p class="lsub">The block is placed beside the existing ones; drag its outline on the Ground plan to its real spot before adding rooms.</p>
+    <p class="lsub" id="bg-side"></p>
+    <p class="lsub">It starts as a square beside the existing blocks. On the Ground plan, drag its outline to the real spot and drag its edges to the real shape (the area is shown as you go).</p>
     <div class="row2"><button type="button" class="tbtn" id="bg-cancel">Cancel</button><button class="primary" type="submit">Create block</button></div>
   </form>
 </div>
@@ -122,7 +130,7 @@
   <form class="lcard" id="lform">
     <div class="logo"><svg class="ic" viewBox="0 0 16 16"><path d="M6 1.5h4v4.5h4.5v4H10v4.5H6V10H1.5V6H6z"/></svg></div>
     <h2>NaviSpace admin</h2>
-    <p class="lsub">Sign in to edit the map blocks and announce events.</p>
+    <p class="lsub">Sign in to edit the map (blocks, floors, rooms) and announce events.</p>
     <label class="field"><span class="lbl">Email</span><input id="email" type="email" autocomplete="username" required></label>
     <label class="field"><span class="lbl">Password</span><input id="pw" type="password" autocomplete="current-password" minlength="6" required></label>
     <button class="primary" type="submit" id="lbtn">Sign in</button>

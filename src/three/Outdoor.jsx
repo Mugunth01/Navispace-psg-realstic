@@ -7,7 +7,7 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { plates, outdoor, BOUNDS } from '../data/floors.js';
+import { plates, outdoor, BOUNDS, walkRects } from '../data/floors.js';
 import { tileTexture, floorText } from './textures.js';
 
 const noRay = () => null;
@@ -102,10 +102,27 @@ export function buildOutdoor(floor) {
   quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
   campusRoad(b, arrows);
   for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.055, COL.pave);
+  // Outdoor footpaths drawn by the admin (routes use them): paved, with a kerb.
+  for (const w of walkRects.filter((x) => x.floor === floor && x.kind === 'outdoor')) {
+    quad(b, w.x0, w.y0, w.x1, w.y1, -0.046, COL.kerb);
+    quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.041, COL.path);
+  }
   for (const o of items) {
     const { x0, x1, y0, y1 } = o; const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const horiz = w >= d;
     switch (o.kind) {
+      case 'gate': {
+        // Campus gate: two pillars, a boom bar and a name board.
+        const along = horiz;
+        const p1 = along ? [x0, cy] : [cx, y0], p2 = along ? [x1, cy] : [cx, y1];
+        for (const [px, py] of [p1, p2]) box(b, px - 0.22, py - 0.22, px + 0.22, py + 0.22, -0.05, 1.3, COL.pillar);
+        if (along) box(b, x0 + 0.22, cy - 0.04, x1 - 0.22, cy + 0.04, 0.85, 0.93, C('#e5484d'));
+        else box(b, cx - 0.04, y0 + 0.22, cx + 0.04, y1 - 0.22, 0.85, 0.93, C('#e5484d'));
+        labels.push({ text: (o.name || 'GATE').toUpperCase(), color: '#ffffff', x: cx, y: cy, w: Math.min(4, Math.max(w, d) * 0.6), d: 0.6, rot: along ? 0 : Math.PI / 2, z: 0.05 });
+        break;
+      }
+      case 'site': break;   // the campus boundary only widens the ring road (BOUNDS)
+      case 'road':
       case 'driveway': {
         toRoad(b, x0, y0, x1, y1);
         quad(b, x0, y0, x1, y1, -0.045, COL.kerb);
