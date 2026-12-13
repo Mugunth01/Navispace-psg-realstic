@@ -56,6 +56,11 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
 Ground floor `G` is the whole site (every block's ground floor); a block's upper floors are `<letter><level>` (e.g. `B1`).
 Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`, entrance `direction` / `is_main` /
 `photo_url`, exit kind, ramp walkways) — apply once after `psg_schema.sql`.
+- Admin levels: the **Site plan** (blocks, roads, parking, gates, gardens, outdoor footpaths, site boundary) and,
+  after **Edit block →** (or double-click), the inside of one block on one of its floors (rooms, lifts, stairs, restrooms,
+  walking paths, ramps, entrances, exits, QR / photo points). Anything not editable at the current level is faded.
+  Roads are centre lines with joints: drag a joint to bend (drawn as a smooth curve), drag a + to add one,
+  double-click a joint to remove it. Lifts show one box per car with the letter visitors see.
 - Naming: a **block** is a building (today the whole map is A Block); everything inside it is a **room** (nav_rooms).
 - **+ New block** (admin): letter, name, floors above ground and built-up area (sq ft / cents / m²) → a square outline
   on the Ground plan (drag its edges to the real shape; the area is shown) plus a blank sheet per floor. Drag the outline to its real spot (everything on the block's floors moves with it).

@@ -159,7 +159,8 @@ export function configureLayout(db) {
     groups.get(g).push(r);
   }
   let letter = 0;
-  for (const [, rs] of groups) {
+  // Lift letters follow the lift's code (A, B, C …), the same order the admin labels them in.
+  for (const [, rs] of [...groups].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     const base = [...rs].sort((a, b) => floorIndex(a.floor_id) - floorIndex(b.floor_id))[0];
     const R = rectOf(base), horiz = base.door_side === 'N' || base.door_side === 'S';
     const len = horiz ? R.x1 - R.x0 : R.y1 - R.y0, n = Math.max(1, Math.min(4, Math.round(len / 1.2)));
@@ -205,7 +206,8 @@ export function configureLayout(db) {
     }
   }
   plates.length = 0; outdoor.length = 0;
-  for (const o of db.outdoor || []) (o.kind === 'plate' ? plates : outdoor).push({ floor: o.floor_id, kind: o.kind, name: o.name, ...rectOf(o) });
+  for (const o of db.outdoor || []) (o.kind === 'plate' ? plates : outdoor).push({ floor: o.floor_id, kind: o.kind, name: o.name, ...rectOf(o),
+    pts: Array.isArray(o.points) && o.points.length > 1 ? o.points.map(([x, z]) => [x, -z]) : null, width: o.width || null });
   photoPoints.length = 0;
   for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '' });
   DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;

@@ -27,14 +27,14 @@
   const PHOTO_COLS = ["floor_id", "title", "x", "z", "rot", "w", "style", "image_url", "active"];
   const BLOCK_COLS = ["name_en", "name_ta", "storeys", "x", "z", "w", "d", "sort"];
   const FLOOR_COLS = ["level", "block_id", "name_en", "name_ta"];
-  const OUT_COLS = ["floor_id", "kind", "name", "x", "z", "w", "d"];
+  const OUT_COLS = ["floor_id", "kind", "name", "x", "z", "w", "d", "points", "width"];
   const TABLES = { blocks: BLOCK_COLS, floors: FLOOR_COLS, rooms: ROOM_COLS, walkways: WALK_COLS, start_points: START_COLS, photo_points: PHOTO_COLS, outdoor: OUT_COLS };
   const START_KIND = { entrance: "Entrance", exit: "Fire / emergency exit", kiosk: "QR / You-are-here point" };
   const PHOTO_STYLES = { frame: "Photo on a stand", wall: "Photo on the wall", shrine: "Shrine / statue (gold frame, wooden niche)" };
   const T = t => "nav_" + t;
 
   const svg = $("plan");
-  const A = { qr: null, sb: null, user: null, data: null, orig: null, floor: null, sel: null, vb: null, drag: null, confirmDel: false, mode: "layout", blockQ: "", showWalk: true, ev: null, events: [] };
+  const A = { qr: null, sb: null, user: null, data: null, orig: null, floor: null, sel: null, vb: null, drag: null, confirmDel: false, mode: "layout", block: null, blockQ: "", showWalk: true, ev: null, events: [] };
 
   function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), bad ? 6000 : 3200); }
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)));
@@ -155,9 +155,12 @@
 
   $("save").addEventListener("click", async () => {
     const bad = allErrors();
-    if (bad.length) { const [t, o] = bad[0]; if (o.floor_id) A.floor = o.floor_id; A.sel = { type: t, id: o.id }; renderTabs(); renderPlan(); renderInsp(); toast("Fix the highlighted item before saving: " + errorsOf(t, o)[0] + ".", true); return; }
+    if (bad.length) { const [t, o] = bad[0];
+      if (["rooms", "start_points", "photo_points"].includes(t) || (t === "walkways" && o.kind !== "outdoor")) { const b = A.data.blocks.find(x => roomInBlock(x, o)); A.block = b ? b.id : null; }
+      else if (t === "outdoor" || t === "blocks") A.block = null;
+      if (o.floor_id) A.floor = o.floor_id; A.sel = { type: t, id: o.id }; renderTabs(); renderPlan(); renderInsp(); toast("Fix the highlighted item before saving: " + errorsOf(t, o)[0] + ".", true); return; }
     const noMain = A.data.blocks.find(b => !mainEntranceOf(b));
-    if (noMain) { A.floor = GROUND(); A.sel = { type: "blocks", id: noMain.id }; renderTabs(); zoomTo(noMain); renderPlan(); renderInsp(); toast(`${noMain.name_en} needs a main entrance: + Add → Entrance on its ground floor, then tick “Main entrance”.`, true); return; }
+    if (noMain) { A.block = null; A.floor = GROUND(); A.sel = { type: "blocks", id: noMain.id }; renderTabs(); zoomTo(noMain); renderPlan(); renderInsp(); toast(`${noMain.name_en} needs a main entrance: + Add → Entrance on its ground floor, then tick “Main entrance”.`, true); return; }
     const c = changes(); $("save").disabled = true; $("save").textContent = "Saving…";
     try {
       for (const t of ["photo_points", "start_points", "rooms", "walkways", "outdoor", "floors", "blocks"]) if (c.deletes[t].length) { const { error } = await A.sb.from(T(t)).delete().in("id", c.deletes[t]); if (error) throw error; }
@@ -180,7 +183,7 @@
   function setMode(m) {
     A.mode = m;
     for (const k of ["layout", "events", "qr"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
-    $("layoutTools").hidden = m !== "layout"; $("ftabs").hidden = m !== "layout"; $("save").hidden = m !== "layout";
+    $("layoutTools").hidden = m !== "layout"; $("save").hidden = m !== "layout";
     if (m === "events") renderEvents();
     if (m === "qr") renderQr();
   }
@@ -192,24 +195,61 @@
   });
 
   /* ---------- toolbar ---------- */
+  // Two levels of editing: the SITE plan (blocks, roads, gates, parking, outdoor paths) and, after
+  // "Edit block", the inside of ONE block on one of its floors (rooms, lifts, stairs, paths, entrances).
+  const curBlock = () => (A.block && A.data.blocks.find(b => b.id === A.block)) || null;
   function renderTabs() {
-    $("ftabs").innerHTML = A.data.floors.map(f => `<button data-f="${esc(f.id)}" aria-pressed="${f.id === A.floor}" title="${esc(f.name_en)}">${esc(f.block_id ? `${f.block_id} · ${ordinal(f.level)}` : f.name_en)}</button>`).join("");
-    $("add-bldg").hidden = !A.blocksReady;
+    const b = curBlock();
+    $("back-site").disabled = !b; $("crumb-sep").hidden = !b; $("crumb-block").hidden = !b; $("crumb-block").textContent = b ? b.name_en : "";
+    $("ftabs").hidden = !b; $("add-floor").hidden = !b; $("add-bldg").hidden = !!b || !A.blocksReady;
+    if (b) $("ftabs").innerHTML = floorsOfBlock(b).map(fid => { const f = A.data.floors.find(x => x.id === fid) || {}; const lab = fid === GROUND() ? "Ground" : ordinal(f.level) + " floor";
+      return `<button data-f="${esc(fid)}" aria-pressed="${fid === A.floor}" title="${esc(f.name_en || lab)}">${esc(lab)}</button>`; }).join("");
+    $("planhint").textContent = b ? "Inside the block: add, move, crop or delete rooms · drag the blue dot to a room's door · scroll to zoom · drag empty space to pan · 1 square = 2.5 m"
+      : "Site plan: click a block to select it, double-click (or Edit block) to work inside it · drag a block to move it with everything in it · roads: drag the round joints, + adds a bend";
+    renderMenu();
   }
   $("ftabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; A.floor = b.dataset.f; A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); });
-  const centre = () => ({ x: snap(A.vb.x + A.vb.w / 2), z: snap(A.vb.y + A.vb.h / 2) });
+  $("back-site").addEventListener("click", () => leaveBlock());
+  function enterBlock(id) {
+    A.block = id; A.floor = GROUND(); A.sel = null; A.confirmDel = false; A.blockQ = "";
+    renderTabs(); fitView(); renderPlan(); renderInsp();
+  }
+  function leaveBlock() { A.block = null; A.floor = GROUND(); A.sel = null; A.confirmDel = false; renderTabs(); fitView(); renderPlan(); renderInsp(); }
+  // Is this item edited at the current level? (Everything else is drawn faded and can't be clicked.)
+  function editable(type, o) {
+    const b = curBlock(), G = GROUND();
+    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate") || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G);
+    if (type === "blocks" || type === "outdoor") return false;
+    if (type === "walkways" && o.kind === "outdoor") return false;
+    return o.floor_id === A.floor && (A.floor !== G || inBlock(b, o, 2));
+  }
+  const centre = () => {
+    const c = { x: snap(A.vb.x + A.vb.w / 2), z: snap(A.vb.y + A.vb.h / 2) }, b = curBlock();
+    if (b && !inBlock(b, c)) return { x: snap(b.x + b.w / 2), z: snap(b.z + b.d / 2) };   // new things land inside the block being edited
+    return c;
+  };
   function uniqueCode(base, type, self) { let c = base || "block", n = 2; while (A.data[type].some(x => x !== self && x.code === c)) c = `${base}-${n++}`; return c; }
   const GROUND = () => (A.data.floors.find(f => !f.block_id && f.level === 0) || A.data.floors[0]).id;
   const floorBlock = fid => (A.data.floors.find(f => f.id === fid) || {}).block_id || null;
   const inBlock = (b, o, pad = 0) => { const cx = o.x + (o.w || 0) / 2, cz = o.z + (o.d || 0) / 2; return cx >= b.x - pad && cx <= b.x + b.w + pad && cz >= b.z - pad && cz <= b.z + b.d + pad; };
   const blockAt = p => A.data.blocks.find(b => inBlock(b, p)) || null;
   // The block a new item on the current floor belongs to: the floor's own block, or (ground) the block under the point.
-  const blockForNew = p => { const fb = floorBlock(A.floor); return fb ? A.data.blocks.find(b => b.id === fb) : blockAt(p); };
+  const blockForNew = p => curBlock() || (floorBlock(A.floor) ? A.data.blocks.find(b => b.id === floorBlock(A.floor)) : blockAt(p));
   const floorsOfBlock = b => [GROUND(), ...A.data.floors.filter(f => f.block_id === b.id).sort((x, y) => x.level - y.level).map(f => f.id)];
+  const roomInBlock = (b, r) => r.floor_id === GROUND() ? inBlock(b, r, 2) : floorBlock(r.floor_id) === b.id;
   const mainEntranceOf = b => A.data.start_points.find(p => p.kind === "entrance" && p.is_main && p.floor_id === GROUND() && inBlock(b, p, 4));
 
   // + Add menu
   const menu = $("add-menu");
+  const MENU_BLOCK = [["Inside this block", null], ["room", "🟦", "Room", "Consultation, ward, counter…"], ["lift", "🛗", "Lift", "Linked on every floor"], ["stairs", "🪜", "Staircase / steps", "Linked on every floor"],
+    ["restroom", "🚻", "Restroom", ""], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
+    ["Doors & points", null], ["entrance", "🚪", "Entrance", "In / Out · ★ main · photo"], ["exit", "🟥", "Fire / emergency exit", ""], ["kiosk", "▦", "QR / You-are-here point", ""], ["photo", "📷", "Photo point", ""]];
+  const MENU_SITE = [["Outside the blocks", null], ["footpath", "🚶", "Outdoor footpath", "Drag to draw · routes use it"], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking", ""],
+    ["gate", "⛩️", "Gate", ""], ["lawn", "🌿", "Garden / lawn", ""], ["site", "⬚", "Site boundary", "Extend the campus"]];
+  function renderMenu() {
+    menu.innerHTML = (curBlock() ? MENU_BLOCK : MENU_SITE).map(([k, ic, l, sub]) => ic === null ? `<div class="amhead">${esc(k)}</div>`
+      : `<button role="menuitem" data-add="${k}"><span class="ami">${ic}</span><span>${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`).join("");
+  }
   $("add-btn").addEventListener("click", e => { e.stopPropagation(); menu.hidden = !menu.hidden; $("add-btn").setAttribute("aria-expanded", !menu.hidden); });
   document.addEventListener("click", e => { if (!e.target.closest(".addmenu")) { menu.hidden = true; $("add-btn").setAttribute("aria-expanded", "false"); } });
   const PRESET = { room: ["New room", "", "amenities", 5, 4], lift: ["New lift", "Lift", "lift", 2.5, 2.5], stairs: ["New staircase", "Staircase", "stairs", 5, 3], restroom: ["New restroom", "Restroom (Male)", "restroom", 5, 4] };
@@ -224,16 +264,26 @@
     }
     if (k === "ramp") { const o = { id: uid(), floor_id: A.floor, name: "Ramp", kind: "ramp", x: r2(c.x - 3), z: r2(c.z - 0.75), w: 6, d: 1.5 }; A.data.walkways.push(o); A.showWalk = true; $("show-walk").checked = true; select("walkways", o.id); toast("Ramp added: drag it into place and crop it. Routes can walk along it."); return; }
     if (k === "footpath") { A.drawMode = "outdoor"; document.body.classList.add("drawing"); goGround(); toast("Drag on the plan to draw the outdoor footpath. Let it overlap the entrance or path it joins — routes use it."); return; }
-    if (OUT_KINDS[k]) {
+    if (["road", "parking", "gate", "lawn", "site"].includes(k)) {
       goGround(); const cc = centre();
       const sz = { road: [16, 2.6], parking: [10, 5], gate: [3.2, 0.6], lawn: [8, 5], site: null }[k];
       let o;
+      if (k === "road") {   // starts just below the blocks, where it can be clicked and dragged into place
+        const zb = A.data.blocks.length ? Math.max(...A.data.blocks.map(b => b.z + b.d)) + 6 : cc.z;
+        const xc = A.data.blocks.length ? (Math.min(...A.data.blocks.map(b => b.x)) + Math.max(...A.data.blocks.map(b => b.x + b.w))) / 2 : cc.x;
+        o = { id: uid(), floor_id: GROUND(), kind: "road", name: "Road", points: [[r2(xc - 10), r2(zb)], [r2(xc), r2(zb)], [r2(xc + 10), r2(zb)]], width: 2.6, x: 0, z: 0, w: 1, d: 1 };
+        roadBox(o); A.data.outdoor.push(o); fitView(); select("outdoor", o.id);
+        toast("Road added. Drag it to move it, drag the white joints to bend it into a curve, drag a blue + to add a joint, double-click a joint to remove it."); return;
+      }
       if (k === "site") {
         if (A.data.outdoor.some(x => x.kind === "site")) { select("outdoor", A.data.outdoor.find(x => x.kind === "site").id); toast("The site boundary already exists: drag its edges outward to extend the campus.", true); return; }
         const b = floorBounds(GROUND()); o = { id: uid(), floor_id: GROUND(), kind: "site", name: "Site boundary", x: r2(b.x0 - 4), z: r2(b.z0 - 4), w: r2(b.x1 - b.x0 + 8), d: r2(b.z1 - b.z0 + 8) };
         fitView();
-      } else o = { id: uid(), floor_id: GROUND(), kind: k, name: { road: "Road", parking: "Parking", gate: "Gate", lawn: "Garden" }[k], x: r2(cc.x - sz[0] / 2), z: r2(cc.z - sz[1] / 2), w: sz[0], d: sz[1] };
-      A.data.outdoor.push(o); select("outdoor", o.id);
+      } else {   // outside the blocks (below them), so it can be clicked and dragged into place
+        const zb = A.data.blocks.length ? Math.max(...A.data.blocks.map(b => b.z + b.d)) + 3 : cc.z - sz[1] / 2;
+        o = { id: uid(), floor_id: GROUND(), kind: k, name: { parking: "Parking", gate: "Gate", lawn: "Garden" }[k], x: r2(cc.x - sz[0] / 2), z: r2(zb), w: sz[0], d: sz[1] };
+      }
+      A.data.outdoor.push(o); fitView(); select("outdoor", o.id);
       toast(k === "site" ? "Site boundary added: drag its edges outward — the ring road moves out with it." : `${OUT_KINDS[k]} added: drag it into place and crop it with the handles.`); return;
     }
     if (k === "path") { A.drawMode = true; document.body.classList.add("drawing"); toast("Drag on the plan to draw the walking path (Esc to cancel). Overlap it with the corridor it joins."); return; }
@@ -311,7 +361,7 @@
       Object.assign(site, { x: r2(x0), z: r2(z0), w: r2(x1 - x0), d: r2(z1 - z0) });
     }
     $("newBldg").hidden = true; A.floor = G; renderTabs(); select("blocks", blk.id); zoomTo(blk);
-    toast(`${name} created${n ? ` with ${n} floor${n > 1 ? "s" : ""} above ground` : ""}. Drag its outline to the right spot, then add its main entrance and walking paths that join it to the others.`);
+    toast(`${name} created${n ? ` with ${n} floor${n > 1 ? "s" : ""} above ground` : ""}. Drag it to its spot and pull its edges to the real shape, then press “Edit block →” to add its entrance, rooms and paths.`);
   });
   function addFloor(blk, lv) {
     const f = { id: `${blk.id}${lv}`, level: lv, block_id: blk.id, name_en: `${blk.name_en} · ${ordinal(lv)} Floor`, name_ta: "" };
@@ -322,7 +372,7 @@
   }
   // + Floor: a new top floor for the block of this floor (or the selected / only block), with its lifts and stairs copied up.
   $("add-floor").addEventListener("click", () => {
-    const fb = floorBlock(A.floor), sb = A.sel && A.sel.type === "blocks" ? A.sel.id : null;
+    const fb = A.block || floorBlock(A.floor), sb = A.sel && A.sel.type === "blocks" ? A.sel.id : null;
     const blk = A.data.blocks.find(b => b.id === (fb || sb)) || (A.data.blocks.length === 1 ? A.data.blocks[0] : null);
     if (!blk) { toast("Select a block first (click its name on the Ground plan), then press + Floor.", true); return; }
     const below = floorsOfBlock(blk), top = Math.max(0, ...A.data.floors.filter(f => f.block_id === blk.id).map(f => f.level));
@@ -332,14 +382,17 @@
       if (!r.link_group) r.link_group = r.code;
       const cp = { ...r, id: uid(), floor_id: f.id, _new: false }; cp.code = uniqueCode(`${r.link_group}-${f.id.toLowerCase()}`, "rooms", cp); A.data.rooms.push(cp); n++;
     }
-    A.floor = f.id; A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); updateSave();
+    A.block = blk.id; A.floor = f.id; A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); updateSave();
     toast(`${f.name_en} added (blank sheet)${n ? `, with ${n} lift${n > 1 ? "s" : ""} / staircase${n > 1 ? "s" : ""} copied from below` : ""}. Add rooms and walking paths, then Save.`);
   });
   $("show-walk").addEventListener("change", e => { A.showWalk = e.target.checked; if (!A.showWalk && A.sel?.type === "walkways") A.sel = null; renderPlan(); renderInsp(); });
   function select(type, id, focusName) { A.sel = type ? { type, id } : null; A.confirmDel = false; renderPlan(); renderInsp(); updateSave(); if (focusName) { const n = $("f-name_en"); if (n) n.focus(); } }
 
   /* ---------- plan (SVG) ---------- */
-  function fitView() { const b = floorBounds(A.floor), pad = 3; A.vb = { x: b.x0 - pad, y: b.z0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.z1 - b.z0 + pad * 2 }; applyVB(); }
+  function fitView() {
+    const cb = curBlock();
+    if (cb) { const pad = 4; A.vb = { x: cb.x - pad, y: cb.z - pad * 1.6, w: cb.w + pad * 2, h: cb.d + pad * 2.6 }; applyVB(); return; }
+    const b = floorBounds(A.floor), pad = 3; A.vb = { x: b.x0 - pad, y: b.z0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.z1 - b.z0 + pad * 2 }; applyVB(); }
   function zoomTo(r) { const w = Math.max(A.vb.w * 0.45, 22), h = A.vb.h * (w / A.vb.w); A.vb = { x: r.x + r.w / 2 - w / 2, y: r.z + r.d / 2 - h / 2, w, h }; applyVB(); }
   function applyVB() { svg.setAttribute("viewBox", `${A.vb.x} ${A.vb.y} ${A.vb.w} ${A.vb.h}`); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); }
   function toWorld(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, z: r.y }; }
@@ -352,47 +405,60 @@
     for (let z = Math.floor(b.z0 - 4); z <= b.z1 + 4; z++) h += `<line class="${z % 5 ? "p-grid" : "p-grid5"}" x1="${b.x0 - 4}" y1="${z}" x2="${b.x1 + 4}" y2="${z}"/>`;
     // Building plates and outdoor features: context only (not editable here).
     A.data.outdoor.filter(o => o.floor_id === f && o.kind !== "site").sort((a, b2) => (a.kind === "plate" ? 0 : 1) - (b2.kind === "plate" ? 0 : 1)).forEach(o => {
-      const pickable = o.kind !== "plate", s = sel && sel.type === "outdoor" && sel.id === o.id;
-      h += `<rect class="p-out p-${o.kind}${pickable ? " pick" : ""}${s ? " p-sel" : ""}"${pickable ? ` data-t="outdoor" data-id="${o.id}"` : ""} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}" fill="${OUTDOOR_FILL[o.kind] || "#eee"}" rx="${o.kind === "driveway" ? Math.min(o.d, o.w) / 2 : 0}"/>`;
+      const pickable = editable("outdoor", o), s = sel && sel.type === "outdoor" && sel.id === o.id;
+      if (o.points && o.points.length > 1) {   // curved road: centre line through its joints
+        const dpath = smoothPts(o.points).map((q, i) => `${i ? "L" : "M"}${q[0]} ${q[1]}`).join(" ");
+        h += `<path class="p-road${s ? " p-sel" : ""}${pickable ? "" : " p-dim"}"${pickable ? ` data-t="outdoor" data-id="${o.id}"` : ""} d="${dpath}" stroke-width="${o.width || 2.6}"/><path class="p-roadc" d="${dpath}"/>`;
+        return;
+      }
+      h += `<rect class="p-out p-${o.kind}${pickable ? " pick" : ""}${s ? " p-sel" : ""}${pickable || o.kind === "plate" ? "" : " p-dim"}"${pickable ? ` data-t="outdoor" data-id="${o.id}"` : ""} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}" fill="${OUTDOOR_FILL[o.kind] || "#eee"}" rx="${o.kind === "driveway" ? Math.min(o.d, o.w) / 2 : 0}"/>`;
       if (o.kind !== "plate" && o.kind !== "shaft" && o.w > 3) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + o.d / 2}" font-size="0.6">${esc(o.name)}</text>`;
     });
     if (A.showWalk) A.data.walkways.filter(w => w.floor_id === f).forEach(w => {
-      const s = sel && sel.type === "walkways" && sel.id === w.id;
-      h += `<rect class="${w.kind === "ramp" ? "p-ramp" : w.kind === "outdoor" ? "p-foot" : "p-walk"}${s ? " p-sel" : ""}" data-t="walkways" data-id="${w.id}" x="${w.x}" y="${w.z}" width="${w.w}" height="${w.d}"/>`;
+      const s = sel && sel.type === "walkways" && sel.id === w.id, ed = editable("walkways", w);
+      h += `<rect class="${w.kind === "ramp" ? "p-ramp" : w.kind === "outdoor" ? "p-foot" : "p-walk"}${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${ed ? ` data-t="walkways" data-id="${w.id}"` : ""} x="${w.x}" y="${w.z}" width="${w.w}" height="${w.d}"/>`;
       if (w.kind === "ramp" && w.w > 2) h += `<text class="p-text p-outtxt" x="${w.x + w.w / 2}" y="${w.z + w.d / 2}" font-size="0.5">RAMP</text>`;
     });
     A.data.outdoor.filter(o => o.floor_id === f && o.kind === "site").forEach(o => {
       h += `<rect class="p-site" data-t="outdoor" data-id="${o.id}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/><text class="p-sitetag" data-t="outdoor" data-id="${o.id}" x="${o.x + 0.4}" y="${o.z + o.d + 1.2}">⬚ Site boundary — select and drag its edges to extend</text>`;
     });
     // Building blocks: dashed outline + name tag (click the tag to select the block).
-    const fbk = floorBlock(f);
-    A.data.blocks.filter(b => !fbk || b.id === fbk).forEach(b => {
+    const fbk = floorBlock(f), cb = curBlock();
+    A.data.blocks.filter(b => (!fbk || b.id === fbk) && (!cb || b.id === cb.id)).forEach(b => {
       const s = sel && sel.type === "blocks" && sel.id === b.id;
       h += `<rect class="p-bfoot${s ? " p-bsel" : ""}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"/>`;
-      h += `<text class="p-btag" data-t="blocks" data-id="${b.id}" x="${b.x + 0.3}" y="${b.z - 0.4}">▣ ${esc(b.name_en)}${fbk ? "" : " — click to select"}</text>`;
+      h += `<text class="p-btag"${cb ? "" : ` data-t="blocks" data-id="${b.id}"`} x="${b.x + 0.3}" y="${b.z - 0.5}">▣ ${esc(b.name_en)}</text>`;
     });
     const evAt = new Set(A.events.filter(e => e.active && new Date(e.ends_at) > new Date()).map(e => e.room_code));
+    const letters = liftLetters();
     A.data.rooms.filter(r => r.floor_id === f).forEach(r => {
-      const cat = CATEGORIES[r.category] || CATEGORIES.services, s = sel && sel.type === "rooms" && sel.id === r.id;
+      const cat = CATEGORIES[r.category] || CATEGORIES.services, s = sel && sel.type === "rooms" && sel.id === r.id, ed = editable("rooms", r);
       const bad = errorsOf("rooms", r).length, warn = warnOf(r);
-      h += `<rect class="p-room${s ? " p-sel" : ""}" data-t="rooms" data-id="${r.id}" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}" fill="color-mix(in srgb, ${cat.color} 45%, #ffffff)" ${bad ? 'stroke-dasharray=".3 .2" stroke="#D93A3F"' : ""}/>`;
+      h += `<g class="${ed ? "" : "p-dim"}">`;
+      h += `<rect class="p-room${s ? " p-sel" : ""}"${ed ? ` data-t="rooms" data-id="${r.id}"` : ""} x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}" fill="color-mix(in srgb, ${cat.color} 45%, #ffffff)" ${bad ? 'stroke-dasharray=".3 .2" stroke="#D93A3F"' : ""}/>`;
+      if (r.category === "lift") h += liftCars(r, letters);
       if (!NOT_ROUTED.has(r.category)) {
         const di = doorInfo(r), hw = Math.min(r.door_width, r.door_side === "N" || r.door_side === "S" ? r.w : r.d) / 2, horiz = r.door_side === "N" || r.door_side === "S";
         h += `<line class="p-door" stroke="${warn ? "#D93A3F" : "#2F80FF"}" x1="${horiz ? di.x - hw : di.x}" y1="${horiz ? di.z : di.z - hw}" x2="${horiz ? di.x + hw : di.x}" y2="${horiz ? di.z : di.z + hw}"/>`;
       }
+      if (r.category === "lift") { h += `</g>`; return; }
       const name = r.name_en || "Unnamed room", fs = Math.max(0.22, Math.min(0.55, (r.w * 0.9) / Math.max(4, name.length * 0.56)));
       const fit = name.length * fs * 0.56 > r.w * 0.9 ? ` textLength="${r.w * 0.9}" lengthAdjust="spacingAndGlyphs"` : "";
       h += `<text class="p-text" x="${r.x + r.w / 2}" y="${r.z + r.d / 2}" font-size="${fs}" font-weight="600"${fit}${r.name_en ? "" : ' fill="#D93A3F"'}>${esc(name)}</text>`;
       if (evAt.has(r.code)) h += `<circle class="p-ev" cx="${r.x + r.w - 0.35}" cy="${r.z + 0.35}" r="0.28"/>`;
+      h += `</g>`;
     });
+    // Site level: a block is one click target over everything inside it.
+    if (!cb) A.data.blocks.filter(b => !fbk).forEach(b => { h += `<rect class="p-blockhit" data-t="blocks" data-id="${b.id}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"><title>${esc(b.name_en)} — double-click to edit inside</title></rect>`; });
     A.data.start_points.filter(p => p.floor_id === f).forEach(p => {
       const s = sel && sel.type === "start_points" && sel.id === p.id;
+      if (!editable("start_points", p)) { h += `<circle class="p-dim" cx="${p.x}" cy="${p.z}" r="0.5" fill="${p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF"}"/>`; return; }
       const col = p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF";
       h += `<circle class="p-start${s ? " p-sel" : ""}" data-t="start_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="${p.is_main ? 0.85 : 0.6}" fill="${col}"${p.is_main ? ' stroke="#ffd23f" stroke-width=".18"' : ""}/>`;
       const dir = p.kind === "entrance" && p.direction !== "both" ? (p.direction === "in" ? " (in)" : " (out)") : "";
       h += `<text class="p-text" x="${p.x}" y="${p.z - 1}" font-size="0.5" font-weight="600">${p.is_main ? "★ " : ""}${esc(p.name_en || "Unnamed")}${dir}</text>`;
     });
-    A.data.photo_points.filter(p => p.floor_id === f).forEach(p => {
+    A.data.photo_points.filter(p => p.floor_id === f && editable("photo_points", p)).forEach(p => {
       const s = sel && sel.type === "photo_points" && sel.id === p.id, r = (p.rot || 0) * Math.PI / 180, hw = Math.max(0.3, p.w / 2);
       const fx = Math.sin(r), fz = Math.cos(r), ax = fz, az = -fx;     // facing, and along the picture
       h += `<line class="p-photo${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" x1="${p.x - ax * hw}" y1="${p.z - az * hw}" x2="${p.x + ax * hw}" y2="${p.z + az * hw}"/>`;
@@ -401,7 +467,11 @@
     });
     const o = item();
     if (A.drag && A.drag.kind === "draw" && A.drag.r) { const r = A.drag.r; h += `<rect class="p-draw" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>`; }
-    if (o && A.sel.type !== "start_points" && A.sel.type !== "photo_points" && (o.floor_id === f || A.sel.type === "blocks")) {
+    if (o && A.sel.type === "outdoor" && o.points && o.points.length > 1) {
+      const hs = Math.max(0.35, A.vb.w / 120);
+      o.points.forEach((q, i) => { if (i) { const m = o.points[i - 1]; h += `<g><circle class="p-bonemid" data-h="mid-${i - 1}" cx="${(m[0] + q[0]) / 2}" cy="${(m[1] + q[1]) / 2}" r="${hs * 0.55}"><title>Drag to add a bend</title></circle><text class="p-bonetxt" x="${(m[0] + q[0]) / 2}" y="${(m[1] + q[1]) / 2}" font-size="${hs * 0.9}">+</text></g>`; } });
+      o.points.forEach((q, i) => (h += `<circle class="p-bone" data-h="pt-${i}" cx="${q[0]}" cy="${q[1]}" r="${hs * 0.7}"><title>Drag to bend · double-click to remove</title></circle>`));
+    } else if (o && A.sel.type !== "start_points" && A.sel.type !== "photo_points" && (o.floor_id === f || A.sel.type === "blocks")) {
       // Crop handles: 4 corners + 4 edge midpoints.
       const H = [["nw", o.x, o.z], ["ne", o.x + o.w, o.z], ["se", o.x + o.w, o.z + o.d], ["sw", o.x, o.z + o.d],
         ["n", o.x + o.w / 2, o.z], ["s", o.x + o.w / 2, o.z + o.d], ["w", o.x, o.z + o.d / 2], ["e", o.x + o.w, o.z + o.d / 2]];
@@ -422,10 +492,15 @@
     svg.setPointerCapture(e.pointerId);
     if (A.drawMode) { A.drag = { kind: "draw", p0: p, r: null }; return; }
     if (hEl && hEl.dataset.h === "door") { A.drag = { kind: "door", p }; return; }
+    if (hEl && /^(pt|mid)-/.test(hEl.dataset.h)) {
+      const o = item(), [k, n] = hEl.dataset.h.split("-"); let i = +n;
+      if (k === "mid") { i = i + 1; o.points.splice(i, 0, [r2(snap(p.x)), r2(snap(p.z))]); }
+      A.drag = { kind: "bone", i }; renderPlan(); return;
+    }
     if (hEl) { const o = item(); A.drag = { kind: "resize", h: hEl.dataset.h, p, o0: { ...o } }; return; }
     if (el) {
       if (!A.sel || A.sel.id !== el.dataset.id) select(el.dataset.t, el.dataset.id);
-      const o = item(); A.drag = { kind: "move", p, o0: { ...o }, moved: false }; return;
+      const o = item(); A.drag = { kind: "move", p, o0: JSON.parse(JSON.stringify(o)), moved: false }; return;
     }
     A.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, vb0: { ...A.vb }, moved: false };
   });
@@ -434,6 +509,9 @@
     if (d.kind === "pan") {
       const r = svg.getBoundingClientRect(), k = Math.max(A.vb.w / r.width, A.vb.h / r.height);
       A.vb.x = d.vb0.x - (e.clientX - d.sx) * k; A.vb.y = d.vb0.y - (e.clientY - d.sy) * k; d.moved = Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 3; applyVB(); return;
+    }
+    if (d.kind === "bone") {
+      const q = toWorld(e), o = item(); o.points[d.i] = [r2(snap(q.x)), r2(snap(q.z))]; roadBox(o); renderPlan(); updateSave(); return;
     }
     if (d.kind === "draw") {
       const q = toWorld(e), x0 = snap(Math.min(d.p0.x, q.x)), z0 = snap(Math.min(d.p0.z, q.z));
@@ -447,7 +525,11 @@
       o.door_side = ed; o.door_pos = Math.round(Math.max(0.05, Math.min(0.95, t)) * 20) / 20; o._new = false;
       renderPlan(); updateSave(); return;
     }
-    if (d.kind === "move") { o.x = r2(snap(d.o0.x + dx)); o.z = r2(snap(d.o0.z + dz)); d.moved = true; }
+    if (d.kind === "move") {
+      if (o.points) { o.points = d.o0.points.map(([x, z]) => [r2(snap(x + dx)), r2(snap(z + dz))]); roadBox(o); }
+      else { o.x = r2(snap(d.o0.x + dx)); o.z = r2(snap(d.o0.z + dz)); }
+      d.moved = true;
+    }
     else {
       if (d.h.includes("w")) { const nx = snap(Math.min(d.o0.x + dx, d.o0.x + d.o0.w - MIN)); o.w = r2(d.o0.w + (d.o0.x - nx)); o.x = r2(nx); }
       if (d.h.includes("e")) o.w = r2(Math.max(MIN, snap(d.o0.w + dx)));
@@ -478,6 +560,11 @@
     else if (d && d.kind === "move" && d.moved && o && A.sel.type === "rooms" && o._new) { autoDoor(o); renderPlan(); renderInsp(); }   // a new block faces the corridor it is dropped next to
     A.drag = null;
   };
+  svg.addEventListener("dblclick", e => {
+    const bone = e.target.closest('[data-h^="pt-"]'), o = item();
+    if (bone && o && o.points && o.points.length > 2) { o.points.splice(+bone.dataset.h.slice(3), 1); roadBox(o); renderPlan(); updateSave(); return; }
+    const blk = e.target.closest('[data-t="blocks"]'); if (blk && !curBlock()) enterBlock(blk.dataset.id);
+  });
   svg.addEventListener("pointerup", endDrag); svg.addEventListener("pointercancel", endDrag);
   svg.addEventListener("wheel", e => {
     e.preventDefault(); const p = toWorld(e), k = e.deltaY > 0 ? 1.12 : 1 / 1.12;
@@ -502,6 +589,48 @@
     renderPlan(); updateSave();
   }
 
+  function smoothPts(pts, steps = 8) {
+    if (pts.length < 3) return pts;
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      for (let k = 0; k < steps; k++) { const t = k / steps, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(j => r2(0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)))); }
+    }
+    out.push(pts[pts.length - 1]); return out;
+  }
+  function roadBox(o) {   // keep x/z/w/d as the road's bounding box (the visitor map sizes the site from it)
+    const L = smoothPts(o.points), hw = (o.width || 2.6) / 2;
+    const xs = L.map(q => q[0]), zs = L.map(q => q[1]);
+    Object.assign(o, { x: r2(Math.min(...xs) - hw), z: r2(Math.min(...zs) - hw), w: r2(Math.max(...xs) - Math.min(...xs) + 2 * hw), d: r2(Math.max(...zs) - Math.min(...zs) + 2 * hw) });
+  }
+  // Lift letters as the visitor map shows them: groups sorted by link group / code, one letter per car.
+  function liftLetters() {
+    const groups = new Map();
+    for (const r of A.data.rooms.filter(r => r.category === "lift")) { const g = r.link_group || r.code; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+    const out = new Map(); let n = 0;
+    for (const [g, rs] of [...groups].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+      const base = [...rs].sort((a, b) => floorIdx(a.floor_id) - floorIdx(b.floor_id))[0];
+      const cars = liftCount(base), ls = Array.from({ length: cars }, () => String.fromCharCode(65 + n++));
+      rs.forEach(r => out.set(r.id, ls));
+    }
+    return out;
+  }
+  const floorIdx = fid => A.data.floors.findIndex(f => f.id === fid);
+  const liftCount = r => { const horiz = r.door_side === "N" || r.door_side === "S", len = horiz ? r.w : r.d; return Math.max(1, Math.min(4, Math.round(len / 1.2))); };
+  // Each lift car as its own box (the visitor map draws one car per box), with its letter and a door mark.
+  function liftCars(r, letters) {
+    const n = liftCount(r), horiz = r.door_side === "N" || r.door_side === "S", ls = letters.get(r.id) || [];
+    let h = "";
+    for (let i = 0; i < n; i++) {
+      const cx = horiz ? r.x + r.w * (i + 0.5) / n : r.x + r.w / 2, cz = horiz ? r.z + r.d / 2 : r.z + r.d * (i + 0.5) / n;
+      if (i) h += horiz ? `<line class="p-carline" x1="${r.x + r.w * i / n}" y1="${r.z}" x2="${r.x + r.w * i / n}" y2="${r.z + r.d}"/>` : `<line class="p-carline" x1="${r.x}" y1="${r.z + r.d * i / n}" x2="${r.x + r.w}" y2="${r.z + r.d * i / n}"/>`;
+      const box = Math.min(horiz ? r.w / n : r.w, horiz ? r.d : r.d / n) * 0.62;
+      h += `<rect x="${cx - box / 2}" y="${cz - box / 2}" width="${box}" height="${box}" rx="${box * 0.12}" fill="#5f6b78" pointer-events="none"/>`;
+      h += `<text class="p-cartxt" x="${cx}" y="${cz}" font-size="${box * 0.55}">${ls[i] || ""}</text>`;
+    }
+    return h;
+  }
+
   /* ---------- inspector ---------- */
   const num = (k, v, label, step = 0.1) => `<label class="field"><span class="lbl">${label}</span><input type="number" step="${step}" id="f-${k}" data-k="${k}" data-num="1" value="${v}"></label>`;
   const metres = (k, v, label) => `<label class="field"><span class="lbl">${label}</span><input type="number" step="0.1" min="1.5" id="f-${k}m" data-k="${k}" data-m="1" value="${(v * M).toFixed(1)}"></label>`;
@@ -511,21 +640,36 @@
     const el = $("insp"), o = item();
     if (!A.data) return;
     if (!o) {
-      const q = A.blockQ.trim().toLowerCase();
-      const rooms = A.data.rooms.filter(r => r.floor_id === A.floor).sort((a, b) => (a.name_en || "").localeCompare(b.name_en || "", undefined, { numeric: true }));
+      const cb = curBlock();
+      if (!cb) {   // SITE level
+        const outs = A.data.outdoor.filter(x => x.kind !== "plate" && x.floor_id === GROUND()), foot = A.data.walkways.filter(w => w.kind === "outdoor");
+        const cnt = k => outs.filter(x => x.kind === k).length;
+        el.innerHTML = `<h3>Site plan</h3>
+          ${txt("hospital_name", A.data.settings.hospital_name, "Hospital name shown to visitors")}
+          <div class="sect"><span class="kicker">Blocks (${A.data.blocks.length})</span>
+          ${A.blocksReady ? A.data.blocks.map(b => `<div class="card2"><b>${esc(b.name_en)}</b>
+            <span class="hint">${floorsOfBlock(b).length} floor${floorsOfBlock(b).length > 1 ? "s" : ""} · ${A.data.rooms.filter(r => roomInBlock(b, r)).length} rooms · ${esc(areaText(b.w, b.d).split(" · ").slice(0, 2).join(" · "))}</span>
+            ${mainEntranceOf(b) ? "" : '<span class="warn-dot">no main entrance yet</span>'}
+            <div class="row"><button class="tbtn" data-blk="${esc(b.id)}" type="button">Select</button><button class="bigbtn" data-edit="${esc(b.id)}" type="button">Edit block →</button></div></div>`).join("") : ""}
+          <p class="hint"><b>+ New block</b> asks for the area (sq ft / cents) and floors. Drag a block to move it with everything inside; double-click it to edit inside.</p></div>
+          <div class="sect"><span class="kicker">Outside</span>
+          <p class="hint">${[["road", "roads"], ["parking", "parking areas"], ["gate", "gates"], ["lawn", "gardens"]].map(([k, l]) => `${cnt(k)} ${l}`).join(" · ")} · ${foot.length} outdoor footpaths${cnt("site") ? " · site boundary set" : ""}</p>
+          <p class="hint">Use <b>+ Add</b> for roads, parking, gates, gardens, outdoor footpaths and the site boundary. Click any of them on the plan to move, resize or delete it.</p></div>`;
+        return;
+      }
+      // INSIDE a block, on one floor
+      const q = A.blockQ.trim().toLowerCase(), G = GROUND();
+      const rooms = A.data.rooms.filter(r => r.floor_id === A.floor && (A.floor !== G || inBlock(cb, r, 2))).sort((a, b) => (a.name_en || "").localeCompare(b.name_en || "", undefined, { numeric: true }));
       const fl = A.data.floors.find(x => x.id === A.floor) || {};
-      el.innerHTML = `<h3>Hospital</h3>
-        ${txt("hospital_name", A.data.settings.hospital_name, "Name shown to visitors")}
-        ${A.blocksReady ? `<h3>Blocks <span class="hint">(${A.data.blocks.length})</span></h3>
-        <ul class="blist blist2">${A.data.blocks.map(b => `<li><button data-blk="${esc(b.id)}"><i class="sw" style="background:#7a5cff"></i><span>${esc(b.name_en)}</span><span class="pill2">${floorsOfBlock(b).length} floor${floorsOfBlock(b).length > 1 ? "s" : ""}</span>${mainEntranceOf(b) ? "" : '<span class="warn-dot">no main entrance</span>'}</button></li>`).join("")}</ul>
-        <p class="hint"><b>+ New block</b> adds a building with a blank sheet per floor. <b>+ Floor</b> adds a floor on top of the block you are viewing (lifts and stairs are copied up).</p>` : ""}
-        <h3>This floor: ${esc(fl.name_en || "")}</h3>
-        ${fl.block_id ? `${txt("floor_name", fl.name_en, "Floor name shown to visitors")}<button class="danger${A.confirmDel ? " sure" : ""}" id="floor-del" type="button">${A.confirmDel ? "Click again: delete this floor and everything on it" : "Delete this floor"}</button>` : ""}
-        <h3>Rooms <span class="hint">(${rooms.length})</span></h3>
-        <p class="hint">Click a room on the plan or pick it here to rename, crop, move or delete it. Lifts, staircases and restrooms are rooms too — select one and press Delete to remove it.</p>
+      el.innerHTML = `<div class="card2"><span class="kicker">Editing block</span><b>${esc(cb.name_en)}</b>
+          <span class="hint">${A.floor === G ? "Ground floor" : esc(fl.name_en || "")} · ${rooms.length} rooms${mainEntranceOf(cb) ? "" : " · <span class=warn-dot>no main entrance</span>"}</span>
+          <div class="row"><button class="tbtn" id="blk-settings" type="button">Block settings</button><button class="tbtn" id="blk-done" type="button">← Back to site</button></div></div>
+        ${fl.block_id ? `<div class="sect"><span class="kicker">This floor</span>${txt("floor_name", fl.name_en, "Floor name shown to visitors")}<button class="danger${A.confirmDel ? " sure" : ""}" id="floor-del" type="button">${A.confirmDel ? "Click again: delete this floor and everything on it" : "Delete this floor"}</button></div>` : ""}
+        <div class="sect"><span class="kicker">Rooms on this floor (${rooms.length})</span>
+        <p class="hint">Click a room (or pick it here) to rename, crop, move or delete it. Lifts, staircases and restrooms are rooms too. New things from <b>+ Add</b> land inside this block.</p>
         <input type="search" id="bq" class="bsearch" placeholder="Search rooms, e.g. Billing, MRI, Lift, 60" value="${esc(A.blockQ)}">
-        <ul class="blist">${rooms.map(r => { const w = warnOf(r), bad = errorsOf("rooms", r).length, s = [r.name_en, r.keywords, r.code].join(" ").toLowerCase();
-          return `<li data-s="${esc(s)}"${!q || s.includes(q) ? "" : " hidden"}><button data-pick="${r.id}"><i class="sw" style="background:${(CATEGORIES[r.category] || {}).color}"></i><span>${esc(r.name_en || "Unnamed room")}</span>${bad ? '<span class="warn-dot">fix name</span>' : w ? '<span class="warn-dot">check door</span>' : ""}</button></li>`; }).join("")}</ul>`;
+        <ul class="blist">${rooms.map(r => { const w = warnOf(r), bad = errorsOf("rooms", r).length, s2 = [r.name_en, r.keywords, r.code].join(" ").toLowerCase();
+          return `<li data-s="${esc(s2)}"${!q || s2.includes(q) ? "" : " hidden"}><button data-pick="${r.id}"><i class="sw" style="background:${(CATEGORIES[r.category] || {}).color}"></i><span>${esc(r.name_en || "Unnamed room")}</span>${bad ? '<span class="warn-dot">fix name</span>' : w ? '<span class="warn-dot">check door</span>' : ""}</button></li>`; }).join("")}</ul></div>`;
       return;
     }
     const t = A.sel.type, errs = errorsOf(t, o);
@@ -572,7 +716,8 @@
       h = `<h3>${esc(OUT_KINDS[o.kind] || "Outdoor")}</h3>
         ${o.kind === "site" ? '<p class="hint">The campus edge. Drag its edges outward to make room for new blocks — the ring road and footpath move out with it. It is not drawn itself.</p>' : txt("name", o.name, "Label")}
         ${o.kind === "site" ? "" : `<label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(OUT_KINDS).filter(([k]) => k !== "site").map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>`}
-        <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>
+        ${o.points ? `${metres("width", o.width || 2.6, "Road width (m)")}<p class="hint">${o.points.length} joints. Drag a white joint to bend the road, drag a blue + to add a joint, double-click a joint to remove it. Drag the road itself to move it.</p>`
+          : `<div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`}
         <p class="hint">${o.kind === "road" || o.kind === "driveway" ? "Roads that reach the edge of the site join the ring road by themselves. " : ""}Visitors are not routed over this; for a walkable path use <b>+ Add → Outdoor footpath</b>.</p>`;
     } else if (t === "blocks") {
       const fls = A.data.floors.filter(f => f.block_id === o.id);
@@ -584,6 +729,7 @@
         <p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p>
         <p class="hint">Drag the outline to move the whole block (its rooms on every floor move with it). Floors: Ground${fls.map(f => " · " + esc(ordinal(f.level))).join("")}.</p>
         ${mainEntranceOf(o) ? `<p class="hint">Main entrance: <b>${esc(mainEntranceOf(o).name_en)}</b></p>` : '<p class="err">No main entrance yet: + Add → Entrance on its ground floor and tick “Main entrance”. Required before saving.</p>'}
+        ${curBlock() ? "" : `<button class="bigbtn" data-edit="${esc(o.id)}" type="button">Edit inside this block →</button>`}
         <button class="tbtn" id="blk-floor" type="button">+ Add a floor on top</button>`;
     } else {
       const ent = o.kind === "entrance", ex = o.kind === "exit";
@@ -620,6 +766,7 @@
     if (e.target.dataset.pm) { v = parseFloat(v); if (!isFinite(v) || v < 0.8) return; v = r2(v / M); }
     if (k === "code") { o._auto = false; v = slug(v) || v; }
     o[k] = v;
+    if (k === "width" && o.points) roadBox(o);
     if (k === "is_main" && v) {   // one main entrance per block
       const b = blockAt(o);
       A.data.start_points.forEach(x => { if (x !== o && x.is_main && (!b || inBlock(b, x, 4))) x.is_main = false; });
@@ -706,6 +853,9 @@
     if (e.target.closest("#done")) return select(null);
     if (e.target.closest("#autodoor")) { const o = item(); autoDoor(o); renderPlan(); renderInsp(); updateSave(); return; }
     if (e.target.closest("#ev-here")) { const o = item(); setMode("events"); newEvent(o.code); return; }
+    const ed = e.target.closest("[data-edit]"); if (ed) return enterBlock(ed.dataset.edit);
+    if (e.target.closest("#blk-done")) return leaveBlock();
+    if (e.target.closest("#blk-settings")) return select("blocks", A.block);
     const bk = e.target.closest("[data-blk]"); if (bk) { const b = A.data.blocks.find(x => x.id === bk.dataset.blk); A.floor = GROUND(); renderTabs(); zoomTo(b); return select("blocks", b.id); }
     if (e.target.closest("#blk-floor")) return $("add-floor").click();
     if (e.target.closest("#ent-nophoto")) { item().photo_url = ""; renderInsp(); updateSave(); return; }

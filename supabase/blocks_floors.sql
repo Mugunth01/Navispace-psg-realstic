@@ -40,3 +40,7 @@ alter table public.nav_outdoor drop constraint if exists nav_outdoor_kind_check;
 alter table public.nav_outdoor add constraint nav_outdoor_kind_check check (kind in ('plate','portico','driveway','ramp','lawn','courtyard','shaft','parking','path','site','road','gate'));
 alter table public.nav_walkways drop constraint if exists nav_walkways_kind_check;
 alter table public.nav_walkways add constraint nav_walkways_kind_check check (kind in ('corridor','ramp','outdoor'));
+
+-- Curved roads: centre-line joints ("bones") [[x, z], ...] and the road width (units). x/z/w/d stay the bounding box.
+alter table public.nav_outdoor add column if not exists points jsonb;
+alter table public.nav_outdoor add column if not exists width double precision check (width is null or width between 0.6 and 20);

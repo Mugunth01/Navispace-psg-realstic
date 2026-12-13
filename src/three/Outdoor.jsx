@@ -35,6 +35,44 @@ const geo = (b) => {
   return g;
 };
 const buf = () => ({ pos: [], col: [], uv: [] });
+// Any four-cornered patch (a, b, c, d counter-clockwise) at height z.
+function quad4(b, a, c1, c2, d, z, c) {
+  for (const p of [a, c1, c2, a, c2, d]) { b.pos.push(p[0], p[1], z); b.col.push(c.r, c.g, c.b); }
+}
+// Centre line through the road's joints, smoothed (Catmull-Rom) so bends read as curves.
+export function smoothLine(pts, steps = 10) {
+  if (pts.length < 3) return pts.map((p) => [...p]);
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((j) => 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
+  }
+  out.push([...pts[pts.length - 1]]);
+  return out;
+}
+// A road along a (curved) centre line: kerb, asphalt, dashed centre line.
+function curvedRoad(b, pts, width, arrows) {
+  const L = smoothLine(pts), n = L.length, hw = width / 2;
+  const nor = L.map((p, i) => {
+    const a = L[Math.max(0, i - 1)], c = L[Math.min(n - 1, i + 1)], dx = c[0] - a[0], dy = c[1] - a[1], m = Math.hypot(dx, dy) || 1;
+    return [-dy / m, dx / m];
+  });
+  const off = (i, k) => [L[i][0] + nor[i][0] * k, L[i][1] + nor[i][1] * k];
+  let run = 0;
+  for (let i = 0; i < n - 1; i++) {
+    quad4(b, off(i, -hw), off(i + 1, -hw), off(i + 1, hw), off(i, hw), -0.05, COL.kerb);
+    quad4(b, off(i, -hw + 0.1), off(i + 1, -hw + 0.1), off(i + 1, hw - 0.1), off(i, hw - 0.1), -0.045, COL.asphalt);
+    const seg = Math.hypot(L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]);
+    if (Math.floor(run / 0.8) % 2 === 0) quad4(b, off(i, -0.04), off(i + 1, -0.04), off(i + 1, 0.04), off(i, 0.04), -0.04, COL.line);
+    run += seg;
+  }
+  for (const p of pts) quad4(b, [p[0] - hw, p[1] - hw], [p[0] + hw, p[1] - hw], [p[0] + hw, p[1] + hw], [p[0] - hw, p[1] + hw], -0.0455, COL.asphalt);
+  const mid = L[Math.floor(n / 2)], nx = L[Math.min(n - 1, Math.floor(n / 2) + 1)];
+  if (mid && nx && arrows) arrows.push([mid[0], mid[1], Math.atan2(nx[1] - mid[1], nx[0] - mid[0])]);
+}
 
 // ---- Floor plates -----------------------------------------------------------
 export function Plates({ floor, pal }) {
@@ -107,8 +145,18 @@ export function buildOutdoor(floor) {
     quad(b, w.x0, w.y0, w.x1, w.y1, -0.046, COL.kerb);
     quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.041, COL.path);
   }
+  // Indoor walking paths that run where no floor plate is (e.g. between blocks, or a new block's path
+  // drawn before its rooms): paved so the route has something to stand on.
+  const onPlate = (x, y) => plates.some((p) => p.floor === floor && x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && y >= p.y0 - 0.05 && y <= p.y1 + 0.05);
+  for (const w of walkRects.filter((x) => x.floor === floor && x.kind !== 'outdoor')) {
+    const pts = []; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) pts.push([w.x0 + (w.x1 - w.x0) * i / 6, w.y0 + (w.y1 - w.y0) * j / 2]);
+    if (pts.every(([x, y]) => onPlate(x, y))) continue;
+    quad(b, w.x0, w.y0, w.x1, w.y1, -0.047, COL.kerb);
+    quad(b, w.x0 + 0.06, w.y0 + 0.06, w.x1 - 0.06, w.y1 - 0.06, -0.042, C('#ebe6dc'));
+  }
   for (const o of items) {
-    const { x0, x1, y0, y1 } = o; const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const { x0, x1, y0, y1 } = o;
+    if ((o.kind === 'road' || o.kind === 'driveway') && o.pts) { curvedRoad(b, o.pts, o.width || 2.6, arrows); continue; } const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const horiz = w >= d;
     switch (o.kind) {
       case 'gate': {

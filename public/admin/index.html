@@ -15,44 +15,32 @@
     <button id="m-events" aria-pressed="false">Events</button>
     <button id="m-qr" aria-pressed="false">QR codes</button>
   </div>
-  <nav class="ftabs" id="ftabs" aria-label="Floors"></nav>
-  <div class="tools" id="layoutTools">
-    <div class="addmenu">
-      <button class="tbtn primaryish" id="add-btn" aria-haspopup="menu" aria-expanded="false">+ Add ▾</button>
-      <div class="amenu" id="add-menu" role="menu" hidden>
-        <button role="menuitem" data-add="room">🟦 Room</button>
-        <button role="menuitem" data-add="lift">🛗 Lift</button>
-        <button role="menuitem" data-add="stairs">🪜 Staircase / steps</button>
-        <button role="menuitem" data-add="restroom">🚻 Restroom</button>
-        <button role="menuitem" data-add="ramp">♿ Ramp</button>
-        <button role="menuitem" data-add="path">✏️ Walking path (drag to draw)</button>
-        <button role="menuitem" data-add="entrance">🚪 Entrance (in / out)</button>
-        <button role="menuitem" data-add="exit">🟥 Fire / emergency exit</button>
-        <button role="menuitem" data-add="kiosk">▦ QR / You-are-here point</button>
-        <button role="menuitem" data-add="photo">📷 Photo point</button>
-        <div class="amsep">Outside (ground floor)</div>
-        <button role="menuitem" data-add="footpath">🚶 Outdoor footpath (routes use it)</button>
-        <button role="menuitem" data-add="road">🛣️ Road</button>
-        <button role="menuitem" data-add="parking">🅿️ Parking</button>
-        <button role="menuitem" data-add="gate">⛩️ Gate</button>
-        <button role="menuitem" data-add="lawn">🌿 Garden / lawn</button>
-        <button role="menuitem" data-add="site">⬚ Site boundary (extend the campus)</button>
-      </div>
-    </div>
-    <button class="tbtn" id="add-bldg">+ New block</button>
-    <button class="tbtn" id="add-floor">+ Floor</button>
-    <label class="chk tchk"><input type="checkbox" id="show-walk" checked> Walking paths</label>
-  </div>
   <div class="spacer"></div>
-  <a class="tbtn" href="../" target="_blank" rel="noopener">Open visitor map</a>
+  <a class="tbtn" href="../" target="_blank" rel="noopener">Open visitor map ↗</a>
   <button class="save" id="save" disabled>Saved</button>
-  <button class="tbtn" id="signout" hidden>Sign out</button>
+  <button class="tbtn ghostbtn" id="signout" hidden>Sign out</button>
 </header>
-
+<div class="ctxbar" id="layoutTools">
+  <div class="ctxleft">
+    <button class="crumbbtn" id="back-site" type="button" title="Back to the site plan">Site plan</button>
+    <span class="crumbsep" id="crumb-sep" hidden>›</span>
+    <span class="crumbcur" id="crumb-block" hidden></span>
+  </div>
+  <nav class="ftabs" id="ftabs" aria-label="Floors"></nav>
+  <button class="tbtn" id="add-floor" type="button">+ Floor</button>
+  <div class="ctxdiv"></div>
+  <div class="addmenu">
+    <button class="tbtn primaryish" id="add-btn" aria-haspopup="menu" aria-expanded="false">+ Add ▾</button>
+    <div class="amenu" id="add-menu" role="menu" hidden></div>
+  </div>
+  <button class="tbtn" id="add-bldg" type="button">+ New block</button>
+  <div class="spacer"></div>
+  <label class="chk tchk"><input type="checkbox" id="show-walk" checked> Show walking paths</label>
+</div>
 <main class="amain" id="layoutView">
   <section class="planwrap">
     <svg id="plan" aria-label="Floor plan"></svg>
-    <div class="planhint">Drag a room to move it · drag a corner or an edge to crop / resize · blue dot = door · scroll to zoom · drag empty space to pan · 1 grid square = 2.5 m</div>
+    <div class="planhint" id="planhint"></div>
   </section>
   <aside class="insp" id="insp"></aside>
 </main>
