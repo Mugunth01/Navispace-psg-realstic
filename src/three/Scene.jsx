@@ -4,13 +4,14 @@ import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
-  floorVoids, walkwaySegments, kiosks, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints,
+  floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
 import { CABIN_ORIGIN, EYE_HEIGHT, RIDE_MS } from '../utils/guide.js';
 import HospitalRooms, { ROOM_WALL_H } from './HospitalRooms.jsx';
 import { Plates, Outdoor, EventPins } from './Outdoor.jsx';
+import Exterior from './Exterior.jsx';
 import { kindOf } from '../components/hospital/EventsPanel.jsx';
 import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.js';
 
@@ -73,7 +74,7 @@ function goalFor(cam, viewMode, size, isMobile, fov) {
     const d = isMobile ? 15 : 13, horiz = d * Math.sin(WALK_POLAR);
     return { pos: [tx - dx * horiz, ty - dy * horiz, d * Math.cos(WALK_POLAR)], target: [tx, ty], offset: 0, free: true };
   }
-  const name = top ? 'top' : 'straight';
+  const name = top ? 'top' : cam?.outdoor ? 'outdoor' : 'straight';
   const { x = 0, y = 0, halfX = 8, halfY = 8 } = cam?.focus || {};   // top view after the lift: the whole way from the lift to the destination
   const inset = isMobile ? cam?.inset ?? MOBILE_TOP_INSET : 0;
   const dist = fitBoundsDistance({ width: size.width, height: size.height, topInset: inset, polarRad: PRESETS[name].polar, halfX, halfY });
@@ -756,12 +757,7 @@ function Props({ floor, clear = false }) {
   const tables = useMemo(() => tablesFor(floor), [floor]);
   return (
     <group>
-      {!clear && kiosks.filter((k) => k.floor === floor).map((k) => (
-        <group key={k.id} position={[k.x, k.y, 0]}>
-          <mesh castShadow position={[0, 0, 0.3]}><boxGeometry args={[k.w, k.d, 0.6]} /><meshStandardMaterial color="#efe6d2" roughness={0.6} /></mesh>
-          <mesh position={[0, 0, 0.62]}><boxGeometry args={[k.w + 0.1, k.d + 0.1, 0.05]} /><meshStandardMaterial color="#b8a987" /></mesh>
-        </group>
-      ))}
+      {/* QR / kiosk points are posters on walls in this hospital: no box is drawn for them. */}
       {!clear && tables.map((t, i) => (
         <mesh key={i} position={[t[0], t[1], 0.1]}><cylinderGeometry args={[0.22, 0.22, 0.14, 12]} /><meshStandardMaterial color="#d8c3a0" roughness={0.7} /></mesh>
       ))}
@@ -854,7 +850,6 @@ function LiftBanks({ floor, activeCore, highlight, onClick }) {
         return (
           <group key={i}>
             {bank.map((l) => <Lift key={l.id} l={l} active={activeCore === l.id} highlight={highlight} onClick={onClick} />)}
-            <group position={[cx, bank[0].y, 0]}><Sign kind="lift" z={2.35} onClick={(e) => { e.stopPropagation(); onClick(bank[0].id); }} /></group>
           </group>
         );
       })}
@@ -961,6 +956,97 @@ function Stairs({ s, highlight, active, onClick }) {
       {steps}{rails}
       <Halo r={Math.max(s.w, s.d) * 0.6} on={highlight || active} />
       {(hov || active) && <Html center zIndexRange={[3, 1]} position={[0, 0, 1.6]} style={tag('#e8702a')}>{s.label}</Html>}
+    </group>
+  );
+}
+
+
+// Entrance gate: dark steel portal, glass sliding doors standing half open, a mat,
+// and a lit sign — the entrance name on the outside, EXIT on the inside.
+const GATE_MAT = {
+  steel: new THREE.MeshStandardMaterial({ color: '#23282f', roughness: 0.45, metalness: 0.55 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#9fd0ea', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.3, depthWrite: false }),
+  mat: new THREE.MeshStandardMaterial({ color: '#30353c', roughness: 0.95 }),
+};
+function gateSignTexture(text, color, icon) {
+  const W = 1024, H = 160, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#15191e'; g.fillRect(0, 0, W, H);
+  g.fillStyle = color; g.fillRect(0, H - 10, W, 10);
+  let x0 = 40;
+  if (icon) {   // running figure in a green box (exit pictogram)
+    g.fillStyle = '#0e9f4f'; g.fillRect(24, 22, 116, 116);
+    g.strokeStyle = '#fff'; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.arc(92, 46, 10, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    g.beginPath(); g.moveTo(86, 62); g.lineTo(76, 96); g.lineTo(98, 112); g.moveTo(76, 96); g.lineTo(56, 120); g.moveTo(84, 70); g.lineTo(108, 82); g.moveTo(84, 70); g.lineTo(62, 78); g.stroke();
+    x0 = 160;
+  }
+  g.fillStyle = '#ffffff'; g.textBaseline = 'middle';
+  let fs = 84; g.font = `800 ${fs}px Inter, system-ui, sans-serif`;
+  while (fs > 36 && g.measureText(text).width > W - x0 - 40) { fs -= 4; g.font = `800 ${fs}px Inter, system-ui, sans-serif`; }
+  g.textAlign = icon ? 'left' : 'center';
+  g.fillText(text, icon ? x0 : W / 2, H / 2 - 2);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// Which way is "outside" for an entrance: along the corridor it sits on, towards the end that
+// leaves the building floor. Falls back to the nearest edge of the site.
+function gateOutward(e) {
+  const onFloor = (x, y) => plates.some((p) => p.floor === e.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+  let best = null;
+  for (const [a, b] of walkwaySegments(e.floor)) {
+    const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2; if (!L2) continue;
+    const t = Math.max(0, Math.min(1, ((e.x - a[0]) * (b[0] - a[0]) + (e.y - a[1]) * (b[1] - a[1])) / L2));
+    const d = Math.hypot(a[0] + t * (b[0] - a[0]) - e.x, a[1] + t * (b[1] - a[1]) - e.y);
+    if (!best || d < best.d) best = { d, u: [(b[0] - a[0]) / Math.sqrt(L2), (b[1] - a[1]) / Math.sqrt(L2)] };
+  }
+  if (best && best.d < 1.5) {
+    for (const k of [1, -1]) {
+      const u = [best.u[0] * k, best.u[1] * k];
+      if (!onFloor(e.x + u[0] * 1.6, e.y + u[1] * 1.6) && onFloor(e.x - u[0] * 1.6, e.y - u[1] * 1.6)) return u;
+    }
+    for (const k of [1, -1]) { const u = [best.u[0] * k, best.u[1] * k]; if (!onFloor(e.x + u[0] * 1.6, e.y + u[1] * 1.6)) return u; }
+  }
+  return { W: [-1, 0], E: [1, 0], S: [0, -1], N: [0, 1] }[e.side] || [0, -1];
+}
+// Put the gate on the building edge (the doorway in the outer wall), not in the middle of a corridor.
+function gateSpot(e, u) {
+  const onFloor = (x, y) => plates.some((p) => p.floor === e.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+  let best = null;
+  for (let t = -3; t <= 3; t += 0.05) {
+    const a = onFloor(e.x + u[0] * (t - 0.05), e.y + u[1] * (t - 0.05)), b = onFloor(e.x + u[0] * (t + 0.05), e.y + u[1] * (t + 0.05));
+    if (a && !b && (best == null || Math.abs(t) < Math.abs(best))) best = t;
+  }
+  return best == null ? [e.x, e.y] : [e.x + u[0] * best, e.y + u[1] * best];
+}
+function EntranceGate({ e }) {
+  const out = useMemo(() => gateOutward(e), [e]);
+  const at = useMemo(() => gateSpot(e, out), [e, out]);
+  const yaw = Math.atan2(out[1], out[0]) - Math.PI / 2;          // local +y = outside
+  const main = /main/i.test(e.name), emerg = /emergency/i.test(e.name);
+  const W = main ? 2.6 : 1.8, H = 1.05, post = 0.12;
+  const label = e.name.replace(/\s*\(.*\)\s*/g, '').toUpperCase();
+  const tex = useMemo(() => ({
+    outside: gateSignTexture(label, emerg ? '#e5484d' : '#0e9f4f', false),
+    inside: gateSignTexture('EXIT', '#0e9f4f', true),
+  }), [label, emerg]);
+  useEffect(() => () => { tex.outside.dispose(); tex.inside.dispose(); }, [tex]);
+  const signH = W * 160 / 1024;
+  return (
+    <group position={[at[0], at[1], 0]} rotation={[0, 0, yaw]} raycast={noRay}>
+      {[-1, 1].map((k) => (
+        <mesh key={k} position={[k * (W / 2 + post / 2), 0, H / 2]} material={GATE_MAT.steel} castShadow><boxGeometry args={[post, post * 1.4, H]} /></mesh>
+      ))}
+      <mesh position={[0, 0, H + 0.09]} material={GATE_MAT.steel} castShadow><boxGeometry args={[W + post * 2, post * 1.4, 0.18]} /></mesh>
+      {/* sliding glass doors, half open */}
+      {[-1, 1].map((k) => (
+        <mesh key={'g' + k} position={[k * W * 0.34, 0.02, H / 2]} material={GATE_MAT.glass} renderOrder={2}><boxGeometry args={[W * 0.3, 0.03, H - 0.04]} /></mesh>
+      ))}
+      <mesh position={[0, 0.25, 0.006]} material={GATE_MAT.mat}><boxGeometry args={[W, 0.9, 0.012]} /></mesh>
+      {/* signs: name outside (facing +y), EXIT inside (facing -y) */}
+      <mesh position={[0, post * 0.7 + 0.004, H + 0.09 + signH / 2 + 0.1]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[W, signH]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
+      <mesh position={[0, -(post * 0.7 + 0.004), H + 0.09 + signH / 2 + 0.1]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>
+      <mesh position={[0, 0, H + 0.09 + signH / 2 + 0.1]} material={GATE_MAT.steel}><boxGeometry args={[W, post * 1.3, signH + 0.02]} /></mesh>
     </group>
   );
 }
@@ -1622,7 +1708,7 @@ const Scene = forwardRef(function Scene({
   floor, storesList, parking, route, destId, onPick, onPickSlot, onLift, onCore, activeCore,
   highlightType, viewMode, cam, theme = 'dark', destLabel, destAt, startLabel,
   isMobile = false, offerIds, selectedId, youAreHere, youLabel, pin, events, colourMode = 'neutral', selectedSlotId, savedSlotId, walkPose, guidePhase = 'walk', stepGuidePose = null, navigating = false, arrived = false,
-  liftTrip = null, liftExit = null, guideMoving = false, guideSpeed = 1, hunt = null,
+  liftTrip = null, liftExit = null, guideMoving = false, guideSpeed = 1, hunt = null, outdoor = false, hospitalName = '',
 }, ref) {
   const escHere = escalatorFloors.includes(floor);
   const parkingFloor = isParking(floor);
@@ -1662,7 +1748,7 @@ const Scene = forwardRef(function Scene({
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
   return (
     <Canvas shadows flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
-      <color attach="background" args={[pal.bg]} />
+      <color attach="background" args={[outdoor ? '#a9c4dc' : pal.bg]} />
       <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
       <directionalLight castShadow position={[-12, -16, 40]} intensity={pal.sun}
         shadow-mapSize-width={shadowMapSize} shadow-mapSize-height={shadowMapSize} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-radius={4}
@@ -1672,6 +1758,9 @@ const Scene = forwardRef(function Scene({
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       {late && grounds && <Outdoor floor={floor} />}
 
+      {outdoor && late && <Exterior floor={floor} hospitalName={hospitalName} />}
+      {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
+      <group visible={!outdoor}>
       {plates.some((p) => p.floor === floor) ? <Plates floor={floor} pal={pal} /> : <Slab floor={floor} pal={pal} />}
       <Walkways floor={floor} stores={storesList} pal={pal} />
       <Atrium floor={floor} pal={pal} clear={streetClear} />
@@ -1686,24 +1775,29 @@ const Scene = forwardRef(function Scene({
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>
       ))}
-      {late && photoPoints.filter((p) => p.floor === floor).map((p) => <PhotoPoint key={p.id} p={p} fp={fp} />)}
+      {late && photoPoints.filter((p) => p.floor === floor).map((p) => <PhotoPoint key={p.id} p={p} fp={fp || outdoor} />)}
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}
       {!parkingFloor && restrooms.filter((r) => r.floor === floor).map((r) => <Restroom key={r.id} r={r} highlight={highlightType === 'restroom'} />)}
+      </group>
 
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
           on a floor switch throws a React 19 removeChild error. */}
-      {entrances.map((e, i) => {
+      {/* Entrances are shown by their gate (ENTRANCE / EXIT sign). Only the main entrance keeps its
+          blue name box; the other entrance chips are gone. Kept mounted and only hidden (React 19 + drei
+          <Html> removeChild issue on unmount). */}
+      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} />)}
+      {entrances.filter((e) => /main/i.test(e.name)).map((e, i) => {
         const o = { W: [-1.4, 0], E: [1.4, 0], S: [0, -1.4], N: [0, 1.4] }[e.side] || [0, 0];
         return (
-          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId ? 'block' : 'none', pointerEvents: 'none', background: '#0e9f4f', color: '#fff', fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
+          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId ? 'block' : 'none', pointerEvents: 'none', background: '#2f80ff', color: '#fff', fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
             {e.name}
           </Html>
         );
       })}
 
-      {events?.length > 0 && !navigating && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
+      {events?.length > 0 && !navigating && !outdoor && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
       <YouAreHere point={fp ? null : youAreHere} label={youLabel} />
       {/* Keep the mascot mounted across walk/transit transitions. React 19 + drei
           <Html> can throw removeChild when this subtree is conditionally mounted

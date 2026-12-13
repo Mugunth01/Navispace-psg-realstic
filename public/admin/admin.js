@@ -259,6 +259,11 @@
       const hs = Math.max(0.35, A.vb.w / 140);
       h += `<rect class="p-crop" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/>`;
       H.forEach(([k, x, z]) => (h += `<rect class="p-handle h-${k}" data-h="${k}" x="${x - hs / 2}" y="${z - hs / 2}" width="${hs}" height="${hs}" rx="${hs * 0.2}"/>`));
+      if (A.sel.type === "rooms" && !NOT_ROUTED.has(o.category)) {
+        // Entrance (door) of the block: drag it anywhere along the block's edge, like the mall editor.
+        const di = doorInfo(o);
+        h += `<circle class="p-doorh" data-h="door" cx="${di.x}" cy="${di.z}" r="${hs * 0.75}"><title>Drag to move the entrance</title></circle>`;
+      }
       h += `<text class="p-text p-size" x="${o.x + o.w / 2}" y="${o.z + o.d + 0.7}" font-size="0.5">${(o.w * M).toFixed(1)} m × ${(o.d * M).toFixed(1)} m</text>`;
     }
     svg.innerHTML = h;
@@ -266,6 +271,7 @@
   svg.addEventListener("pointerdown", e => {
     const p = toWorld(e), hEl = e.target.closest("[data-h]"), el = e.target.closest("[data-id]");
     svg.setPointerCapture(e.pointerId);
+    if (hEl && hEl.dataset.h === "door") { A.drag = { kind: "door", p }; return; }
     if (hEl) { const o = item(); A.drag = { kind: "resize", h: hEl.dataset.h, p, o0: { ...o } }; return; }
     if (el) {
       if (!A.sel || A.sel.id !== el.dataset.id) select(el.dataset.t, el.dataset.id);
@@ -280,6 +286,13 @@
       A.vb.x = d.vb0.x - (e.clientX - d.sx) * k; A.vb.y = d.vb0.y - (e.clientY - d.sy) * k; d.moved = Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) > 3; applyVB(); return;
     }
     const p = toWorld(e), dx = p.x - d.p.x, dz = p.z - d.p.z, o = item(); if (!o) return;
+    if (d.kind === "door") {
+      // nearest edge of the block decides the side; position along it snaps to 5 %
+      const ed = [["N", Math.abs(p.z - o.z)], ["S", Math.abs(p.z - (o.z + o.d))], ["W", Math.abs(p.x - o.x)], ["E", Math.abs(p.x - (o.x + o.w))]].sort((a, b) => a[1] - b[1])[0][0];
+      const t = ed === "N" || ed === "S" ? (p.x - o.x) / o.w : (p.z - o.z) / o.d;
+      o.door_side = ed; o.door_pos = Math.round(Math.max(0.05, Math.min(0.95, t)) * 20) / 20; o._new = false;
+      renderPlan(); updateSave(); return;
+    }
     if (d.kind === "move") { o.x = r2(snap(d.o0.x + dx)); o.z = r2(snap(d.o0.z + dz)); d.moved = true; }
     else {
       if (d.h.includes("w")) { const nx = snap(Math.min(d.o0.x + dx, d.o0.x + d.o0.w - MIN)); o.w = r2(d.o0.w + (d.o0.x - nx)); o.x = r2(nx); }
@@ -291,6 +304,7 @@
   });
   const endDrag = () => {
     const d = A.drag, o = item();
+    if (d && d.kind === "door") { A.drag = null; renderInsp(); return; }
     if (d && d.kind === "pan" && !d.moved) select(null);
     else if (d && d.kind === "move" && d.moved && o && A.sel.type === "rooms" && o._new) { autoDoor(o); renderPlan(); renderInsp(); }   // a new block faces the corridor it is dropped next to
     A.drag = null;
@@ -339,6 +353,7 @@
         <p class="hint">Or drag the corner / edge handles on the plan to crop it.</p>
         ${NOT_ROUTED.has(o.category) ? "" : `<div class="row"><label class="field"><span class="lbl">Door side</span><select data-k="door_side">${[["N", "Top"], ["S", "Bottom"], ["W", "Left"], ["E", "Right"]].map(([k, l]) => opt(k, o.door_side, l)).join("")}</select></label>
         <label class="field"><span class="lbl">Door position</span><input type="range" min="0.05" max="0.95" step="0.05" data-k="door_pos" data-num="1" value="${o.door_pos}"></label></div>
+        <p class="hint">Tip: drag the blue round handle on the block's edge to place its entrance.</p>
         <button class="linkbtn" id="autodoor" type="button">Face the nearest corridor</button>
         ${txt("keywords", o.keywords, "Search words (e.g. 60, scan, blood)")}
         <label class="chk"><input type="checkbox" data-k="searchable"${o.searchable ? " checked" : ""}> Show in visitor search</label>`}

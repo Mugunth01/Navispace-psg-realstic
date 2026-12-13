@@ -279,3 +279,7 @@
 .srFilters{display:flex;align-items:center;gap:6px;margin:2px 0 4px;color:var(--muted)}
 .srFilters select{flex:1;min-width:0;margin:0;padding:8px 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:13px;font-weight:600}
 .srClear{flex:none;font-size:12.5px}
+/* Indoor / Outdoor toggle */
+.ioToggle{display:inline-flex;padding:3px;gap:2px;border:1px solid var(--line);background:var(--glass);border-radius:10px;backdrop-filter:blur(8px)}
+.ioToggle button{border:0;background:transparent;color:var(--muted,#8c9ab3);font:600 12.5px/1 Inter,system-ui,sans-serif;padding:7px 12px;border-radius:7px;cursor:pointer}
+.ioToggle button.on{background:#2f80ff;color:#fff}

@@ -16,12 +16,18 @@ export function ViewSelect({ value, options, onChange, label = 'View', className
 // Top-left of the map: two small drop-downs — the floor (full name) and the view
 // (Standard / Street / Top). While walking a route neither is shown here: the current
 // floor and the view drop-down move into the header instead (see NavHeaderControls).
-export default function FloorBar({ floor, setFloor, navigating = false, viewValue, viewOptions, onView }) {
+export default function FloorBar({ floor, setFloor, navigating = false, viewValue, viewOptions, onView, outdoor = false, onOutdoor }) {
   if (navigating) return null;
   return (
     <div className="floorBar">
-      <ViewSelect label="Change floor" value={floor} onChange={setFloor} options={[...FLOORS].reverse()} />
-      {viewOptions && <ViewSelect label="Change view" value={viewValue} onChange={onView} options={viewOptions} />}
+      {onOutdoor && (
+        <div className="ioToggle" role="group" aria-label="Indoor or outdoor view">
+          <button type="button" aria-pressed={!outdoor} className={!outdoor ? 'on' : ''} onClick={() => onOutdoor(false)}>Indoor</button>
+          <button type="button" aria-pressed={outdoor} className={outdoor ? 'on' : ''} onClick={() => onOutdoor(true)}>Outdoor</button>
+        </div>
+      )}
+      {!outdoor && <ViewSelect label="Change floor" value={floor} onChange={setFloor} options={[...FLOORS].reverse()} />}
+      {!outdoor && viewOptions && <ViewSelect label="Change view" value={viewValue} onChange={onView} options={viewOptions} />}
     </div>
   );
 }

@@ -144,6 +144,7 @@ function MallApp({ model }) {
     if (b?.floor && !huntMovedRef.current) { huntMovedRef.current = true; setFloor(b.floor); }   // go to the game's floor once
   }, []);
   const [viewMode, setViewMode] = useState('3d');
+  const [outdoorOn, setOutdoorOn] = useState(false);   // Indoor / Outdoor toggle (outside view of the buildings)
   const [theme, setTheme] = useState(() => loadTheme());
   const [colourMode, setColourModeRaw] = useState(() => loadColourMode());
   function setColourMode(m) { setColourModeRaw(m); saveColourMode(m); }
@@ -501,8 +502,12 @@ function MallApp({ model }) {
         return { mode: 'transit', focus: { x: (step.x + door[0]) / 2, y: (step.y + door[1]) / 2, halfX: 4.5, halfY: 4.5 } };
       }
     }
+    if (outdoorOn && !navigating && !dest && !roam) {
+      // Outside view: the whole campus from a low three-quarter angle, like the aerial photo.
+      return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * (isMobile ? 0.62 : 0.9), halfY: FLOOR_BOUNDS.halfY * 0.55 } };
+    }
     return { mode: 'overview', focus };
-  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode]);
+  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorOn, dest, isMobile]);
   const cam = useMemo(() => ({ ...camState, inset }), [camState, inset]);
 
   // Where you are: FROM, or while navigating, the start of the current step.
@@ -556,6 +561,12 @@ function MallApp({ model }) {
   const floorRow = model.floorByCode[floor];
   const parkingHere = isParking(floor) ? model.parkingByFloor[floor] : null;
 
+  // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
+  const outdoorView = outdoorOn && !navigating && !dest && !roam;
+  function setOutdoor(v) {
+    if (v) { if (roam) exitRoam(); if (dest) clearRoute(); setViewMode('3d'); }
+    setOutdoorOn(v);
+  }
   const sceneElement = (
     <Scene
       ref={sceneRef}
@@ -564,7 +575,7 @@ function MallApp({ model }) {
       onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} theme={theme} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
       isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null} colourMode={colourMode}
-      youAreHere={youAreHere} youLabel={youLabel} events={model.events}
+      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to } : null}
@@ -630,7 +641,8 @@ function MallApp({ model }) {
   }
   const floorBar = (
     <FloorBar floor={floor} setFloor={freeNavigateFloor} navigating={navigating}
-      viewValue={viewValue} viewOptions={viewOptions} onView={pickView} />
+      viewValue={viewValue} viewOptions={viewOptions} onView={(v) => { setOutdoorOn(false); pickView(v); }}
+      outdoor={outdoorView} onOutdoor={setOutdoor} />
   );
   const navHeaderCtl = navigating ? (
     <NavHeaderControls floor={floor} destFloor={d?.floor} viewValue={viewValue} viewOptions={viewOptions} onView={pickView} />

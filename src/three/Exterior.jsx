@@ -1,0 +1,167 @@
+// Outdoor view: the hospital seen from outside, modelled on the PSG Hospitals campus photo —
+// a silver-clad front block with dark ribbon windows and the PSG HOSPITALS sign over the main
+// entrance, the long tan-brick blocks with punched windows behind, flat roofs with plant rooms,
+// water tanks and solar panels, and trees round the site (outside the building only).
+import React, { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { plates, BOUNDS } from '../data/floors.js';
+
+export const STOREY_H = 1.4;     // 3.5 m
+const STOREYS = 4;
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+// One repeat = one bay (1.6 units wide) by one storey.
+const brickTex = () => canvasTex(256, 224, (g, W, H) => {
+  g.fillStyle = '#d8a27a'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(120,70,40,.18)'; g.lineWidth = 2;
+  for (let y = 0; y < H; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); for (let x = (y / 14) % 2 ? 0 : 20; x < W; x += 40) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 14); g.stroke(); } }
+  // punched window with white frame and a sill
+  const wx = 78, wy = 54, ww = 100, wh = 104;
+  g.fillStyle = '#f2efe8'; g.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+  g.fillStyle = '#3c4a58'; g.fillRect(wx, wy, ww, wh);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(wx, wy, ww * 0.45, wh);
+  g.fillStyle = '#f2efe8'; g.fillRect(wx + ww / 2 - 3, wy, 6, wh); g.fillRect(wx, wy + wh * 0.4, ww, 5);
+  g.fillStyle = '#e9e4da'; g.fillRect(wx - 14, wy + wh + 8, ww + 28, 8);
+});
+const cladTex = () => canvasTex(256, 224, (g, W, H) => {
+  g.fillStyle = '#c9ced4'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(80,90,100,.35)'; g.lineWidth = 2;
+  for (let x = 0; x <= W; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  // dark ribbon window band
+  g.fillStyle = '#222c36'; g.fillRect(0, 70, W, 74);
+  g.fillStyle = 'rgba(160,190,215,.25)'; g.fillRect(0, 74, W, 18);
+  g.fillStyle = '#9aa2ab'; g.fillRect(0, 144, W, 6);
+});
+
+// Pick the plate nearest the main portico as the silver "front block".
+function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
+// Narrow connectors (corridors across the courtyards, the lobby link, entrance links) are single-storey.
+function isLink(p) { return /link|walk|spine|entrance|stair|corridor end/i.test(p.name || '') || Math.min(p.x1 - p.x0, p.y1 - p.y0) < 2.2; }
+
+function buildShell(floor) {
+  const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4);
+  const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] };
+  const BAY = 1.6;
+  const H = (p) => (isLink(p) ? 1 : isFrontBlock(p) ? STOREYS - 1 : STOREYS) * STOREY_H;
+  const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
+  for (const p of list) {
+    const b = isFrontBlock(p) || isLink(p) ? clad : brick, h = H(p);
+    // four walls; a wall is skipped where it is buried inside a neighbouring block
+    const walls = [
+      [[p.x0, p.y0], [p.x1, p.y0], [0, -1]], [[p.x1, p.y1], [p.x0, p.y1], [0, 1]],
+      [[p.x0, p.y1], [p.x0, p.y0], [-1, 0]], [[p.x1, p.y0], [p.x1, p.y1], [1, 0]],
+    ];
+    for (const [a, c, n] of walls) {
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const mid = [(a[0] + c[0]) / 2 + n[0] * 0.05, (a[1] + c[1]) / 2 + n[1] * 0.05];
+      if (inside(mid[0], mid[1], p)) continue;
+      const u1 = L / BAY, v1 = h / STOREY_H;
+      const P = [[a[0], a[1], 0], [c[0], c[1], 0], [c[0], c[1], h], [a[0], a[1], h]], U = [[0, 0], [u1, 0], [u1, v1], [0, v1]];
+      for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.uv.push(...U[k]); b.nor.push(n[0], n[1], 0); }
+    }
+    const R = [[p.x0, p.y0, h], [p.x1, p.y0, h], [p.x1, p.y1, h], [p.x0, p.y1, h]];
+    for (const k of [0, 1, 2, 0, 2, 3]) { roof.pos.push(...R[k]); roof.nor.push(0, 0, 1); }
+  }
+  const geo = (b, uv = true) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+    if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+    return g;
+  };
+  // Rooftop plant: on the larger roofs, AHU boxes, a pair of water tanks and a solar array.
+  const props = [];
+  const big = [...list].sort((a, c) => (c.x1 - c.x0) * (c.y1 - c.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)).slice(0, 6);
+  big.forEach((p, i) => {
+    const h = H(p), cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2, w = p.x1 - p.x0, d = p.y1 - p.y0;
+    if (i % 3 === 0) props.push({ t: 'ahu', x: cx - w * 0.25, y: cy, z: h, w: Math.min(2.2, w * 0.25), d: Math.min(1.4, d * 0.4) });
+    if (i % 3 === 1) { props.push({ t: 'tank', x: cx + w * 0.3, y: cy + d * 0.15, z: h }); props.push({ t: 'tank', x: cx + w * 0.3 + 0.9, y: cy + d * 0.15, z: h }); }
+    if (w > 6 && d > 3) props.push({ t: 'solar', x: cx + w * 0.05, y: cy - d * 0.15, z: h, w: Math.min(6, w * 0.4), d: Math.min(2.4, d * 0.35) });
+  });
+  const front = list.filter(isFrontBlock).sort((a, c) => a.y0 - c.y0)[0] || null;
+  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, H: front ? H(front) : STOREYS * STOREY_H };
+}
+
+function signTex(text) {
+  return canvasTex(1024, 160, (g, W, H) => {
+    g.fillStyle = '#1d4f91'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#d92b2b'; g.fillRect(28, 30, 100, 100); g.fillStyle = '#fff'; g.fillRect(68, 42, 20, 76); g.fillRect(40, 70, 76, 20);
+    g.fillStyle = '#fff'; g.font = '800 92px Inter, system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText(text, 160, H / 2 + 4, W - 190);
+  });
+}
+
+// Simple, cheap trees: a trunk and two stacked crowns, as instanced meshes.
+function Trees({ pts }) {
+  const { trunk, crown, crown2 } = useMemo(() => {
+    const dummy = new THREE.Object3D();
+    const mk = (geo, mat, f) => { const m = new THREE.InstancedMesh(geo, mat, pts.length); pts.forEach((p, i) => { f(dummy, p); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }); m.castShadow = true; return m; };
+    return {
+      trunk: mk(new THREE.CylinderGeometry(0.08, 0.11, 1, 6), new THREE.MeshStandardMaterial({ color: '#6b4a2f' }), (o, p) => { o.position.set(p[0], p[1], 0.5 * p[2]); o.rotation.set(Math.PI / 2, 0, 0); o.scale.set(1, p[2], 1); }),
+      crown: mk(new THREE.IcosahedronGeometry(0.75, 0), new THREE.MeshStandardMaterial({ color: '#3f7f3a', roughness: 0.9, flatShading: true }), (o, p) => { o.position.set(p[0], p[1], p[2] * 1.05); o.rotation.set(0, 0, p[0]); o.scale.setScalar(p[2] * 0.9); }),
+      crown2: mk(new THREE.IcosahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: '#56984a', roughness: 0.9, flatShading: true }), (o, p) => { o.position.set(p[0] + 0.2, p[1] - 0.15, p[2] * 1.45); o.scale.setScalar(p[2] * 0.85); }),
+    };
+  }, [pts]);
+  useEffect(() => () => { for (const m of [trunk, crown, crown2]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } }, [trunk, crown, crown2]);
+  return <group><primitive object={trunk} /><primitive object={crown} /><primitive object={crown2} /></group>;
+}
+
+// Trees in a band outside the campus road, plus a few along the drive — never inside the building.
+function treePoints() {
+  const pts = [], out = 7.2, r = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const x0 = BOUNDS.minX - out, x1 = BOUNDS.maxX + out, y0 = BOUNDS.minY - out, y1 = BOUNDS.maxY + out;
+  let i = 0;
+  for (let x = x0; x <= x1; x += 2.4) { pts.push([x + r(i++) * 0.8, y0 - r(i++) * 1.2, 1.4 + r(i++) * 0.9]); pts.push([x + r(i++) * 0.8, y1 + r(i++) * 1.2, 1.4 + r(i++) * 0.9]); }
+  for (let y = y0 + 2.4; y <= y1 - 2.4; y += 2.4) { pts.push([x0 - r(i++) * 1.2, y + r(i++) * 0.8, 1.4 + r(i++) * 0.9]); pts.push([x1 + r(i++) * 1.2, y + r(i++) * 0.8, 1.4 + r(i++) * 0.9]); }
+  return pts;
+}
+
+export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
+  const shell = useMemo(() => buildShell(floor), [floor]);
+  const mats = useMemo(() => {
+    const b = brickTex(), c = cladTex();
+    return {
+      brick: new THREE.MeshStandardMaterial({ map: b, roughness: 0.85 }),
+      clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.45, metalness: 0.25 }),
+      roof: new THREE.MeshStandardMaterial({ color: '#bdb6aa', roughness: 0.95 }),
+      ahu: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.6 }),
+      tank: new THREE.MeshStandardMaterial({ color: '#7fb6d9', roughness: 0.5 }),
+      solar: new THREE.MeshStandardMaterial({ color: '#23314a', roughness: 0.3, metalness: 0.4 }),
+    };
+  }, []);
+  useEffect(() => () => { for (const m of Object.values(mats)) { m.map?.dispose(); m.dispose(); } }, [mats]);
+  useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); }, [shell]);
+  const brand = (hospitalName.split(/\s[–-]\s/)[0] || hospitalName).toUpperCase();
+  const sign = useMemo(() => signTex(brand), [brand]);
+  useEffect(() => () => sign.dispose(), [sign]);
+  const trees = useMemo(treePoints, []);
+  const f = shell.front;
+  return (
+    <group>
+      <mesh geometry={shell.brick} material={mats.brick} castShadow receiveShadow />
+      <mesh geometry={shell.clad} material={mats.clad} castShadow receiveShadow />
+      <mesh geometry={shell.roof} material={mats.roof} receiveShadow />
+      {shell.props.map((p, i) => p.t === 'ahu' ? (
+        <mesh key={i} position={[p.x, p.y, p.z + 0.35]} material={mats.ahu} castShadow><boxGeometry args={[p.w, p.d, 0.7]} /></mesh>
+      ) : p.t === 'tank' ? (
+        <mesh key={i} position={[p.x, p.y, p.z + 0.4]} rotation={[Math.PI / 2, 0, 0]} material={mats.tank} castShadow><cylinderGeometry args={[0.38, 0.38, 0.8, 16]} /></mesh>
+      ) : (
+        <group key={i}>{Array.from({ length: Math.max(1, Math.floor(p.w / 1.1)) }, (_, k) => (
+          <mesh key={k} position={[p.x - p.w / 2 + 0.55 + k * 1.1, p.y, p.z + 0.25]} rotation={[0.35, 0, 0]} material={mats.solar}><boxGeometry args={[1.0, p.d, 0.04]} /></mesh>
+        ))}</group>
+      ))}
+      {f && (
+        <mesh position={[(f.x0 + f.x1) / 2, f.y0 - 0.03, shell.H - 0.55]} rotation={[Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[Math.min(8, (f.x1 - f.x0) * 0.6), Math.min(8, (f.x1 - f.x0) * 0.6) * 160 / 1024]} />
+          <meshBasicMaterial map={sign} toneMapped={false} />
+        </mesh>
+      )}
+      <Trees pts={trees} />
+    </group>
+  );
+}

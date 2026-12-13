@@ -21,6 +21,7 @@ export const PRESETS = {
   // 52° reads like the reference render: high enough to see every walkway,
   // low enough that shop blocks, lifts and escalators read as 3D.
   straight: { polar: 42 * DEG, dist: 40 },
+  outdoor: { polar: 62 * DEG, dist: 40 },   // the outside view: low, like an aerial photo
   walk: { polar: 76 * DEG, dist: 14 },
   top: { polar: 0.0001, dist: 82 },
 };

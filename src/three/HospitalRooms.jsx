@@ -14,7 +14,7 @@ const INSET = 0.05;           // gap to the neighbour's wall
 const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
 const noRay = () => null;
-const OPEN_RE = /waiting|holding area|resuscitation|billing counters|emergency reception/i;   // open halls: no walls round them
+const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
 
 const col = new THREE.Color();
 const tint = (hex, k) => col.set(hex).lerp(new THREE.Color('#ffffff'), k).clone();

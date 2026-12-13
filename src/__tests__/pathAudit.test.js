@@ -11,7 +11,7 @@ import { routeOnFloor } from '../utils/routing.js';
 configureLayout(seed);
 const model = buildModel(toBundle(seed, 'sample'));
 const units = Object.values(model.unitsByFloor).flat().filter((u) => u.mapped);
-const OPEN = /waiting|holding area|resuscitation|billing counters|emergency reception/i;   // same as HospitalRooms OPEN_RE
+const OPEN = /waiting|holding area|resuscitation|billing counters|reception/i;   // same as HospitalRooms OPEN_RE
 const rect = (o) => ({ x0: o.x, x1: o.x + o.w, y0: -o.z - o.d, y1: -o.z, name: o.name_en || o.name });
 const closed = seed.rooms.filter((r) => !OPEN.test(r.name_en)).map(rect);
 const floorish = seed.outdoor.filter((o) => ['plate', 'portico', 'ramp', 'driveway', 'path'].includes(o.kind)).map(rect);

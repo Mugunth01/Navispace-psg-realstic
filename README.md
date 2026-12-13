@@ -43,12 +43,20 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
 - **Events:** name, type (camp, blood donation, vaccination, awareness, screening, other), block, start and end,
   details, show / hide. Live events show a pulsing pin on the block and in the Events tab; they disappear when they end.
 
+- **Entrance of a block:** select a block and drag the round blue handle along its edge (side + position are
+  saved as door_side / door_pos; the visitor map draws the wooden door there).
 - **Photo points:** + Photo point (Map blocks) → upload a photo (shrunk to 1600 px, stored in the public
   `nav-photos` bucket), give it a title and a style (on a stand / on the wall / shrine with gold frame), drag it to
   the spot and turn it to face the corridor, Save. Needs `supabase/photo_points.sql` applied once.
 - **QR codes:** + New QR code → pick the block the poster will be pasted next to → Generate. The QR point is placed
   on the corridor in front of that block's door. Download the poster (PNG) or print it (A5). Scanning opens the map
   with *You are here* at that spot, zoomed in on it.
+
+## Outdoor view
+**Indoor / Outdoor** toggle (top-left of the map). Outdoor shows the campus from outside (`src/three/Exterior.jsx`):
+the floor plates extruded to 4 storeys (tan brick, punched windows), the main block in silver cladding with ribbon
+windows and the hospital-name sign, single-storey link corridors, rooftop plant / tanks / solar, trees round the site.
+It is an impression from the aerial photo, not surveyed: storey counts and roof details are illustrative.
 
 ## Links
 `/?to=<block code>` opens a route to a block, `/?at=<start code>` sets the start (QR posters).
