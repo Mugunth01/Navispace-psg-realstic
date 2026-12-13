@@ -51,6 +51,7 @@ export const fireExits = [];
 export const kiosks = [];             // per floor: { id, floor, x, y, w, d }
 export const gardens = [];            // per floor: { id, floor, poly, x, y, w, d }
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
+export const photoPoints = [];        // admin photo points: { id, floor, title, x, y, rot (rad), w, style, image }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
 export const anchorPlaces = [];       // entrances and kiosks = starting points
 export const walkRects = [];          // corridor rectangles (map coords) per floor: { floor, x0, x1, y0, y1 }
@@ -184,5 +185,7 @@ export function configureLayout(db) {
   }
   plates.length = 0; outdoor.length = 0;
   for (const o of db.outdoor || []) (o.kind === 'plate' ? plates : outdoor).push({ floor: o.floor_id, kind: o.kind, name: o.name, ...rectOf(o) });
+  photoPoints.length = 0;
+  for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '' });
   DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;
 }

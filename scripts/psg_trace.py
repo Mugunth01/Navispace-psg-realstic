@@ -311,7 +311,7 @@ outdoor = [dict(floor_id='G', kind=k, name=n, x=mx(x0), z=mz(y0), w=ml(x1 - x0),
 
 seed = dict(settings=dict(hospital_name='PSG Hospitals – A Block', hospital_name_ta='பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்'),
             floors=[dict(id='G', level=0, name_en='Ground Floor', name_ta='தரைத்தளம்')],
-            rooms=rooms, walkways=walkways, start_points=starts, outdoor=outdoor, events=[])
+            rooms=rooms, walkways=walkways, start_points=starts, outdoor=outdoor, events=[], photo_points=[])
 root = os.path.dirname(os.path.dirname(__file__))
 json.dump(seed, open(os.path.join(root, 'src/data/hospitalSeed.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 

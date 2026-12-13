@@ -153,3 +153,8 @@ details.adv>*:not(summary){margin-bottom:10px}
 .qrPoster{width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff;margin:6px 0}
 .qrLink{word-break:break-all}
 #qr-room{width:100%;border:1px solid var(--line);border-radius:10px;padding:4px;background:var(--surface-2);margin-top:4px}
+.p-photo{stroke:#7c3aed;stroke-width:.28;stroke-linecap:round;cursor:move}
+.p-photo.p-sel{stroke:#2F80FF}
+.p-photoDir{stroke:#7c3aed;stroke-width:.08;pointer-events:none}
+.p-phototxt{fill:#5b21b6;font-weight:700}
+.phPrev{width:100%;max-height:180px;object-fit:cover;border-radius:10px;border:1px solid var(--line);margin:4px 0}

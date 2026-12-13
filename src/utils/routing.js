@@ -172,6 +172,22 @@ export function routeOnFloor(floor, from, to, stores = []) {
   return simplify(path);
 }
 
+// The last bit of a route is the short link from the corridor into the door. For walking
+// (panda, follow camera) and for the spoken steps we stop on the corridor in front of the
+// door instead: the destination is "on your left / right", no last-second turn.
+export const DOOR_LINK_MAX = 2.2;
+export function doorLinkSide(route) {
+  if (!route || route.length < 3) return null;
+  const [a, b, c] = route.slice(-3), L = Math.hypot(c[0] - b[0], c[1] - b[1]);
+  if (L > DOOR_LINK_MAX || L < 0.05) return null;
+  const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+  const cross = u[0] * v[1] - u[1] * v[0], dot = u[0] * v[0] + u[1] * v[1];
+  const ang = Math.abs(Math.atan2(cross, dot));
+  if (ang < 0.6) return null;                         // the door is straight ahead: just walk in
+  return cross > 0 ? 'left' : 'right';
+}
+export const trimDoorLink = (route) => (doorLinkSide(route) ? route.slice(0, -1) : route);
+
 export const pathLength = (route) => (route ? route.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - route[i - 1][0], p[1] - route[i - 1][1]) : 0), 0) : 0);
 
 // ---------------------------------------------------------------------------
@@ -184,8 +200,9 @@ export const coreWithDoor = (c) => ({ ...c, door: c.at });
 // a phone has no "north" on screen). `landmark(point)` may return a nearby
 // store name to anchor a turn ("Turn left at Zenith Bazaar").
 // ---------------------------------------------------------------------------
-export function turnByTurn(route, destName, M = 2.6, landmark = () => null) {
-  if (!route || route.length < 2) return [];
+export function turnByTurn(full, destName, M = 2.6, landmark = () => null) {
+  if (!full || full.length < 2) return [];
+  const doorSide = doorLinkSide(full), route = trimDoorLink(full);
   const legs = [];
   for (let i = 1; i < route.length; i++) {
     const dx = route[i][0] - route[i - 1][0], dy = route[i][1] - route[i - 1][1];
@@ -212,7 +229,7 @@ export function turnByTurn(route, destName, M = 2.6, landmark = () => null) {
     if (Math.abs(d) > 1.1) return `Turn ${side}${lm ? ` at ${lm}` : ''}, then ${walk(l, m)}`;
     return `Keep ${side}${lm ? ` past ${lm}` : ''} for ${m} m`;
   });
-  steps.push(`Arrive at ${destName}`);
+  steps.push(doorSide ? `Arrive: ${destName} is on your ${doorSide}` : `Arrive at ${destName}`);
   return steps;
 }
 

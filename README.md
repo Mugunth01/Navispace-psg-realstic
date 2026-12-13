@@ -43,6 +43,9 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
 - **Events:** name, type (camp, blood donation, vaccination, awareness, screening, other), block, start and end,
   details, show / hide. Live events show a pulsing pin on the block and in the Events tab; they disappear when they end.
 
+- **Photo points:** + Photo point (Map blocks) → upload a photo (shrunk to 1600 px, stored in the public
+  `nav-photos` bucket), give it a title and a style (on a stand / on the wall / shrine with gold frame), drag it to
+  the spot and turn it to face the corridor, Save. Needs `supabase/photo_points.sql` applied once.
 - **QR codes:** + New QR code → pick the block the poster will be pasted next to → Generate. The QR point is placed
   on the corridor in front of that block's door. Download the poster (PNG) or print it (A5). Scanning opens the map
   with *You are here* at that spot, zoomed in on it.

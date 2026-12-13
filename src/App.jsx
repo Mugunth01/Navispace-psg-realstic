@@ -17,7 +17,7 @@ import { useIsMobile } from './hooks/useIsMobile.js';
 import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE } from './data/api/index.js';
-import { turnByTurn } from './utils/routing.js';
+import { turnByTurn, trimDoorLink } from './utils/routing.js';
 import { planJourney, stepFloor, walkOnFloor } from './utils/journey.js';
 import { WALK_SPEED_MPS, RIDE_MS, EXIT_MS } from './utils/guide.js';
 import { roamGraph, nearestRoamNode, stepRoam, buildTour, nearestTourIndex, startRoam, frontViewPose } from './utils/roam.js';
@@ -447,7 +447,8 @@ function MallApp({ model }) {
     return () => { if (walkAnimRef.current) cancelAnimationFrame(walkAnimRef.current); };
   }, [navigating, arrived, stepIdx, step?.type, step?.path, step?.length, overview, walkPlaying, walkSpeed]);
 
-  const walkPose = useMemo(() => pointAlongPath(step?.type === 'walk' ? step.path : route, walkProgress), [step, route, walkProgress]);
+  // Walk to the corridor spot in front of the door and stop there facing along the corridor (no last turn).
+  const walkPose = useMemo(() => pointAlongPath(trimDoorLink(step?.type === 'walk' ? step.path : route), walkProgress), [step, route, walkProgress]);
   const walkRemaining = step?.type === 'walk' ? Math.max(0, Math.round((step.length * (1 - walkProgress)) * M)) : 0;
   const stepGuidePose = useMemo(() => {
     if (step?.type !== 'lift' || !route?.length) return null;
@@ -477,7 +478,14 @@ function MallApp({ model }) {
       return { mode: 'walk', pov: 'first', roam: true, point: roam.point, heading: roam.heading, walkId: `roam-${floor}`, viewId: floor,
         tick: roam.tick, settle: roam.settle, eyeZ: roam.eyeZ, pitch: roam.pitch, fov: roam.fov, moving: touring, remaining: 99, focus };
     }
-    if (navigating && arrived && d && floor === d.floor) return { mode: 'arrival', focus: { x: d.x, y: d.y, halfX: 5.5, halfY: 5.5 } };
+    if (navigating && arrived && d && floor === d.floor) {
+      // Stay where the walk ended (in front of the door, facing along the corridor): no swing round.
+      if (step?.type === 'walk' && step.floor === floor && step.path?.length > 1 && viewMode !== '2d') {
+        const end = pointAlongPath(trimDoorLink(step.path), 1);
+        return { mode: 'walk', point: end.point, heading: end.heading, walkId: stepIdx, focus, pov, moving: false, remaining: 0 };
+      }
+      return { mode: 'arrival', focus: { x: d.x, y: d.y, halfX: 5.5, halfY: 5.5 } };
+    }
     if (navigating && step && !overview) {
       if (step.type === 'lift' && floor === step.from && (guidePhase === 'cabin' || guidePhase === 'ride')) {
         return { mode: 'lift', focus };
@@ -494,7 +502,7 @@ function MallApp({ model }) {
       }
     }
     return { mode: 'overview', focus };
-  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring]);
+  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode]);
   const cam = useMemo(() => ({ ...camState, inset }), [camState, inset]);
 
   // Where you are: FROM, or while navigating, the start of the current step.

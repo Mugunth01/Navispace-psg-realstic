@@ -71,8 +71,51 @@ function pieces(a, b, door) {
 
 const FRAME = new THREE.Color('#5b6675'), LEAF = new THREE.Color('#c79a6b'), LEAF_TOP = new THREE.Color('#a87d52');
 
+// One face of a door, facing `side` (+1 / -1 along the wall's normal axis). Atlas: left half a
+// single leaf, right half a double door.
+function pushDoorFace(b, horiz, at, a0, a1, z0, z1, side, dbl) {
+  const u0 = dbl ? 0.5 : 0, u1 = dbl ? 1 : 0.5;
+  // left-to-right as seen from that side (see buildDoorSigns for the derivation)
+  const lr = horiz ? (side > 0 ? [a1, a0] : [a0, a1]) : (side > 0 ? [a0, a1] : [a1, a0]);
+  const P = horiz
+    ? [[lr[0], at, z0], [lr[1], at, z0], [lr[1], at, z1], [lr[0], at, z1]]
+    : [[at, lr[0], z0], [at, lr[1], z0], [at, lr[1], z1], [at, lr[0], z1]];
+  const n = horiz ? [0, side, 0] : [side, 0, 0];
+  for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.nor.push(...n); }
+  b.uv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+}
+
+// Wood door texture: panelled leaf with a steel push plate and handle, kick plate at the foot.
+let doorTex = null;
+function woodDoorTexture() {
+  if (doorTex) return doorTex;
+  const W = 512, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const leaf = (x, w, hinge) => {
+    const grd = g.createLinearGradient(x, 0, x + w, 0); grd.addColorStop(0, '#9a6a3e'); grd.addColorStop(0.5, '#b37d4b'); grd.addColorStop(1, '#93643a');
+    g.fillStyle = grd; g.fillRect(x, 0, w, H);
+    g.globalAlpha = 0.14; g.strokeStyle = '#5c3a1c';
+    for (let i = 0; i < 26; i++) { const xx = x + 6 + ((i * 37) % (w - 12)); g.lineWidth = 1 + (i % 3); g.beginPath(); g.moveTo(xx, 0); g.bezierCurveTo(xx + 6, H * 0.3, xx - 6, H * 0.6, xx + 3, H); g.stroke(); }
+    g.globalAlpha = 1;
+    // two recessed panels
+    for (const [y0, y1] of [[H * 0.08, H * 0.46], [H * 0.54, H * 0.86]]) {
+      g.fillStyle = 'rgba(70,40,15,.18)'; g.fillRect(x + w * 0.16, y0, w * 0.68, y1 - y0);
+      g.strokeStyle = 'rgba(255,230,190,.35)'; g.lineWidth = 3; g.strokeRect(x + w * 0.16 + 2, y0 + 2, w * 0.68 - 4, y1 - y0 - 4);
+    }
+    g.fillStyle = '#c9ced4'; g.fillRect(x + 6, H * 0.9, w - 12, H * 0.08);                  // kick plate
+    const hx = hinge === 'l' ? x + w - w * 0.14 : x + w * 0.1;                                    // handle on the latch side
+    g.fillStyle = '#d7dce2'; g.fillRect(hx, H * 0.4, w * 0.04, H * 0.16);
+    g.fillStyle = '#eef1f4'; g.fillRect(hx - w * 0.03, H * 0.47, w * 0.1, H * 0.02);
+    g.strokeStyle = '#4a2f16'; g.lineWidth = 4; g.strokeRect(x + 2, 2, w - 4, H - 4);
+  };
+  leaf(0, 256, 'l');                // single leaf
+  leaf(256, 128, 'l'); leaf(384, 128, 'r');   // double door
+  doorTex = new THREE.CanvasTexture(cv); doorTex.colorSpace = THREE.SRGBColorSpace; doorTex.anisotropy = 4;
+  return doorTex;
+}
+
 export function buildRooms(stores, wallColor) {
-  const solid = newBuf(), glass = newBuf(), pick = newBuf(), owner = [], signs = [];
+  const solid = newBuf(), glass = newBuf(), pick = newBuf(), doorQ = newBuf(), owner = [], signs = [];
   const wall = new THREE.Color(wallColor), cap = new THREE.Color(wallColor).multiplyScalar(0.86);
   const rooms = stores.map((d) => {
     const x0 = d.x - d.w / 2 + INSET, x1 = d.x + d.w / 2 - INSET, y0 = d.y - d.d / 2 + INSET, y1 = d.y + d.d / 2 - INSET;
@@ -131,16 +174,19 @@ export function buildRooms(stores, wallColor) {
           if (s.horiz) pushBox(solid, e, s.at, jh / 2, J, T * 1.5, jh, FRAME);
           else pushBox(solid, s.at, e, jh / 2, T * 1.5, J, jh, FRAME);
         }
-        const leafW = half * 2 - 0.08, lz = jh * 0.92;
-        if (s.horiz) pushBox(solid, t - half + 0.04, s.at + inward * (leafW / 2 + h2), lz / 2, 0.035, leafW, lz, LEAF, LEAF_TOP);
-        else pushBox(solid, s.at + inward * (leafW / 2 + h2), t - half + 0.04, lz / 2, leafW, 0.035, lz, LEAF, LEAF_TOP);
+        // Wooden door closing the opening, clear glass transom above it (up to the lintel).
+        const dw = half * 2 - J, dh = jh * 0.8;
+        if (s.horiz) { pushBox(solid, t, s.at, dh / 2, dw, T * 0.45, dh, LEAF, LEAF_TOP); pushBox(glass, t, s.at, (dh + jh) / 2, dw, T * 0.4, jh - dh); pushBox(solid, t, s.at, dh + 0.008, dw, T * 0.7, 0.016, FRAME); }
+        else { pushBox(solid, s.at, t, dh / 2, T * 0.45, dw, dh, LEAF, LEAF_TOP); pushBox(glass, s.at, t, (dh + jh) / 2, T * 0.4, dw, jh - dh); pushBox(solid, s.at, t, dh + 0.008, T * 0.7, dw, 0.016, FRAME); }
+        const dbl = dw > 0.72;
+        for (const side of [1, -1]) pushDoorFace(doorQ, s.horiz, s.at + side * (T * 0.225 + 0.003), t - dw / 2, t + dw / 2, 0, dh, side, dbl);
         signs.push({ name: d.name || '', horiz: s.horiz, at: s.at + out * (T * 0.65 + 0.012), t, out, w: Math.min(1.1, Math.max(0.7, half * 2 + 0.25)) });
       }
     }
     pushQuad(pick, x0, y0, x1, y1, H, null);
     owner.push(idx);
   });
-  return { solid: toGeo(solid), glass: toGeo(glass), pick: toGeo(pick), owner, rooms, signs };
+  return { solid: toGeo(solid), glass: toGeo(glass), pick: toGeo(pick), doors: toGeo(doorQ), owner, rooms, signs };
 }
 
 // Labels: the floor's room names in one atlas texture.
@@ -208,6 +254,7 @@ const FC = {
   wood: new THREE.Color('#c9a77c'), top: new THREE.Color('#efe7da'), dark: new THREE.Color('#2b3442'), chair: new THREE.Color('#4f6d8f'),
   bed: new THREE.Color('#b8c4d2'), sheet: new THREE.Color('#ffffff'), machine: new THREE.Color('#e9edf2'), shelf: new THREE.Color('#7fa7c9'),
   bench: new THREE.Color('#d7dde4'), couch: new THREE.Color('#6aa59a'), table: new THREE.Color('#e3d5bd'),
+  white: new THREE.Color('#f3f2ee'), orange: new THREE.Color('#c9652e'), pillar: new THREE.Color('#dea36a'), logoA: new THREE.Color('#1f9d8a'), logoB: new THREE.Color('#e5484d'),
   scrub: new THREE.Color('#2a9d8f'), coat: new THREE.Color('#f5f7fa'), skin: new THREE.Color('#8d5a3c'), sign: new THREE.Color('#1f4e79'),
 };
 
@@ -276,6 +323,15 @@ function buildFurnitureRaw(rooms) {
     const n = (len, step) => Math.max(1, Math.floor(len / step));
     // A seated member of staff (body + head) facing the counter.
     const staff = (a, b, i) => { put(a, b, 0.17, 0.12, 0.26, i % 2 ? FC.scrub : FC.coat, 0.17); put(a, b, 0.11, 0.11, 0.11, FC.skin, 0.45); };
+    // Counter body: white front, orange top, cross logo near one end, pillars at both ends when there's room.
+    const reception = (L, bc) => {
+      // built from short sections, so a route aisle through the hall leaves a pass-through gap
+      const kk = Math.max(1, Math.round(L / 0.4)), sl = L / kk;
+      for (let i = 0; i < kk; i++) { const a = -L / 2 + (i + 0.5) * sl; put(a, bc, sl + 0.002, 0.26, 0.4, FC.white); put(a, bc, sl + 0.01, 0.32, 0.04, FC.orange, 0.4); }
+      const la = -L / 2 + 0.22;
+      put(la, bc + 0.135, 0.16, 0.01, 0.045, FC.logoA, 0.16); put(la, bc + 0.135, 0.045, 0.012, 0.16, FC.logoB, 0.105);
+      if (W > L + 0.7) for (const k of [-1, 1]) put(k * (L / 2 + 0.2), bc, 0.15, 0.15, ROOM_WALL_H, FC.pillar);
+    };
     // Rows of chairs on the public side, facing the counter.
     const queue = (b0, b1, L) => {
       for (let b = b0; b < b1; b += 0.34) for (let i = 0, k = n(L, 0.3); i < k; i++) {
@@ -286,17 +342,19 @@ function buildFurnitureRaw(rooms) {
     };
     switch (type) {
       case 'counter': {
-        const L = Math.min(W * 0.75, 2.4);
-        put(0, D * 0.55, L, 0.26, 0.4, FC.wood); put(0, D * 0.55, L + 0.04, 0.3, 0.04, FC.top, 0.4);
+        // Reception style: white counter, warm orange top, a small cross logo on the front,
+        // tan pillars at the ends, staff with monitors behind, chairs in front.
+        const L = Math.min(W * 0.75, 2.4), bc = D * 0.55;
+        reception(L, bc);
         const k = n(L, 0.7);
-        for (let i = 0; i < k; i++) { const a = -L / 2 + (i + 0.5) * (L / k); put(a, D * 0.55 - 0.02, 0.2, 0.04, 0.14, FC.dark, 0.44); chair(a, D * 0.3); staff(a, D * 0.33, i); }
+        for (let i = 0; i < k; i++) { const a = -L / 2 + (i + 0.5) * (L / k); put(a, bc - 0.02, 0.2, 0.04, 0.14, FC.dark, 0.44); chair(a, D * 0.3); staff(a, D * 0.33, i); }
         put(0, 0.06, Math.min(L, 1.4), 0.04, 0.32, FC.sign, 0.62);                  // token / department board on the back wall
-        queue(D * 0.55 + 0.42, D - 0.3, L);
+        queue(bc + 0.42, D - 0.3, L);
         break;
       }
       case 'pharmacy': {
         const L = Math.min(W * 0.8, 2.6);
-        put(0, D * 0.6, L, 0.26, 0.4, FC.wood); put(0, D * 0.6, L + 0.04, 0.3, 0.04, FC.top, 0.4);
+        reception(L, D * 0.6);
         for (let i = 0, k = n(L, 0.8); i < k; i++) { const a = -L / 2 + (i + 0.5) * (L / k); put(a, D * 0.6 - 0.02, 0.2, 0.04, 0.14, FC.dark, 0.44); staff(a, D * 0.42, i + 1); }
         queue(D * 0.6 + 0.42, D - 0.3, L);
         for (let i = 0; i < n(W, 0.9); i++) put(-W / 2 + (i + 0.5) * (W / n(W, 0.9)), 0.12, W / n(W, 0.9) - 0.06, 0.18, 0.72, FC.shelf);
@@ -361,7 +419,7 @@ function Furniture({ rooms, floor }) {
 export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true }) {
   const wallColor = theme === 'light' ? '#fbfaf7' : '#f4f1ea';
   const built = useMemo(() => buildRooms(stores, wallColor), [stores, wallColor]);
-  useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick]) g.dispose(); }, [built]);
+  useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick, built.doors]) g.dispose(); }, [built]);
   const labels = useMemo(() => buildLabels(built.rooms), [built]);
   useEffect(() => () => { labels.geo.dispose(); labels.texture.dispose(); }, [labels]);
   const signs = useMemo(() => buildDoorSigns(built.signs), [built]);
@@ -370,12 +428,14 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
     solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe2f2', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1, depthWrite: false }),
     pick: new THREE.MeshBasicMaterial({ visible: false }),
+    door: new THREE.MeshStandardMaterial({ map: woodDoorTexture(), roughness: 0.6 }),
   }), []);
   const byId = useMemo(() => new Map(built.rooms.map((r) => [r.d.id, r])), [built]);
   const roomAt = (e) => { const i = e.faceIndex == null ? -1 : built.owner[Math.floor(e.faceIndex / 2)]; return built.rooms[i]?.d; };
   return (
     <group>
       <mesh geometry={built.solid} material={mats.solid} castShadow receiveShadow raycast={noRay} />
+      <mesh geometry={built.doors} material={mats.door} raycast={noRay} />
       <mesh geometry={built.glass} material={mats.glass} raycast={noRay} renderOrder={2} />
       <mesh geometry={labels.geo} raycast={noRay} renderOrder={3}>
         <meshBasicMaterial map={labels.texture} transparent depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />

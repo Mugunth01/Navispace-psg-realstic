@@ -4,7 +4,7 @@ import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
-  floorVoids, walkwaySegments, kiosks, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL,
+  floorVoids, walkwaySegments, kiosks, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -909,23 +909,114 @@ function Escalator({ e, highlight, active, onClick }) {
   );
 }
 
+// Staircase like the hospital's own: dark granite treads with a light nosing, warm-tan cheek
+// walls on both sides and black steel handrails (posts + rail) rising with the flight.
+const STAIR_MAT = {
+  tread: new THREE.MeshStandardMaterial({ color: '#4b5058', roughness: 0.55 }),
+  riser: new THREE.MeshStandardMaterial({ color: '#3a3e45', roughness: 0.7 }),
+  nose: new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.5 }),
+  cheek: new THREE.MeshStandardMaterial({ color: '#d79a5c', roughness: 0.75 }),
+  rail: new THREE.MeshStandardMaterial({ color: '#15181d', roughness: 0.4, metalness: 0.6 }),
+  landing: new THREE.MeshStandardMaterial({ color: '#555a63', roughness: 0.6 }),
+};
 function Stairs({ s, highlight, active, onClick }) {
   const [hov, setHov] = useState(false);
   const dirx = s.x - s.at[0], diry = s.y - s.at[1];
   const along = Math.abs(dirx) > Math.abs(diry) ? 'x' : 'y';
   const len = along === 'x' ? s.w : s.d, wid = along === 'x' ? s.d : s.w, sgn = Math.sign(along === 'x' ? dirx : diry) || 1;
-  const n = 6;
+  const n = 10, rise = 0.085, cheekT = 0.06, flight = len * 0.82, run = flight / n, inner = wid - cheekT * 2;
   const click = (e) => { e.stopPropagation(); onClick(s.id); };
+  // local frame: u = along the flight (going up), v = across
+  const P = (u, v, z) => (along === 'x' ? [sgn * u, v, z] : [v, sgn * u, z]);
+  const S = (su, sv, sz) => (along === 'x' ? [su, sv, sz] : [sv, su, sz]);
+  const u0 = -len / 2 + len * 0.06;
+  const steps = [], rails = [];
+  for (let i = 0; i < n; i++) {
+    const h = rise * (i + 1), u = u0 + (i + 0.5) * run;
+    steps.push(<mesh key={'t' + i} position={P(u, 0, h / 2)} material={STAIR_MAT.tread} receiveShadow><boxGeometry args={S(run + 0.005, inner, h)} /></mesh>);
+    steps.push(<mesh key={'n' + i} position={P(u - run / 2 + 0.02, 0, h + 0.004)} material={STAIR_MAT.nose}><boxGeometry args={S(0.04, inner, 0.01)} /></mesh>);
+  }
+  const top = rise * n, uTop = u0 + flight;
+  // landing at the top of the flight
+  steps.push(<mesh key="land" position={P((uTop + len / 2) / 2, 0, top / 2)} material={STAIR_MAT.landing}><boxGeometry args={S(len / 2 - uTop + 0.005, inner, top)} /></mesh>);
+  for (const side of [-1, 1]) {
+    const v = side * (wid / 2 - cheekT / 2);
+    // stepped cheek wall: a low wall that rises with the flight (approximated by 5 blocks)
+    for (let k = 0; k < 5; k++) {
+      const ua = u0 + (k / 5) * flight, ub = u0 + ((k + 1) / 5) * flight, hz = rise * n * ((k + 1) / 5) + 0.12;
+      rails.push(<mesh key={`c${side}${k}`} position={P((ua + ub) / 2, v, hz / 2)} material={STAIR_MAT.cheek} castShadow><boxGeometry args={S(ub - ua + 0.005, cheekT, hz)} /></mesh>);
+    }
+    rails.push(<mesh key={`cl${side}`} position={P((uTop + len / 2) / 2, v, (top + 0.12) / 2)} material={STAIR_MAT.cheek}><boxGeometry args={S(len / 2 - uTop, cheekT, top + 0.12)} /></mesh>);
+    // handrail: posts every few steps + a sloping rail
+    for (let k = 0; k <= n; k += 3) {
+      const u = u0 + k * run, z0 = rise * k + 0.12;
+      rails.push(<mesh key={`p${side}${k}`} position={P(u, v, z0 + 0.14)} material={STAIR_MAT.rail}><boxGeometry args={S(0.018, 0.018, 0.28)} /></mesh>);
+    }
+    const slope = Math.atan2(rise * n, flight), L = Math.hypot(rise * n, flight);
+    const rot = along === 'x' ? [0, -slope * sgn, 0] : [slope * sgn, 0, 0];
+    rails.push(<mesh key={`r${side}`} position={P(u0 + flight / 2, v, rise * n / 2 + 0.4)} rotation={rot} material={STAIR_MAT.rail}><boxGeometry args={S(L, 0.025, 0.025)} /></mesh>);
+  }
   return (
     <group position={[s.x, s.y, 0]} onClick={click} {...hoverProps(setHov)}>
-      {Array.from({ length: n }, (_, i) => {
-        const off = sgn * (-len / 2 + (i + 0.5) * (len / n)), h = 0.09 * (i + 1);
-        const pos = along === 'x' ? [off, 0, h / 2] : [0, off, h / 2];
-        const size = along === 'x' ? [len / n + 0.01, wid, h] : [wid, len / n + 0.01, h];
-        return <mesh key={i} position={pos}><boxGeometry args={size} /><meshStandardMaterial color={i % 2 ? '#d3cabd' : '#ddd5c9'} roughness={0.8} /></mesh>;
-      })}
+      {steps}{rails}
       <Halo r={Math.max(s.w, s.d) * 0.6} on={highlight || active} />
       {(hov || active) && <Html center zIndexRange={[3, 1]} position={[0, 0, 1.6]} style={tag('#e8702a')}>{s.label}</Html>}
+    </group>
+  );
+}
+
+// Photo points set up in the admin: a real photo of a landmark (a statue, a shrine, a mural,
+// the reception) standing where it really is, so visitors recognise the spot.
+const PHOTO_MAT = {
+  frame: new THREE.MeshStandardMaterial({ color: '#2a2f37', roughness: 0.5, metalness: 0.3 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#c9a24a', roughness: 0.35, metalness: 0.7 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#b07a45', roughness: 0.6 }),
+  base: new THREE.MeshStandardMaterial({ color: '#e9e3d6', roughness: 0.6 }),
+};
+function usePhotoTexture(url) {
+  const [tex, setTex] = useState(null);
+  useEffect(() => {
+    if (!url) return undefined;
+    let live = true;
+    const l = new THREE.TextureLoader(); l.setCrossOrigin('anonymous');
+    l.load(url, (t) => { if (!live) { t.dispose(); return; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; setTex(t); }, undefined, () => {});
+    return () => { live = false; };
+  }, [url]);
+  useEffect(() => () => tex?.dispose(), [tex]);
+  return tex;
+}
+function PhotoPoint({ p, fp }) {
+  const tex = usePhotoTexture(p.image);
+  const [open, setOpen] = useState(false);
+  const aspect = tex?.image ? tex.image.height / tex.image.width : 0.75;
+  const W = p.w, H = Math.min(W * aspect, 1.1), z0 = p.style === 'wall' ? 0.12 : p.style === 'shrine' ? 0.28 : 0.3;
+  const yaw = Math.PI + p.rot;   // local +y faces the visitor: rot 0 faces down the admin plan (map -y)
+  const B = 0.035;
+  return (
+    <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
+      {p.style === 'shrine' && (<>
+        <mesh position={[0, -0.12, (z0 + H + 0.2) / 2]} material={PHOTO_MAT.wood} castShadow><boxGeometry args={[W + 0.34, 0.2, z0 + H + 0.2]} /></mesh>
+        <mesh position={[0, 0.06, z0 / 2]} material={PHOTO_MAT.base}><boxGeometry args={[W + 0.2, 0.3, z0]} /></mesh>
+      </>)}
+      {p.style === 'frame' && [-1, 1].map((k) => (
+        <mesh key={k} position={[k * W * 0.32, -0.05, z0 / 2]} material={PHOTO_MAT.frame}><boxGeometry args={[0.03, 0.03, z0 + 0.1]} /></mesh>
+      ))}
+      <mesh position={[0, -0.02, z0 + H / 2]} material={p.style === 'shrine' ? PHOTO_MAT.gold : PHOTO_MAT.frame} castShadow>
+        <boxGeometry args={[W + B * 2, 0.035, H + B * 2]} />
+      </mesh>
+      <mesh position={[0, 0.0, z0 + H / 2]} rotation={[-Math.PI / 2, 0, Math.PI]}>
+        <planeGeometry args={[W, H]} />
+        {tex ? <meshBasicMaterial map={tex} toneMapped={false} /> : <meshStandardMaterial color="#d9dde3" />}
+      </mesh>
+      {!fp && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
+      {open && (
+        <Html center zIndexRange={[20, 10]} position={[0, 0.3, z0 + H + 0.9]}>
+          <div className="photoPop" onClick={(e) => { e.stopPropagation(); setOpen(false); }}>
+            {p.image && <img src={p.image} alt={p.title} />}
+            <b>{p.title}</b>
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -1595,6 +1686,7 @@ const Scene = forwardRef(function Scene({
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>
       ))}
+      {late && photoPoints.filter((p) => p.floor === floor).map((p) => <PhotoPoint key={p.id} p={p} fp={fp} />)}
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}

@@ -24,7 +24,9 @@
   const ROOM_COLS = ["code", "floor_id", "name_en", "name_ta", "category", "x", "z", "w", "d", "door_side", "door_pos", "door_width", "link_group", "keywords", "searchable", "room_no"];
   const WALK_COLS = ["floor_id", "name", "x", "z", "w", "d"];
   const START_COLS = ["code", "floor_id", "kind", "name_en", "name_ta", "x", "z"];
-  const TABLES = { rooms: ROOM_COLS, walkways: WALK_COLS, start_points: START_COLS };
+  const PHOTO_COLS = ["floor_id", "title", "x", "z", "rot", "w", "style", "image_url", "active"];
+  const TABLES = { rooms: ROOM_COLS, walkways: WALK_COLS, start_points: START_COLS, photo_points: PHOTO_COLS };
+  const PHOTO_STYLES = { frame: "Photo on a stand", wall: "Photo on the wall", shrine: "Shrine / statue (gold frame, wooden niche)" };
   const T = t => "nav_" + t;
 
   const svg = $("plan");
@@ -93,7 +95,9 @@
     const res = await Promise.all(["settings", "floors", "rooms", "walkways", "start_points", "outdoor"].map(t => A.sb.from(T(t)).select("*")));
     const bad = res.find(r => r.error); if (bad) { toast("Could not load: " + bad.error.message, true); return; }
     const [s, f, r, w, p, o] = res.map(x => x.data);
-    A.data = { settings: s[0] || { id: 1, hospital_name: "", hospital_name_ta: "" }, floors: f.sort((a, b) => a.level - b.level), rooms: r, walkways: w, start_points: p, outdoor: o };
+    const ph = await A.sb.from("nav_photo_points").select("*");
+    A.photosReady = !ph.error && Array.isArray(ph.data);
+    A.data = { settings: s[0] || { id: 1, hospital_name: "", hospital_name_ta: "" }, floors: f.sort((a, b) => a.level - b.level), rooms: r, walkways: w, start_points: p, outdoor: o, photo_points: A.photosReady ? ph.data : [] };
     A.orig = JSON.parse(JSON.stringify(A.data));
     if (!A.floor || !A.data.floors.some(x => x.id === A.floor)) A.floor = A.data.floors[0].id;
     A.sel = null; fitView(); renderTabs(); renderPlan(); renderInsp(); updateSave();
@@ -111,6 +115,7 @@
       if (!o.code.trim()) e.push("Code is required");
       else if (A.data.start_points.some(r => r !== o && r.code === o.code)) e.push("Code is already used");
     }
+    if (type === "photo_points") { if (!o.image_url) e.push("Upload a photo"); return e; }
     if ("w" in o && (o.w < MIN || o.d < MIN)) e.push("Too small: at least 1.5 m × 1.5 m");
     return e;
   }
@@ -136,8 +141,8 @@
     if (bad.length) { const [t, o] = bad[0]; A.floor = o.floor_id; A.sel = { type: t, id: o.id }; renderTabs(); renderPlan(); renderInsp(); toast("Fix the highlighted block before saving (every block needs a label).", true); return; }
     const c = changes(); $("save").disabled = true; $("save").textContent = "Saving…";
     try {
-      for (const t of ["start_points", "rooms", "walkways"]) if (c.deletes[t].length) { const { error } = await A.sb.from(T(t)).delete().in("id", c.deletes[t]); if (error) throw error; }
-      for (const t of ["rooms", "walkways", "start_points"]) if (c.upserts[t].length) {
+      for (const t of ["photo_points", "start_points", "rooms", "walkways"]) if (c.deletes[t].length) { const { error } = await A.sb.from(T(t)).delete().in("id", c.deletes[t]); if (error) throw error; }
+      for (const t of ["rooms", "walkways", "start_points", "photo_points"]) if (c.upserts[t].length) {
         const rows = c.upserts[t].map(x => Object.assign({ id: x.id }, pick(x, TABLES[t])));
         const { error } = await A.sb.from(T(t)).upsert(rows, { onConflict: "id" }); if (error) throw error;
       }
@@ -189,6 +194,12 @@
     toast("Block created in the middle of the plan. Drag it into place, crop it with the handles, then press Save.");
   });
   $("add-walk").addEventListener("click", () => { const c = centre(); const o = { id: uid(), floor_id: A.floor, name: "Corridor", x: r2(c.x - 6), z: r2(c.z - 0.75), w: 12, d: 1.5 }; A.data.walkways.push(o); A.showWalk = true; $("show-walk").checked = true; select("walkways", o.id); });
+  $("add-photo").addEventListener("click", () => {
+    if (!A.photosReady) { toast("Photo points are not set up in the database yet (run supabase/photo_points.sql).", true); return; }
+    const c = centre(); const o = { id: uid(), floor_id: A.floor, title: "", x: c.x, z: c.z, rot: 0, w: 0.6, style: "frame", image_url: "", active: true };
+    A.data.photo_points.push(o); select("photo_points", o.id);
+    toast("Photo point added in the middle of the plan: upload the photo, then drag it to the spot and turn it to face the corridor.");
+  });
   $("add-start").addEventListener("click", () => { const c = centre(); const o = { id: uid(), code: "", floor_id: A.floor, kind: "entrance", name_en: "", name_ta: "", x: c.x, z: c.z, _auto: true }; A.data.start_points.push(o); select("start_points", o.id, true); });
   $("show-walk").addEventListener("change", e => { A.showWalk = e.target.checked; if (!A.showWalk && A.sel?.type === "walkways") A.sel = null; renderPlan(); renderInsp(); });
   function select(type, id, focusName) { A.sel = type ? { type, id } : null; A.confirmDel = false; renderPlan(); renderInsp(); updateSave(); if (focusName) { const n = $("f-name_en"); if (n) n.focus(); } }
@@ -233,8 +244,15 @@
       h += `<circle class="p-start${s ? " p-sel" : ""}" data-t="start_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="0.6" fill="${p.kind === "entrance" ? "#0e9f4f" : "#2F80FF"}"/>`;
       h += `<text class="p-text" x="${p.x}" y="${p.z - 1}" font-size="0.5" font-weight="600">${esc(p.name_en || "Unnamed")}</text>`;
     });
+    A.data.photo_points.filter(p => p.floor_id === f).forEach(p => {
+      const s = sel && sel.type === "photo_points" && sel.id === p.id, r = (p.rot || 0) * Math.PI / 180, hw = Math.max(0.3, p.w / 2);
+      const fx = Math.sin(r), fz = Math.cos(r), ax = fz, az = -fx;     // facing, and along the picture
+      h += `<line class="p-photo${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" x1="${p.x - ax * hw}" y1="${p.z - az * hw}" x2="${p.x + ax * hw}" y2="${p.z + az * hw}"/>`;
+      h += `<line class="p-photoDir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 0.7}" y2="${p.z + fz * 0.7}"/>`;
+      h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.7}" font-size="0.45">📷 ${esc(p.title || "Photo")}</text>`;
+    });
     const o = item();
-    if (o && A.sel.type !== "start_points" && o.floor_id === f) {
+    if (o && A.sel.type !== "start_points" && A.sel.type !== "photo_points" && o.floor_id === f) {
       // Crop handles: 4 corners + 4 edge midpoints.
       const H = [["nw", o.x, o.z], ["ne", o.x + o.w, o.z], ["se", o.x + o.w, o.z + o.d], ["sw", o.x, o.z + o.d],
         ["n", o.x + o.w / 2, o.z], ["s", o.x + o.w / 2, o.z + o.d], ["w", o.x, o.z + o.d / 2], ["e", o.x + o.w, o.z + o.d / 2]];
@@ -335,6 +353,18 @@
       h = `<h3>Corridor</h3>${txt("name", o.name, "Label")}
         <p class="hint">Routes follow the centre line of each corridor and always take the shortest way. Let corridors overlap where they meet, and keep every block's door next to one.</p>
         <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`;
+    } else if (t === "photo_points") {
+      h = `<h3>Photo point</h3>
+        <p class="hint">A real photo of a landmark (statue, shrine, reception, a mural) shown standing where it is, so visitors recognise the spot.</p>
+        ${o.image_url ? `<img class="phPrev" src="${esc(o.image_url)}" alt="">` : ""}
+        <label class="field"><span class="lbl">${o.image_url ? "Replace photo" : "Upload photo *"} (JPG / PNG / WebP)</span><input type="file" id="ph-file" accept="image/jpeg,image/png,image/webp"></label>
+        <p class="hint" id="ph-up"></p>
+        ${txt("title", o.title, "Title (shown on the map)")}
+        <label class="field"><span class="lbl">Style</span><select data-k="style">${Object.entries(PHOTO_STYLES).map(([k, l]) => opt(k, o.style, l)).join("")}</select></label>
+        <label class="field"><span class="lbl">Width (m)</span><input type="number" step="0.1" min="0.8" max="15" data-k="w" data-pm="1" value="${(o.w * M).toFixed(1)}"></label>
+        <label class="field"><span class="lbl">Facing (°) — the short line on the plan shows which way it looks</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot || 0}"></label>
+        <label class="chk"><input type="checkbox" data-k="active"${o.active !== false ? " checked" : ""}> Show to visitors</label>
+        <details class="adv"><summary>Position</summary><div class="row">${num("x", o.x, "X (units)")}${num("z", o.z, "Y (units)")}</div></details>`;
     } else {
       h = `<h3>Entrance / QR point</h3>${txt("name_en", o.name_en, "Name *", !o.name_en.trim())}
         <label class="field"><span class="lbl">Type</span><select data-k="kind">${opt("entrance", o.kind, "Entrance")}${opt("kiosk", o.kind, "Kiosk / QR poster")}</select></label>
@@ -357,6 +387,7 @@
     let v = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     if (e.target.dataset.num) { v = parseFloat(v); if (!isFinite(v)) return; }
     if (e.target.dataset.m) { v = parseFloat(v); if (!isFinite(v) || v < 1.5) return; v = r2(v / M); }
+    if (e.target.dataset.pm) { v = parseFloat(v); if (!isFinite(v) || v < 0.8) return; v = r2(v / M); }
     if (k === "code") { o._auto = false; v = slug(v) || v; }
     o[k] = v;
     if (k === "name_en" && o._auto && "code" in o) o.code = uniqueCode(slug(v) || (A.sel.type === "rooms" ? "block" : "entrance"), A.sel.type, o);
@@ -364,6 +395,25 @@
     renderPlan(); updateSave();
     if (e.target.tagName === "SELECT" || e.target.type === "checkbox") renderInsp();
     else { refreshErrors(o); e.target.classList.toggle("bad", k === "name_en" && !String(v).trim()); }
+  });
+  // Photo upload: shrink to at most 1600 px (JPEG) in the browser, then store it in the public bucket.
+  $("insp").addEventListener("change", async e => {
+    if (e.target.id !== "ph-file" || !e.target.files[0]) return;
+    const o = item(), file = e.target.files[0], msg = $("ph-up");
+    if (file.size > 20e6) { msg.textContent = "That file is too large (max 20 MB)."; return; }
+    msg.textContent = "Uploading…";
+    try {
+      const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
+      const path = `${o.id}-${Date.now()}.jpg`;
+      const { error } = await A.sb.storage.from("nav-photos").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+      if (error) throw error;
+      o.image_url = A.sb.storage.from("nav-photos").getPublicUrl(path).data.publicUrl;
+      if (!o.title) o.title = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 40);
+      renderInsp(); renderPlan(); updateSave(); toast("Photo uploaded. Press Save to show it on the map.");
+    } catch (err) { msg.textContent = "Upload failed: " + (err.message || err); }
   });
   function refreshErrors(o) {
     const el = $("insp"); el.querySelectorAll("p.err").forEach(p => p.remove());
