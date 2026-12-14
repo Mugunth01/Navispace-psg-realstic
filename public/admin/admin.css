@@ -180,7 +180,7 @@ details.adv>*:not(summary){margin-bottom:10px}
 .p-out.pick:hover{stroke:#2F80FF;stroke-width:.08}
 .p-site{fill:none;stroke:#0e9f4f;stroke-width:.25;stroke-dasharray:1 .5;pointer-events:stroke;cursor:move}
 .p-sitetag{fill:#0e9f4f;font:700 .9px var(--f-ui, sans-serif);cursor:move}
-.p-foot{fill:#e7e1d4;stroke:#8a8275;stroke-width:.06}
+.p-foot{fill:#4a5059;stroke:#2c3138;stroke-width:.08;opacity:.9}   /* a path outside the blocks is road */
 /* ---- layout v2: header + context bar ---- */
 .abar{flex-wrap:nowrap;gap:12px;padding-block:8px;min-height:56px}
 .abar .mode{margin-left:8px}

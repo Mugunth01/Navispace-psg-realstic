@@ -201,16 +201,16 @@ insert into public.nav_walkways (floor_id,name,kind,x,z,w,d) values
 ('G','Billing counter hall','corridor',-1.64,-1.64,1.94,4.92),
 ('G','Emergency reception hall','corridor',-22.37,-13.78,2.0,4.1);
 insert into public.nav_start_points (code,floor_id,kind,name_en,name_ta,x,z,direction,is_main,photo_url) values
-('main-entrance','G','entrance','Main Entrance (Portico)','Main Entrance (Portico)',-7.08,16.4,'both',true,''),
-('emergency-entrance','G','entrance','Emergency Entrance','Emergency Entrance',-23.52,-7.87,'both',false,''),
-('west-portico','G','entrance','West Entrance','West Entrance',-12.63,-5.64,'both',false,''),
-('ramp-entrance','G','entrance','Ramp Entrance','Ramp Entrance',4.92,-20.6,'both',false,''),
+('main-entrance','G','entrance','Main Entrance – Portico (A Block)','Main Entrance – Portico (A Block)',-7.08,16.4,'both',true,''),
+('emergency-entrance','G','entrance','Emergency Entrance (A Block)','Emergency Entrance (A Block)',-23.52,-7.87,'both',false,''),
+('west-portico','G','entrance','West Entrance (A Block)','West Entrance (A Block)',-12.63,-5.64,'both',false,''),
+('ramp-entrance','G','entrance','Ramp Entrance (A Block)','Ramp Entrance (A Block)',4.92,-20.6,'both',false,''),
 ('main-reception-kiosk','G','kiosk','Main Reception','Main Reception',-3.94,11.81,'both',false,''),
-('psychiatry-exit','G','entrance','Psychiatry Wing Entrance','Psychiatry Wing Entrance',25.09,-4.59,'both',false,''),
+('psychiatry-exit','G','entrance','Psychiatry Wing Entrance (A Block)','Psychiatry Wing Entrance (A Block)',25.09,-4.59,'both',false,''),
 ('west-entrance-reception','G','kiosk','West Entrance Reception','West Entrance Reception',-11.48,-5.64,'both',false,''),
-('exit-billing','G','exit','Emergency Exit (near Billing)','Emergency Exit (near Billing)',-5.51,-2.56,'both',false,''),
-('exit-ramp','G','exit','Emergency Exit (Ramp end)','Emergency Exit (Ramp end)',-8.66,-20.6,'both',false,''),
-('exit-og','G','exit','Emergency Exit (OB-GYN side)','Emergency Exit (OB-GYN side)',-32.28,2.46,'both',false,'');
+('exit-billing','G','exit','Emergency Exit – near Billing (A Block)','Emergency Exit – near Billing (A Block)',-5.51,-2.56,'both',false,''),
+('exit-ramp','G','exit','Emergency Exit – Ramp end (A Block)','Emergency Exit – Ramp end (A Block)',-8.66,-20.6,'both',false,''),
+('exit-og','G','exit','Emergency Exit – OB-GYN side (A Block)','Emergency Exit – OB-GYN side (A Block)',-32.28,2.46,'both',false,'');
 insert into public.nav_outdoor (floor_id,kind,name,x,z,w,d) values
 ('G','portico','Main Portico',-11.41,16.07,8.66,5.74),
 ('G','portico','Emergency Portico',-32.21,-9.68,7.77,1.8),

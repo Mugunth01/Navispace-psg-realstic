@@ -285,3 +285,32 @@
 .ioToggle button.on{background:#2f80ff;color:#fff}
 /* entrance / exit photo (admin crops it to 16:9) */
 .entPhoto{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:8px 0 4px;background:#e9edf2}
+
+/* Compact cards over the map: the step card, the route sheet and the arrival card stay small so the
+   map (and the panda) remain visible above them. */
+html .mNavCard{padding:8px 12px 10px}
+html .mNavCard .mNavTop{margin-bottom:4px;min-height:16px}
+html .mNavCard .mNavProgress{font-size:10.5px}
+html .mNavCard .mNavInstruction{gap:8px;font-size:13.5px}
+html .mNavArrowWrap{width:30px;height:30px;border-radius:10px}
+html .mNavArrowWrap svg{width:17px;height:17px}
+html .mNavMain{font-size:14px;line-height:1.2}
+html .mNavThen{font-size:11px;line-height:1.25}
+html .mNavEta b{font-size:13.5px}
+html .mNavEta small{font-size:10.5px}
+html .mNavBar{margin-top:7px;gap:5px}
+html .mBarPlay,html .mBarIcon{height:34px;border-radius:10px;font-size:13px}
+html .mBarIcon{flex:0 0 34px;width:34px}
+html .mNavActions{margin-top:7px;gap:6px}
+html .mNavCard .mPrimaryBtn{min-height:38px;margin-top:0;font-size:14px;border-radius:10px}
+html .mNavActions .mGhostBtn{min-height:38px;padding:0 14px}
+html .deskNav{width:min(310px,calc(100% - 200px));bottom:12px}
+html .deskNav .mNavCard.desktop{padding:8px 11px}
+html .mSheet{padding:6px 14px 10px}
+html .mSheetIcon{width:32px;height:32px}
+html .mSheetTitle{gap:10px}
+html .mStartBtn{min-height:40px;padding:0 22px;font-size:15px}
+html .arrival{width:min(320px,calc(100% - 32px));bottom:14px;padding:12px 14px}
+html .arrival h2{font-size:17px;margin-bottom:4px}
+html .arrival .entPhoto{max-height:120px;object-fit:cover}
+html .arrival.mobile{width:auto;bottom:auto}

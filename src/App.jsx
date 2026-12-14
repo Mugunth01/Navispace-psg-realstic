@@ -14,7 +14,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -563,6 +563,13 @@ function MallApp({ model }) {
 
   // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
   const outdoorView = outdoorOn && !navigating && !dest && !roam;
+  // Walking between blocks (well outside every block's outline, on the ground floor): show the buildings
+  // from outside, so the walk along the road looks like being outdoors.
+  const walkingOutside = useMemo(() => {
+    const p = navigating && step?.type === 'walk' && floor === FLOORS[0]?.[0] ? walkPose.point : null;
+    const M = 1.5;          // a few steps clear of every block (the follow camera trails just behind the panda)
+    return !!p && blocks.length > 0 && !blocks.some((b) => p[0] >= b.x0 - M && p[0] <= b.x1 + M && p[1] >= b.y0 - M && p[1] <= b.y1 + M);
+  }, [navigating, step, floor, walkPose]);
   function setOutdoor(v) {
     if (v) { if (roam) exitRoam(); if (dest) clearRoute(); setViewMode('3d'); if (FLOORS[0] && floor !== FLOORS[0][0]) setFloor(FLOORS[0][0]); }
     setOutdoorOn(v);
@@ -575,7 +582,7 @@ function MallApp({ model }) {
       onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} theme={theme} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
       isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null} colourMode={colourMode}
-      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
+      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView || walkingOutside} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to } : null}

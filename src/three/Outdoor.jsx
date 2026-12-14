@@ -7,7 +7,8 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { plates, outdoor, BOUNDS, walkRects } from '../data/floors.js';
+import { plates, outdoor, BOUNDS, walkRects, smoothLine } from '../data/floors.js';
+export { smoothLine };
 import { tileTexture, floorText } from './textures.js';
 
 const noRay = () => null;
@@ -38,20 +39,6 @@ const buf = () => ({ pos: [], col: [], uv: [] });
 // Any four-cornered patch (a, b, c, d counter-clockwise) at height z.
 function quad4(b, a, c1, c2, d, z, c) {
   for (const p of [a, c1, c2, a, c2, d]) { b.pos.push(p[0], p[1], z); b.col.push(c.r, c.g, c.b); }
-}
-// Centre line through the road's joints, smoothed (Catmull-Rom) so bends read as curves.
-export function smoothLine(pts, steps = 10) {
-  if (pts.length < 3) return pts.map((p) => [...p]);
-  const out = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-    for (let k = 0; k < steps; k++) {
-      const t = k / steps, t2 = t * t, t3 = t2 * t;
-      out.push([0, 1].map((j) => 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
-    }
-  }
-  out.push([...pts[pts.length - 1]]);
-  return out;
 }
 // A road along a (curved) centre line: kerb, asphalt, dashed centre line.
 function curvedRoad(b, pts, width, arrows) {
@@ -134,25 +121,23 @@ function toRoad(b, x0, y0, x1, y1) {
 
 export function buildOutdoor(floor) {
   const b = buf(), roofs = buf(), labels = [], arrows = [];
-  const items = outdoor.filter((o) => o.floor === floor);
+  // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
+  // ramps (lifted a little so they sit on a building's floor slab).
+  const items = [...outdoor.filter((o) => o.floor === floor),
+    ...walkRects.filter((w) => w.floor === floor && w.kind === 'ramp').map((w) => ({ ...w, kind: 'ramp', name: w.name || 'Ramp', lift: 0.02 }))];
   const M = 160;   // dark ground right out to the horizon
   // Ground round the whole site, then a paved apron under the building outline.
   quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
   campusRoad(b, arrows);
   for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.055, COL.pave);
-  // Outdoor footpaths drawn by the admin (routes use them): paved, with a kerb.
-  for (const w of walkRects.filter((x) => x.floor === floor && x.kind === 'outdoor')) {
-    quad(b, w.x0, w.y0, w.x1, w.y1, -0.046, COL.kerb);
-    quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.041, COL.path);
-  }
-  // Indoor walking paths that run where no floor plate is (e.g. between blocks, or a new block's path
-  // drawn before its rooms): paved so the route has something to stand on.
+  // A walking path that runs where no floor plate is (i.e. outside the buildings) is outside road:
+  // asphalt with a kerb, like the roads.
   const onPlate = (x, y) => plates.some((p) => p.floor === floor && x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && y >= p.y0 - 0.05 && y <= p.y1 + 0.05);
-  for (const w of walkRects.filter((x) => x.floor === floor && x.kind !== 'outdoor')) {
+  for (const w of walkRects.filter((x) => x.floor === floor && x.kind !== 'ramp')) {
     const pts = []; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) pts.push([w.x0 + (w.x1 - w.x0) * i / 6, w.y0 + (w.y1 - w.y0) * j / 2]);
     if (pts.every(([x, y]) => onPlate(x, y))) continue;
     quad(b, w.x0, w.y0, w.x1, w.y1, -0.047, COL.kerb);
-    quad(b, w.x0 + 0.06, w.y0 + 0.06, w.x1 - 0.06, w.y1 - 0.06, -0.042, C('#ebe6dc'));
+    quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.042, COL.asphalt);
   }
   for (const o of items) {
     const { x0, x1, y0, y1 } = o;
@@ -208,12 +193,15 @@ export function buildOutdoor(floor) {
         const n = Math.max(6, Math.round((horiz ? w : d) / 0.9));
         for (let i = 0; i < n; i++) {
           const t0 = i / n, t1 = (i + 1) / n, top = i % 2 ? COL.ramp : COL.yellow.clone().lerp(COL.ramp, 0.55);
-          if (horiz) box(b, x0 + w * t0, y0, x0 + w * t1, y1, -0.06, 0.02, COL.kerb, top);
-          else box(b, x0, y0 + d * t0, x1, y0 + d * t1, -0.06, 0.02, COL.kerb, top);
+          // the deck rises along the ramp (stays under the route ribbon at 0.14), so it reads as a slope, not a flat path
+          const lf = o.lift || 0, h0 = lf + 0.02 + 0.08 * t0, h1 = lf + 0.02 + 0.08 * t1;
+          if (horiz) box(b, x0 + w * t0, y0, x0 + w * t1, y1, -0.06, (h0 + h1) / 2, COL.kerb, top);
+          else box(b, x0, y0 + d * t0, x1, y0 + d * t1, -0.06, (h0 + h1) / 2, COL.kerb, top);
         }
-        if (horiz) { box(b, x0, y0, x1, y0 + 0.07, 0, 0.55, COL.rail); box(b, x0, y1 - 0.07, x1, y1, 0, 0.55, COL.rail); for (let x = x1 - 1.4; x > x0 + 0.8; x -= 2.4) arrows.push([x, cy, Math.PI]); }
-        else { box(b, x0, y0, x0 + 0.07, y1, 0, 0.55, COL.rail); box(b, x1 - 0.07, y0, x1, y1, 0, 0.55, COL.rail); }
-        labels.push({ text: 'RAMP', color: '#1b2a3c', x: cx + (horiz ? w * 0.3 : 0), y: cy, w: 1.6, d: Math.min(0.7, d * 0.5), rot: horiz ? 0 : Math.PI / 2, z: 0.05 });
+        const rl = (o.lift || 0) + 0.75;
+        if (horiz) { box(b, x0, y0, x1, y0 + 0.07, 0, rl, COL.rail); box(b, x0, y1 - 0.07, x1, y1, 0, rl, COL.rail); for (let x = x1 - 1.4; x > x0 + 0.8; x -= 2.4) arrows.push([x, cy, Math.PI]); }
+        else { box(b, x0, y0, x0 + 0.07, y1, 0, rl, COL.rail); box(b, x1 - 0.07, y0, x1, y1, 0, rl, COL.rail); }
+        labels.push({ text: 'RAMP', color: '#1b2a3c', x: cx + (horiz ? w * 0.3 : 0), y: cy, w: 1.6, d: Math.min(0.7, d * 0.5), rot: horiz ? 0 : Math.PI / 2, z: (o.lift || 0) + 0.25 });
         break;
       }
       case 'portico': {

@@ -56,7 +56,7 @@ its email in the `admins` table. Set Authentication → URL configuration → Si
 Ground floor `G` is the whole site (every block's ground floor); a block's upper floors are `<letter><level>` (e.g. `B1`).
 Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`, entrance `direction` / `is_main` /
 `photo_url`, exit kind, ramp walkways) — apply once after `psg_schema.sql`.
-- Admin levels: the **Site plan** (blocks, roads, parking, gates, gardens, outdoor footpaths, site boundary) and,
+- Admin levels: the **Site plan** (blocks, roads, parking, gates, gardens, site boundary) and,
   after **Edit block →** (or double-click), the inside of one block on one of its floors (rooms, lifts, stairs, restrooms,
   walking paths, ramps, entrances, exits, QR / photo points). Anything not editable at the current level is faded.
   Roads are centre lines with joints: drag a joint to bend (drawn as a smooth curve), drag a + to add one,
@@ -65,14 +65,20 @@ Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`
 - **+ New block** (admin): letter, name, floors above ground and built-up area (sq ft / cents / m²) → a square outline
   on the Ground plan (drag its edges to the real shape; the area is shown) plus a blank sheet per floor. Drag the outline to its real spot (everything on the block's floors moves with it).
 - **+ Floor** adds a floor on top of the block you are viewing; its lifts and stairs are copied up and linked.
-- **+ Add ▾** → Room, Lift, Staircase, Restroom (lifts / stairs can be linked on every floor of the block), Ramp,
+- **+ Add ▾** → Room, Lift, Staircase, Restroom, Waiting area (lifts / stairs can be linked on every floor of the block), Ramp,
   Walking path (drag to draw), Entrance (In & Out / In only / Out only, ★ main), Fire / emergency exit, QR point,
-  Photo point; outside: Outdoor footpath (routed), Road, Parking, Gate, Garden, Site boundary (drag its edges out to
-  extend the campus — the ring road follows). Lift doors face the room's door side. Every item can be selected and deleted. Room names must be unique on a floor; each block needs a
+  Photo point; outside: Road, Parking, Gate, Garden, Site boundary (drag its edges out to
+  extend the campus — the ring road follows). Lift doors face the room's door side. Every item can be selected and deleted: click again on the same spot to pick the item underneath, or pick it from the
+  block's lists (rooms, walking paths & ramps, entrances & points). Room names must be unique on a floor of a block;
+  entrance / exit names carry their block, e.g. “Main Entrance (B Block)” (added on save if missing); each block needs a
   ★ main entrance before saving. Entrance / exit photos are cropped to 16 : 9 in the browser and shown to visitors
   when they tap the gate or arrive there.
 - Routes between floors take the nearest **linked lift or staircase** (lifts win unless the stairs save ≥ 10 m);
   between upper floors of two blocks they go down to the ground floor, across, and up the other block.
+- **Between blocks people walk on the roads.** A road's centre line (and any path drawn outside the blocks, which is
+  drawn as road) joins the ground-floor route network; each entrance links to its corridor and the nearest road
+  (within 40 m). While the panda walks outside the blocks the map switches to the outdoor view by itself.
+  Ramps (walking paths of type Ramp) are drawn as sloped decks with rails.
 
 ## Ground floor sources
 Rooms come from the CAD file; lifts, stairs, rest rooms, the west-entrance lifts, emergency exits and visitor names

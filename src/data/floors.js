@@ -55,6 +55,7 @@ export const gardens = [];            // per floor: { id, floor, poly, x, y, w, 
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
 export const photoPoints = [];        // admin photo points: { id, floor, title, x, y, rot (rad), w, style, image }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
+export const roadLines = [];          // routable road centre lines (ground floor): { line: [[x,y]…], width }
 export const anchorPlaces = [];       // entrances and kiosks = starting points
 export const walkRects = [];          // corridor rectangles (map coords) per floor: { floor, x0, x1, y0, y1 }
 export const entrances = [];          // { floor, x, y, name, side }
@@ -101,6 +102,21 @@ function corridorLines(rects) {
   return out;
 }
 
+// Centre line through a road's joints, smoothed (Catmull-Rom) so bends read as curves.
+export function smoothLine(pts, steps = 10) {
+  if (pts.length < 3) return pts.map((p) => [...p]);
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((j) => 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
+  }
+  out.push([...pts[pts.length - 1]]);
+  return out;
+}
+
 export function walkwaySegments(floor) { return segs[floor] || []; }
 export function nearestOnWalkways(floor, p) {
   let best = null, bd = Infinity;
@@ -138,7 +154,53 @@ export function configureLayout(db) {
       floors: floors.filter((f) => f.block_id === b.id).map((f) => f.id) });
   }
   for (const k of Object.keys(segs)) delete segs[k];
-  for (const f of floors) segs[f.id] = corridorLines(db.walkways.filter((w) => w.floor_id === f.id).map(rectOf));
+  const G0 = (floors.find((f) => !f.block_id && f.level === 0) || floors[0] || {}).id;
+  const outsidePath = (w) => w.floor_id === G0 && w.kind === 'outdoor';     // a path drawn outside the blocks = road
+  for (const f of floors) segs[f.id] = corridorLines(db.walkways.filter((w) => w.floor_id === f.id && !outsidePath(w)).map(rectOf));
+  // Outside the blocks people walk along the roads: road centre lines join the ground-floor graph.
+  // A corridor that runs onto a road joins it, and every entrance links its corridor to the nearest road.
+  roadLines.length = 0;
+  const G = (floors.find((f) => !f.block_id && f.level === 0) || floors[0] || {}).id;
+  if (G) {
+    const inside = segs[G] ? [...segs[G]] : [], roadSet = new Set(), halfW = new Map();
+    segs[G] = inside;
+    const roads = (db.outdoor || []).filter((x) => x.floor_id === G && (x.kind === 'road' || x.kind === 'driveway') && Array.isArray(x.points) && x.points.length > 1)
+      .map((o) => ({ rs: (() => { const line = smoothLine(o.points.map(([x, z]) => [x, -z])).map((q) => [r3(q[0]), r3(q[1])]); roadLines.push({ line, width: o.width || 2.6 }); const a = []; for (let i = 1; i < line.length; i++) a.push([line[i - 1], line[i]]); return a; })(), width: o.width || 2.6 }));
+    const paths = db.walkways.filter(outsidePath);
+    if (paths.length) {                                              // paths between blocks: one joined network, banded like a road
+      const rs = corridorLines(paths.map(rectOf)), width = Math.max(...paths.map((w) => Math.min(w.w, w.d)));
+      roadLines.push(...rs.map((x) => ({ line: x, width })));
+      roads.push({ rs, width });
+    }
+    for (const { rs, width } of roads) {
+      for (const s2 of inside.slice()) for (const p of s2) {       // corridor ends that reach a road
+        let best = null; for (const r of rs) { const pr = projectOnSeg(p, r); if (!best || pr.d < best.d) best = pr; }
+        if (best && best.d <= width / 2 + 0.3 && best.d > 0.01) inside.push([[r3(p[0]), r3(p[1])], [r3(best.q[0]), r3(best.q[1])]]);
+      }
+      segs[G].push(...rs); rs.forEach((x) => { roadSet.add(x); halfW.set(x, width / 2); });
+    }
+    // roads that touch or overlap (a drawn road, paths between blocks side by side) are one network
+    const rlist = [...roadSet];
+    for (const a of rlist) for (const p of a) for (const b of rlist) if (b !== a) {
+      const pr = projectOnSeg(p, b);
+      if (pr.d > 0.01 && pr.d <= halfW.get(a) + halfW.get(b) + 0.2) segs[G].push([[r3(p[0]), r3(p[1])], [r3(pr.q[0]), r3(pr.q[1])]]);
+    }
+    if (roadLines.length) {
+      const roadSegs = [...roadSet];
+      const near = (p, list) => { let b = null; for (const s2 of list) { const pr = projectOnSeg(p, s2); if (!b || pr.d < b.d) b = pr; } return b; };
+      const corridors = segs[G].filter((s2) => !roadSet.has(s2));
+      for (const e of db.start_points.filter((x) => x.floor_id === G && x.kind === 'entrance')) {
+        const p = [r3(e.x), r3(-e.z)], c = near(p, corridors), r = near(p, roadSegs);
+        if (!r || r.d > 16) continue;                             // no road within 40 m of this entrance
+        if (c && c.d > 0.01 && c.d <= 6) segs[G].push([p, [r3(c.q[0]), r3(c.q[1])]]);
+        for (const s2 of corridors) {                             // e.g. a ramp and the corridor either side of the door
+          const pr = projectOnSeg(p, s2);
+          if (pr.d > 0.01 && pr.d <= 2.5 && (!c || pr.q[0] !== c.q[0] || pr.q[1] !== c.q[1])) segs[G].push([p, [r3(pr.q[0]), r3(pr.q[1])]]);
+        }
+        if (r.d > 0.01) segs[G].push([p, [r3(r.q[0]), r3(r.q[1])]]);
+      }
+    }
+  }
   walkRects.length = 0; for (const w of db.walkways) walkRects.push({ floor: w.floor_id, kind: w.kind || 'corridor', name: w.name, ...rectOf(w) });
 
   // Building outline: everything drawn, plus a small margin.

@@ -234,17 +234,17 @@ W = [
 
 # Entrances / start points.
 P = [
-  ("main-entrance", "entrance", "Main Entrance (Portico)", 934, 1300),
-  ("emergency-entrance", "entrance", "Emergency Entrance", 433, 560),
-  ("west-portico", "entrance", "West Entrance", 765, 628),
-  ("ramp-entrance", "entrance", "Ramp Entrance", 1300, 172),
+  ("main-entrance", "entrance", "Main Entrance – Portico (A Block)", 934, 1300),
+  ("emergency-entrance", "entrance", "Emergency Entrance (A Block)", 433, 560),
+  ("west-portico", "entrance", "West Entrance (A Block)", 765, 628),
+  ("ramp-entrance", "entrance", "Ramp Entrance (A Block)", 1300, 172),
   ("main-reception-kiosk", "kiosk", "Main Reception", 1030, 1160),
-  ("psychiatry-exit", "entrance", "Psychiatry Wing Entrance", 1915, 660),
+  ("psychiatry-exit", "entrance", "Psychiatry Wing Entrance (A Block)", 1915, 660),
   ("west-entrance-reception", "kiosk", "West Entrance Reception", 800, 628),
   # Emergency exits from the wall maps.
-  ("exit-billing", "exit", "Emergency Exit (near Billing)", 982, 722),
-  ("exit-ramp", "exit", "Emergency Exit (Ramp end)", 886, 172),
-  ("exit-og", "exit", "Emergency Exit (OB-GYN side)", 166, 875),
+  ("exit-billing", "exit", "Emergency Exit – near Billing (A Block)", 982, 722),
+  ("exit-ramp", "exit", "Emergency Exit – Ramp end (A Block)", 886, 172),
+  ("exit-og", "exit", "Emergency Exit – OB-GYN side (A Block)", 166, 875),
 ]
 
 # Outdoor features drawn round the building (not rooms; not routed).

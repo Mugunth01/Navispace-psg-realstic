@@ -124,7 +124,7 @@
       if (!o.code.trim()) e.push("Code is required");
       else if (A.data.rooms.some(r => r !== o && r.code === o.code)) e.push("Code is already used by another room");
       const nm = o.name_en.trim().toLowerCase();
-      if (nm && A.data.rooms.some(r => r !== o && r.floor_id === o.floor_id && r.name_en.trim().toLowerCase() === nm)) e.push("Another room on this floor already has this name — names must be unique");
+      if (nm && A.data.rooms.some(r => r !== o && sameSheet(r, o) && r.name_en.trim().toLowerCase() === nm)) e.push("Another room on this floor of the block already has this name — names must be unique");
     } else if (type === "start_points") {
       if (!o.name_en.trim()) e.push("Name is required");
       if (!o.code.trim()) e.push("Code is required");
@@ -161,6 +161,11 @@
       if (o.floor_id) A.floor = o.floor_id; A.sel = { type: t, id: o.id }; renderTabs(); renderPlan(); renderInsp(); toast("Fix the highlighted item before saving: " + errorsOf(t, o)[0] + ".", true); return; }
     const noMain = A.data.blocks.find(b => !mainEntranceOf(b));
     if (noMain) { A.block = null; A.floor = GROUND(); A.sel = { type: "blocks", id: noMain.id }; renderTabs(); zoomTo(noMain); renderPlan(); renderInsp(); toast(`${noMain.name_en} needs a main entrance: + Add → Entrance on its ground floor, then tick “Main entrance”.`, true); return; }
+    // Entrances and exits carry their block in the name, e.g. "Main Entrance (B Block)".
+    for (const sp of A.data.start_points) if (sp.kind !== "kiosk" && sp.name_en) {
+      const blk = sp.floor_id === GROUND() ? A.data.blocks.find(x => inBlock(x, sp, 4)) : A.data.blocks.find(x => x.id === floorBlock(sp.floor_id));
+      if (blk && !/\(\w+ Block\)\s*$/i.test(sp.name_en)) sp.name_en = `${sp.name_en.trim().replace(new RegExp(`\\s*[-–]?\\s*${blk.id}\\s*block$`, "i"), "")} (${blockShort(blk)})`;
+    }
     const c = changes(); $("save").disabled = true; $("save").textContent = "Saving…";
     try {
       for (const t of ["photo_points", "start_points", "rooms", "walkways", "outdoor", "floors", "blocks"]) if (c.deletes[t].length) { const { error } = await A.sb.from(T(t)).delete().in("id", c.deletes[t]); if (error) throw error; }
@@ -236,15 +241,19 @@
   // The block a new item on the current floor belongs to: the floor's own block, or (ground) the block under the point.
   const blockForNew = p => curBlock() || (floorBlock(A.floor) ? A.data.blocks.find(b => b.id === floorBlock(A.floor)) : blockAt(p));
   const floorsOfBlock = b => [GROUND(), ...A.data.floors.filter(f => f.block_id === b.id).sort((x, y) => x.level - y.level).map(f => f.id)];
+  // "B Block – Cardiac" → "B Block" (used in entrance / exit names, e.g. "Main Entrance (B Block)")
+  const blockShort = b => `${b.id} Block`;
+  // Two rooms are on the same sheet when they're on the same floor and (on the shared ground floor) in the same block.
+  const sameSheet = (a, b) => a.floor_id === b.floor_id && (a.floor_id !== GROUND() || blockAt(a) === blockAt(b));
   const roomInBlock = (b, r) => r.floor_id === GROUND() ? inBlock(b, r, 2) : floorBlock(r.floor_id) === b.id;
   const mainEntranceOf = b => A.data.start_points.find(p => p.kind === "entrance" && p.is_main && p.floor_id === GROUND() && inBlock(b, p, 4));
 
   // + Add menu
   const menu = $("add-menu");
   const MENU_BLOCK = [["Inside this block", null], ["room", "🟦", "Room", "Consultation, ward, counter…"], ["lift", "🛗", "Lift", "Linked on every floor"], ["stairs", "🪜", "Staircase / steps", "Linked on every floor"],
-    ["restroom", "🚻", "Restroom", ""], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
+    ["restroom", "🚻", "Restroom", ""], ["waiting", "🪑", "Waiting area", "Open hall with seating"], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
     ["Doors & points", null], ["entrance", "🚪", "Entrance", "In / Out · ★ main · photo"], ["exit", "🟥", "Fire / emergency exit", ""], ["kiosk", "▦", "QR / You-are-here point", ""], ["photo", "📷", "Photo point", ""]];
-  const MENU_SITE = [["Outside the blocks", null], ["footpath", "🚶", "Outdoor footpath", "Drag to draw · routes use it"], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking", ""],
+  const MENU_SITE = [["Outside the blocks", null], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking", ""],
     ["gate", "⛩️", "Gate", ""], ["lawn", "🌿", "Garden / lawn", ""], ["site", "⬚", "Site boundary", "Extend the campus"]];
   function renderMenu() {
     menu.innerHTML = (curBlock() ? MENU_BLOCK : MENU_SITE).map(([k, ic, l, sub]) => ic === null ? `<div class="amhead">${esc(k)}</div>`
@@ -252,7 +261,7 @@
   }
   $("add-btn").addEventListener("click", e => { e.stopPropagation(); menu.hidden = !menu.hidden; $("add-btn").setAttribute("aria-expanded", !menu.hidden); });
   document.addEventListener("click", e => { if (!e.target.closest(".addmenu")) { menu.hidden = true; $("add-btn").setAttribute("aria-expanded", "false"); } });
-  const PRESET = { room: ["New room", "", "amenities", 5, 4], lift: ["New lift", "Lift", "lift", 2.5, 2.5], stairs: ["New staircase", "Staircase", "stairs", 5, 3], restroom: ["New restroom", "Restroom (Male)", "restroom", 5, 4] };
+  const PRESET = { room: ["New room", "", "amenities", 5, 4], lift: ["New lift", "Lift", "lift", 2.5, 2.5], stairs: ["New staircase", "Staircase", "stairs", 5, 3], restroom: ["New restroom", "Restroom (Male)", "restroom", 5, 4], waiting: ["New waiting area", "Waiting Area", "opd", 7, 5] };
   menu.addEventListener("click", e => {
     const b = e.target.closest("[data-add]"); if (!b) return;
     menu.hidden = true; const k = b.dataset.add, c = centre();
@@ -263,7 +272,6 @@
       $("newBlock").hidden = false; $("nb-name").focus(); $("nb-name").select(); return;
     }
     if (k === "ramp") { const o = { id: uid(), floor_id: A.floor, name: "Ramp", kind: "ramp", x: r2(c.x - 3), z: r2(c.z - 0.75), w: 6, d: 1.5 }; A.data.walkways.push(o); A.showWalk = true; $("show-walk").checked = true; select("walkways", o.id); toast("Ramp added: drag it into place and crop it. Routes can walk along it."); return; }
-    if (k === "footpath") { A.drawMode = "outdoor"; document.body.classList.add("drawing"); goGround(); toast("Drag on the plan to draw the outdoor footpath. Let it overlap the entrance or path it joins — routes use it."); return; }
     if (["road", "parking", "gate", "lawn", "site"].includes(k)) {
       goGround(); const cc = centre();
       const sz = { road: [16, 2.6], parking: [10, 5], gate: [3.2, 0.6], lawn: [8, 5], site: null }[k];
@@ -295,8 +303,9 @@
     }
     // entrance / exit / kiosk
     const blk = blockForNew(c), needMain = k === "entrance" && A.floor === GROUND() && blk && !mainEntranceOf(blk);
-    const o = { id: uid(), code: "", floor_id: A.floor, kind: k, name_en: k === "exit" ? "Emergency Exit" : "", name_ta: "", x: c.x, z: c.z, direction: "both", is_main: !!needMain, photo_url: "", _auto: true };
-    if (k === "exit") o.code = uniqueCode("emergency-exit", "start_points", o);
+    const bn = blk ? ` (${blockShort(blk)})` : "";
+    const o = { id: uid(), code: "", floor_id: A.floor, kind: k, name_en: (k === "exit" ? "Emergency Exit" : k === "entrance" ? (needMain ? "Main Entrance" : "Entrance") : "QR point") + bn, name_ta: "", x: c.x, z: c.z, direction: "both", is_main: !!needMain, photo_url: "", _auto: true };
+    o.code = uniqueCode(slug(o.name_en), "start_points", o);
     A.data.start_points.push(o); select("start_points", o.id, true);
     toast(k === "entrance" ? "Entrance added: drag the dot onto the doorway, name it and set In / Out." : k === "exit" ? "Exit added: drag it onto the exit door." : "QR point added: drag it to where the poster will be.");
   });
@@ -310,7 +319,7 @@
     e.preventDefault();
     const name = $("nb-name").value.trim(), len = parseFloat($("nb-len").value), br = parseFloat($("nb-br").value), cat = $("nb-cat").value;
     if (!name || !(len >= 1.5) || !(br >= 1.5)) { toast("Give it a name and a size of at least 1.5 m.", true); return; }
-    if (A.data.rooms.some(r => r.floor_id === A.floor && r.name_en.trim().toLowerCase() === name.toLowerCase())) { toast(`“${name}” already exists on this floor — use a unique name, e.g. “${name} 2”.`, true); return; }
+    if (A.data.rooms.some(r => sameSheet(r, { floor_id: A.floor, ...centre(), w: 0, d: 0 }) && r.name_en.trim().toLowerCase() === name.toLowerCase())) { toast(`“${name}” already exists on this floor — use a unique name, e.g. “${name} 2”.`, true); return; }
     const w = r2(len / M), d = r2(br / M), c = centre();
     const mk = floor => ({ id: uid(), code: "", floor_id: floor, name_en: name, name_ta: "", category: cat, x: r2(snap(c.x - w / 2)), z: r2(snap(c.z - d / 2)), w, d,
       door_side: "S", door_pos: 0.5, door_width: Math.min(1.4, Math.max(0.6, Math.min(w, d) * 0.6)), link_group: null, keywords: "", searchable: !["lift", "stairs", "garden", "service"].includes(cat), room_no: null, _auto: true, _new: true });
@@ -393,6 +402,11 @@
     const cb = curBlock();
     if (cb) { const pad = 4; A.vb = { x: cb.x - pad, y: cb.z - pad * 1.6, w: cb.w + pad * 2, h: cb.d + pad * 2.6 }; applyVB(); return; }
     const b = floorBounds(A.floor), pad = 3; A.vb = { x: b.x0 - pad, y: b.z0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.z1 - b.z0 + pad * 2 }; applyVB(); }
+  // A short pick-list of one kind of item (walking paths, entrances…) so even tiny ones are one click away.
+  function listSect(title, type, list, label, col) {
+    if (!list.length) return "";
+    return `<div class="sect"><span class="kicker">${title} (${list.length})</span><ul class="blist">${list.map(o => `<li><button data-pickt="${type}" data-pick2="${o.id}"><i class="sw" style="background:${col}"></i><span>${esc(label(o))}</span></button></li>`).join("")}</ul></div>`;
+  }
   function zoomTo(r) { const w = Math.max(A.vb.w * 0.45, 22), h = A.vb.h * (w / A.vb.w); A.vb = { x: r.x + r.w / 2 - w / 2, y: r.z + r.d / 2 - h / 2, w, h }; applyVB(); }
   function applyVB() { svg.setAttribute("viewBox", `${A.vb.x} ${A.vb.y} ${A.vb.w} ${A.vb.h}`); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); }
   function toWorld(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, z: r.y }; }
@@ -499,8 +513,12 @@
     }
     if (hEl) { const o = item(); A.drag = { kind: "resize", h: hEl.dataset.h, p, o0: { ...o } }; return; }
     if (el) {
-      if (!A.sel || A.sel.id !== el.dataset.id) select(el.dataset.t, el.dataset.id);
-      const o = item(); A.drag = { kind: "move", p, o0: JSON.parse(JSON.stringify(o)), moved: false }; return;
+      // Everything under the pointer, top first: clicking again (without dragging) picks the next one,
+      // so a corridor under a room, or a tiny room on a corridor, can always be reached.
+      const stack = []; for (const x of document.elementsFromPoint(e.clientX, e.clientY)) { const id = x.dataset && x.dataset.id; if (id && x.dataset.t && !stack.some(s2 => s2.id === id)) stack.push({ t: x.dataset.t, id }); }
+      const again = A.sel && stack.some(s2 => s2.id === A.sel.id);
+      if (!again) select(el.dataset.t, el.dataset.id);
+      const o = item(); A.drag = { kind: "move", p, o0: JSON.parse(JSON.stringify(o)), moved: false, stack, again }; return;
     }
     A.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, vb0: { ...A.vb }, moved: false };
   });
@@ -549,6 +567,10 @@
       const w = { id: uid(), floor_id: A.floor, name: outdoorPath ? "Outdoor footpath" : "Walking path", kind: outdoorPath ? "outdoor" : "corridor", ...r };
       A.data.walkways.push(w); A.showWalk = true; $("show-walk").checked = true; select("walkways", w.id);
       toast(outdoorPath ? "Outdoor footpath added. Let it overlap the entrance or path it joins — routes use it." : "Walking path added. Routes follow its centre line; make it overlap the corridor or door it should join."); return;
+    }
+    if (d && d.kind === "move" && !d.moved && d.again && d.stack.length > 1) {
+      const i = d.stack.findIndex(s2 => s2.id === A.sel.id), nx = d.stack[(i + 1) % d.stack.length];
+      A.drag = null; select(nx.t, nx.id); toast(`Selected the ${nx.t === "rooms" ? "room" : nx.t === "walkways" ? "walking path" : nx.t === "start_points" ? "point" : "item"} underneath — click again to cycle.`); return;
     }
     if (d && d.kind === "move" && d.moved && o && A.sel.type === "blocks") moveBlockContent(o, r2(o.x - d.o0.x), r2(o.z - d.o0.z));
     if (d && d.kind === "resize" && o && A.sel.type === "blocks") {   // plates drawn as the block's outline follow it
@@ -642,7 +664,7 @@
     if (!o) {
       const cb = curBlock();
       if (!cb) {   // SITE level
-        const outs = A.data.outdoor.filter(x => x.kind !== "plate" && x.floor_id === GROUND()), foot = A.data.walkways.filter(w => w.kind === "outdoor");
+        const outs = A.data.outdoor.filter(x => x.kind !== "plate" && x.floor_id === GROUND());
         const cnt = k => outs.filter(x => x.kind === k).length;
         el.innerHTML = `<h3>Site plan</h3>
           ${txt("hospital_name", A.data.settings.hospital_name, "Hospital name shown to visitors")}
@@ -653,8 +675,8 @@
             <div class="row"><button class="tbtn" data-blk="${esc(b.id)}" type="button">Select</button><button class="bigbtn" data-edit="${esc(b.id)}" type="button">Edit block →</button></div></div>`).join("") : ""}
           <p class="hint"><b>+ New block</b> asks for the area (sq ft / cents) and floors. Drag a block to move it with everything inside; double-click it to edit inside.</p></div>
           <div class="sect"><span class="kicker">Outside</span>
-          <p class="hint">${[["road", "roads"], ["parking", "parking areas"], ["gate", "gates"], ["lawn", "gardens"]].map(([k, l]) => `${cnt(k)} ${l}`).join(" · ")} · ${foot.length} outdoor footpaths${cnt("site") ? " · site boundary set" : ""}</p>
-          <p class="hint">Use <b>+ Add</b> for roads, parking, gates, gardens, outdoor footpaths and the site boundary. Click any of them on the plan to move, resize or delete it.</p></div>`;
+          <p class="hint">${[["road", "roads"], ["parking", "parking areas"], ["gate", "gates"], ["lawn", "gardens"]].map(([k, l]) => `${cnt(k)} ${l}`).join(" · ")}${cnt("site") ? " · site boundary set" : ""}</p>
+          <p class="hint">Use <b>+ Add</b> for roads, parking, gates, gardens and the site boundary. Walking between blocks happens on the roads, so join each block's entrance to a road. Click any of them on the plan to move, resize or delete it.</p></div>`;
         return;
       }
       // INSIDE a block, on one floor
@@ -669,7 +691,9 @@
         <p class="hint">Click a room (or pick it here) to rename, crop, move or delete it. Lifts, staircases and restrooms are rooms too. New things from <b>+ Add</b> land inside this block.</p>
         <input type="search" id="bq" class="bsearch" placeholder="Search rooms, e.g. Billing, MRI, Lift, 60" value="${esc(A.blockQ)}">
         <ul class="blist">${rooms.map(r => { const w = warnOf(r), bad = errorsOf("rooms", r).length, s2 = [r.name_en, r.keywords, r.code].join(" ").toLowerCase();
-          return `<li data-s="${esc(s2)}"${!q || s2.includes(q) ? "" : " hidden"}><button data-pick="${r.id}"><i class="sw" style="background:${(CATEGORIES[r.category] || {}).color}"></i><span>${esc(r.name_en || "Unnamed room")}</span>${bad ? '<span class="warn-dot">fix name</span>' : w ? '<span class="warn-dot">check door</span>' : ""}</button></li>`; }).join("")}</ul></div>`;
+          return `<li data-s="${esc(s2)}"${!q || s2.includes(q) ? "" : " hidden"}><button data-pick="${r.id}"><i class="sw" style="background:${(CATEGORIES[r.category] || {}).color}"></i><span>${esc(r.name_en || "Unnamed room")}</span>${bad ? '<span class="warn-dot">fix name</span>' : w ? '<span class="warn-dot">check door</span>' : ""}</button></li>`; }).join("")}</ul></div>
+        ${listSect("Walking paths & ramps", "walkways", A.data.walkways.filter(w => w.floor_id === A.floor && (A.floor !== G || inBlock(cb, w, 2))), w => (w.kind === "ramp" ? "♿ " : "") + (w.name || (w.kind === "ramp" ? "Ramp" : "Walking path")), "#c9d6e6")}
+        ${listSect("Entrances, exits & points", "start_points", A.data.start_points.filter(sp => sp.floor_id === A.floor && (A.floor !== G || inBlock(cb, sp, 2))), sp => (sp.is_main ? "★ " : "") + (sp.name_en || sp.kind), "#e5484d")}`;
       return;
     }
     const t = A.sel.type, errs = errorsOf(t, o);
@@ -696,8 +720,8 @@
           ${txt("name_ta", o.name_ta, "Label in Tamil (optional)", false, "ta")}
           ${txt("code", o.code, "Code (used in links and QR)")}<p class="hint mono" id="qrlink">${esc(visitorUrl())}?to=${esc(o.code)}</p></details>`;
     } else if (t === "walkways") {
-      h = `<h3>${o.kind === "ramp" ? "Ramp" : o.kind === "outdoor" ? "Outdoor footpath" : "Walking path"}</h3>${txt("name", o.name, "Label")}
-        <label class="field"><span class="lbl">Type</span><select data-k="kind">${opt("corridor", o.kind, "Walking path / corridor (indoor)")}${opt("ramp", o.kind, "Ramp (sloped)")}${opt("outdoor", o.kind, "Outdoor footpath (paved)")}</select></label>
+      h = `<h3>${o.kind === "ramp" ? "Ramp" : o.kind === "outdoor" ? "Road between blocks" : "Walking path"}</h3>${txt("name", o.name, "Label")}
+        <label class="field"><span class="lbl">Type</span><select data-k="kind">${opt("corridor", o.kind, "Walking path / corridor (indoor)")}${opt("ramp", o.kind, "Ramp (sloped)")}${o.kind === "outdoor" ? opt("outdoor", o.kind, "Road between blocks (outside)") : ""}</select></label>
         <p class="hint">Routes follow the centre line of each path and always take the shortest way. Let paths overlap where they meet, and keep every room's door next to one.</p>
         <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`;
     } else if (t === "photo_points") {
@@ -849,6 +873,7 @@
     const q = $("qrlink"); if (q) q.textContent = visitorUrl() + "?to=" + o.code;
   }
   $("insp").addEventListener("click", e => {
+    const pk2 = e.target.closest("[data-pick2]"); if (pk2) { const t = pk2.dataset.pickt, o = A.data[t].find(x => x.id === pk2.dataset.pick2); if (o) zoomTo({ x: o.x, z: o.z, w: o.w || 0, d: o.d || 0 }); return select(t, pk2.dataset.pick2); }
     const pk = e.target.closest("[data-pick]"); if (pk) { const r = A.data.rooms.find(x => x.id === pk.dataset.pick); if (r) zoomTo(r); return select("rooms", pk.dataset.pick); }
     if (e.target.closest("#done")) return select(null);
     if (e.target.closest("#autodoor")) { const o = item(); autoDoor(o); renderPlan(); renderInsp(); updateSave(); return; }
