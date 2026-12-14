@@ -119,11 +119,17 @@ export function smoothLine(pts, steps = 10) {
 
 export function walkwaySegments(floor) { return segs[floor] || []; }
 export function nearestOnWalkways(floor, p) {
-  let best = null, bd = Infinity;
+  // A door that opens into a walkway (e.g. a room off a waiting hall) joins THAT walkway's centre line,
+  // even if another path's end happens to be a little closer — otherwise the route goes round to it.
+  const own = walkRects.filter((w) => w.floor === floor && p[0] >= w.x0 && p[0] <= w.x1 && p[1] >= w.y0 && p[1] <= w.y1);
+  const inOwn = (q) => own.some((w) => q[0] >= w.x0 - 0.01 && q[0] <= w.x1 + 0.01 && q[1] >= w.y0 - 0.01 && q[1] <= w.y1 + 0.01);
+  let best = null, bd = Infinity, ob = null, od = Infinity;
   for (const s of walkwaySegments(floor)) {
     const { q, d } = projectOnSeg(p, s);
     if (d < bd) { bd = d; best = q; }
+    if (own.length && d < od && inOwn(q)) { od = d; ob = q; }
   }
+  if (ob && od < bd + 1.5) { best = ob; bd = od; }
   if (!best) return { point: [p[0], p[1]], dist: Infinity };
   return { point: [r3(best[0]), r3(best[1])], dist: bd };
 }

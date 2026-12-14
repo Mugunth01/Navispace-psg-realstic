@@ -194,9 +194,15 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
   useEffect(() => {
     const el = gl.domElement;
     const pts = new Map();
-    let last = 0, lastMid = null;
+    // Two fingers, like a maps app: pinch = zoom (always); twist = turn, but only once the twist is
+    // clearly meant (> ~12°), so a pinch never spins the map; both fingers sliding up / down = tilt,
+    // only when the fingers are not pinching or twisting. Once tilting, nothing else; once turning, no tilt.
+    let last = 0, lastMid = null, lastAng = 0, mode = null, s0 = 0, a0 = 0, m0 = null;
     const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
     const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    const angle = () => { const [a, b] = [...pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+    const wrap = (d) => Math.atan2(Math.sin(d), Math.cos(d));
+    const start2 = () => { last = s0 = spread(); lastMid = m0 = mid(); lastAng = a0 = angle(); mode = null; };
     const scrub = () => {                                   // drop any stale pointer OrbitControls still remembers
       window.setTimeout(() => {
         if (pts.size || !controls) return;
@@ -206,25 +212,35 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
     const down = (e) => {
       if (e.pointerType === 'mouse') return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) { last = spread(); lastMid = mid(); anim.current = null; liftLock.current = false; }
+      if (pts.size === 2) { start2(); anim.current = null; liftLock.current = false; }
     };
     const move = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size < 2 || fpRef.current) return;
-      const s = spread();
-      if (last > 0) zoomByRef.current(THREE.MathUtils.clamp(last / s, 0.8, 1.25));   // fingers apart = zoom in
-      last = s;
-      const m = mid();                                                               // both fingers sliding = turn (sideways) / tilt (up-down)
-      if (lastMid) lookRef.current((m.x - lastMid.x) * 0.006, (m.y - lastMid.y) * -0.005);
-      lastMid = m;
+      const s = spread(), m = mid(), ang = angle();
+      if (!mode) {                                                                   // decide what the gesture is
+        const pinch = Math.abs(s - s0), twist = Math.abs(wrap(ang - a0)), slideY = m.y - m0.y, slideX = m.x - m0.x;
+        if (twist > 0.21) mode = 'turn';
+        else if (Math.abs(slideY) > 22 && Math.abs(slideY) > 1.5 * Math.abs(slideX) && pinch < 25) mode = 'tilt';
+        else if (pinch > 25) mode = 'zoom';
+        if (mode) { last = s; lastMid = m; lastAng = ang; }
+      }
+      if (mode === 'zoom' || mode === 'turn') {
+        if (last > 0) zoomByRef.current(THREE.MathUtils.clamp(last / s, 0.8, 1.25));   // fingers apart = zoom in
+      }
+      if (mode === 'turn' || (mode === 'zoom' && Math.abs(wrap(ang - a0)) > 0.35)) {  // a strong twist while zooming still turns
+        mode = 'turn'; lookRef.current(wrap(ang - lastAng), 0);
+      }
+      if (mode === 'tilt' && lastMid) lookRef.current(0, (m.y - lastMid.y) * -0.004);
+      last = s; lastMid = m; lastAng = ang;
     };
     const up = (e) => {
       if (!pts.delete(e.pointerId)) return;
-      last = pts.size === 2 ? spread() : 0; lastMid = pts.size === 2 ? mid() : null;
+      if (pts.size === 2) start2(); else { last = 0; lastMid = null; mode = null; }
       if (pts.size === 0) scrub();
     };
-    const reset = () => { pts.clear(); last = 0; lastMid = null; scrub(); };
+    const reset = () => { pts.clear(); last = 0; lastMid = null; mode = null; scrub(); };
     el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
     el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true);
     window.addEventListener('blur', reset);
