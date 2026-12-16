@@ -39,7 +39,7 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
             <span className="mNavArrowWrap"><Navigation className="mNavArrow" size={20} aria-hidden="true" /></span>
             <span className="mNavText">
               <span className="mNavMain">{steps[0] || `Walk to ${step.toName}`}</span>
-              {steps.length > 2 && <small className="mNavThen">Then: {steps[1]}</small>}
+              {steps.length > 1 && <small className="mNavThen">Then: {steps[1]}</small>}
             </span>
             <span className="mNavEta" aria-label={`${walkRemaining} metres, about ${minutes} minutes`}><b>{walkRemaining} m</b><small>{minutes} min</small></span>
           </div>

@@ -89,6 +89,11 @@ function MallApp({ model }) {
   const qrCode = useMemo(() => params().get('at'), []);
   const qr = useMemo(() => qrPlace(model, qrCode), [model, qrCode]);
   const [qrError, setQrError] = useState(() => !!qrCode && !qr);
+  // A link with ?from / ?to naming a place that no longer exists (renamed or deleted in the admin): say so.
+  const [linkError, setLinkError] = useState(() => {
+    const ok = (id) => !id || model.places.some((p) => p.id === id) || !!model.unitByCode.get(id);
+    return !ok(params().get('from')) || !ok(params().get('to'));
+  });
   useEffect(() => { if (qr) api.track('qr_scan', { code: qrCode }); }, [qr, qrCode]);
   const places = model.places;
   const placeById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
@@ -144,7 +149,8 @@ function MallApp({ model }) {
     if (b?.floor && !huntMovedRef.current) { huntMovedRef.current = true; setFloor(b.floor); }   // go to the game's floor once
   }, []);
   const [viewMode, setViewMode] = useState('3d');
-  const [outdoorOn, setOutdoorOn] = useState(false);   // Indoor / Outdoor toggle (outside view of the buildings)
+  // The outside view comes on by itself while walking between blocks; ?outside opens it directly (for demos).
+  const [outdoorOn, setOutdoorOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside'));
   const [theme, setTheme] = useState(() => loadTheme());
   const [colourMode, setColourModeRaw] = useState(() => loadColourMode());
   function setColourMode(m) { setColourModeRaw(m); saveColourMode(m); }
@@ -554,7 +560,13 @@ function MallApp({ model }) {
       return best;
     };
   }, [storesList]);
-  const steps = useMemo(() => (walkHere ? turnByTurn(walkHere.path, walkHere.toName, M, landmark) : []), [walkHere, landmark]);
+  // Turn-by-turn, live: walked legs drop off and the current leg counts down as the panda walks.
+  const walkedSoFar = useMemo(() => {
+    if (!walkHere || step?.type !== 'walk') return null;
+    const t = trimDoorLink(walkHere.path); let L = 0; for (let i = 1; i < t.length; i++) L += Math.hypot(t[i][0] - t[i - 1][0], t[i][1] - t[i - 1][1]);
+    return Math.round(L * walkProgress * 20) / 20;            // 5 cm steps: no re-render storm
+  }, [walkHere, step, walkProgress]);
+  const steps = useMemo(() => (walkHere ? turnByTurn(walkHere.path, walkHere.toName, M, landmark, walkedSoFar) : []), [walkHere, landmark, walkedSoFar]);
   const activeCore = step && step.type !== 'walk' && floor === step.from ? step.coreId : panelCore?.id;
   const offerStoreIds = useMemo(() => new Set(model.offers.map((o) => o.store_id)), [model]);
   const routeFloors = useMemo(() => (plan?.ok ? [...new Set(plan.steps.flatMap((x) => (x.type === 'walk' ? [x.floor] : [x.from, x.to])))] : []), [plan]);
@@ -570,10 +582,6 @@ function MallApp({ model }) {
     const M = 1.5;          // a few steps clear of every block (the follow camera trails just behind the panda)
     return !!p && blocks.length > 0 && !blocks.some((b) => p[0] >= b.x0 - M && p[0] <= b.x1 + M && p[1] >= b.y0 - M && p[1] <= b.y1 + M);
   }, [navigating, step, floor, walkPose]);
-  function setOutdoor(v) {
-    if (v) { if (roam) exitRoam(); if (dest) clearRoute(); setViewMode('3d'); if (FLOORS[0] && floor !== FLOORS[0][0]) setFloor(FLOORS[0][0]); }
-    setOutdoorOn(v);
-  }
   const sceneElement = (
     <Scene
       ref={sceneRef}
@@ -649,7 +657,7 @@ function MallApp({ model }) {
   const floorBar = (
     <FloorBar floor={floor} setFloor={freeNavigateFloor} navigating={navigating}
       viewValue={viewValue} viewOptions={viewOptions} onView={(v) => { setOutdoorOn(false); pickView(v); }}
-      outdoor={outdoorView} onOutdoor={setOutdoor} />
+      outdoor={outdoorView} onIndoor={() => setOutdoorOn(false)} />
   );
   const navHeaderCtl = navigating ? (
     <NavHeaderControls floor={floor} destFloor={d?.floor} viewValue={viewValue} viewOptions={viewOptions} onView={pickView} />
@@ -665,7 +673,8 @@ function MallApp({ model }) {
     demo: DATA_MODE === 'demo',
     directionsTo, searchQuery, quickSearch, showRestrooms,
     savedCar: saved, onReturnToVehicle: returnToVehicle, onNearest: goNearest,
-    qrNote: qrError ? <div className="qrNote" role="alert">That QR code isn't recognised — starting from Main Entrance.<button type="button" onClick={() => setQrError(false)}>OK</button></div> : null,
+    qrNote: qrError ? <div className="qrNote" role="alert">That QR code isn't recognised — starting from Main Entrance.<button type="button" onClick={() => setQrError(false)}>OK</button></div>
+      : linkError ? <div className="qrNote" role="alert">A place in this link wasn't found — it may have been renamed. Please pick it from the list.<button type="button" onClick={() => setLinkError(false)}>OK</button></div> : null,
   };
 
   const fade = fadeKey > 0 && typeof document !== 'undefined' ? createPortal(<div key={fadeKey} className="liftFade" aria-hidden="true" />, document.body) : null;

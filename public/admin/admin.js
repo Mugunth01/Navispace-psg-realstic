@@ -23,7 +23,7 @@
 
   const ROOM_COLS = ["code", "floor_id", "name_en", "name_ta", "category", "x", "z", "w", "d", "door_side", "door_pos", "door_width", "link_group", "keywords", "searchable", "room_no"];
   const WALK_COLS = ["floor_id", "name", "kind", "x", "z", "w", "d"];
-  const START_COLS = ["code", "floor_id", "kind", "name_en", "name_ta", "x", "z", "direction", "is_main", "photo_url"];
+  const START_COLS = ["code", "floor_id", "kind", "name_en", "name_ta", "x", "z", "direction", "is_main", "photo_url", "rot"];
   const PHOTO_COLS = ["floor_id", "title", "x", "z", "rot", "w", "style", "image_url", "active", "elev"];
   const BLOCK_COLS = ["name_en", "name_ta", "storeys", "x", "z", "w", "d", "sort"];
   const FLOOR_COLS = ["level", "block_id", "name_en", "name_ta"];
@@ -43,7 +43,7 @@
 
   const SQFT_PER_M2 = 10.7639, SQFT_PER_CENT = 435.6;
   const areaText = (w, d) => { const m2 = w * d * M * M, ft = m2 * SQFT_PER_M2; return `${Math.round(ft).toLocaleString("en-IN")} sq ft · ${(ft / SQFT_PER_CENT).toFixed(1)} cents · ${Math.round(m2).toLocaleString("en-IN")} m²`; };
-  const OUT_KINDS = { road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary", arch: "Entrance arch", wall: "Wall", balcony: "Balcony / upper gallery" };
+  const OUT_KINDS = { shaft: "Duct / shaft", road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary", arch: "Entrance arch", wall: "Wall", balcony: "Balcony / upper gallery" };
   const INSIDE_KINDS = new Set(["wall", "balcony"]);   // outdoor-table items that belong inside a block
   const floorOrder = (a, b) => a.level - b.level || String(a.block_id || "").localeCompare(String(b.block_id || ""));
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
@@ -290,7 +290,8 @@
   // Is this item edited at the current level? (Everything else is drawn faded and can't be clicked.)
   function editable(type, o) {
     const b = curBlock(), G = GROUND();
-    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate" && !INSIDE_KINDS.has(o.kind)) || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G);
+    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate" && !INSIDE_KINDS.has(o.kind)) || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G)
+      || ((type === "start_points" || type === "photo_points") && o.floor_id === A.floor);   // single points are movable at every level
     if (type === "outdoor" && INSIDE_KINDS.has(o.kind)) return o.floor_id === A.floor && (A.floor !== G || inBlock(b, o, 2));
     if (type === "blocks" || type === "outdoor") return false;
     if (type === "walkways" && o.kind === "outdoor") return false;
@@ -317,6 +318,9 @@
   // Two rooms are on the same sheet when they're on the same floor and (on the shared ground floor) in the same block.
   const sameSheet = (a, b) => a.floor_id === b.floor_id && (a.floor_id !== GROUND() || blockAt(a) === blockAt(b));
   const roomInBlock = (b, r) => r.floor_id === GROUND() ? inBlock(b, r, 2) : floorBlock(r.floor_id) === b.id;
+  // A sensible first facing for a gate (degrees, 0 = down the plan): away from the middle of its block.
+  function autoGateRot(p) { const b = blockAt(p) || A.data.blocks[0]; if (!b) return 0; const dx = p.x - (b.x + b.w / 2), dz = p.z - (b.z + b.d / 2);
+    return Math.abs(dx) / b.w > Math.abs(dz) / b.d ? (dx > 0 ? 270 : 90) : (dz > 0 ? 0 : 180); }
   const mainEntranceOf = b => A.data.start_points.find(p => p.kind === "entrance" && p.is_main && p.floor_id === GROUND() && inBlock(b, p, 4));
 
   // + Add menu
@@ -396,13 +400,14 @@
   }
   A.tray = [];
   function toTray(t, o, extra = []) {
-    A.tray.push({ key: uid(), t, o, extra }); renderTray();
+    A.tray.push({ key: uid(), t, o, extra }); A.trayMin = false; renderTray();
     const [kind] = trayLabel(t, o);
     toast(`${kind} is in the tray (top-left): drag it onto the plan where it belongs.`);
   }
   function renderTray() {
     const box = $("tray"); if (!box) return;
     box.hidden = !A.tray.length || A.mode !== "layout";
+    box.classList.toggle("min", !!A.trayMin); $("traymin").textContent = A.trayMin ? `To place (${A.tray.length}) ▸` : "▾";
     $("traylist").innerHTML = A.tray.map(en => { const [kind, name, sub, ic] = trayLabel(en.t, en.o);
       return `<li data-tk="${en.key}" title="Drag onto the plan"><span class="ti">${ic}</span><span class="tn">${esc(name || kind)}<small>${esc([name && name !== kind ? kind : "", sub].filter(Boolean).join(" · "))}</small></span><button type="button" data-tmid="${en.key}" title="Place in the middle of the view">⊕</button><button type="button" data-tdel="${en.key}" title="Remove from the tray">✕</button></li>`; }).join("");
   }
@@ -425,6 +430,7 @@
     renderTray(); select(t, o.id, t === "start_points");
     toast(t === "rooms" ? "Placed. Crop it with the handles and drag the blue dot to its door, then Save." : t === "start_points" ? "Placed: drag the dot exactly onto the doorway." : t === "photo_points" ? "Placed: turn it to face the corridor with “Facing”." : "Placed: drag it or its handles to adjust, then Save.");
   }
+  $("traymin").addEventListener("click", () => { A.trayMin = !A.trayMin; renderTray(); });
   $("traylist").addEventListener("click", e => {
     const m = e.target.closest("[data-tmid]"); if (m) { placeFromTray(m.dataset.tmid, centre()); return; }
     const d = e.target.closest("[data-tdel]"); if (d) { A.tray = A.tray.filter(x => x.key !== d.dataset.tdel); renderTray(); }
@@ -564,8 +570,9 @@
   /* ---------- plan (SVG) ---------- */
   function fitView() {
     const cb = curBlock();
-    if (cb) { const pad = 4; A.vb = { x: cb.x - pad, y: cb.z - pad * 1.6, w: cb.w + pad * 2, h: cb.d + pad * 2.6 }; applyVB(); return; }
-    const b = floorBounds(A.floor), pad = 3; A.vb = { x: b.x0 - pad, y: b.z0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.z1 - b.z0 + pad * 2 }; applyVB(); }
+    // extra room at the bottom so the hint bar / toasts never sit on the block's south edge
+    if (cb) { const pad = 4; A.vb = { x: cb.x - pad, y: cb.z - pad * 1.6, w: cb.w + pad * 2, h: cb.d + pad * 4.2 }; applyVB(); return; }
+    const b = floorBounds(A.floor), pad = 3; A.vb = { x: b.x0 - pad, y: b.z0 - pad, w: b.x1 - b.x0 + pad * 2, h: b.z1 - b.z0 + pad * 3.4 }; applyVB(); }
   // A short pick-list of one kind of item (walking paths, entrances…) so even tiny ones are one click away.
   function listSect(title, type, list, label, col) {
     if (!list.length) return "";
@@ -582,7 +589,7 @@
     for (let x = Math.floor(b.x0 - 4); x <= b.x1 + 4; x++) h += `<line class="${x % 5 ? "p-grid" : "p-grid5"}" x1="${x}" y1="${b.z0 - 4}" x2="${x}" y2="${b.z1 + 4}"/>`;
     for (let z = Math.floor(b.z0 - 4); z <= b.z1 + 4; z++) h += `<line class="${z % 5 ? "p-grid" : "p-grid5"}" x1="${b.x0 - 4}" y1="${z}" x2="${b.x1 + 4}" y2="${z}"/>`;
     // Building plates and outdoor features: context only (not editable here).
-    A.data.outdoor.filter(o => o.floor_id === f && o.kind !== "site").sort((a, b2) => (a.kind === "plate" ? 0 : 1) - (b2.kind === "plate" ? 0 : 1)).forEach(o => {
+    A.data.outdoor.filter(o => o.floor_id === f && o.kind !== "site" && !INSIDE_KINDS.has(o.kind)).sort((a, b2) => (a.kind === "plate" ? 0 : 1) - (b2.kind === "plate" ? 0 : 1)).forEach(o => {
       const pickable = editable("outdoor", o), s = sel && sel.type === "outdoor" && sel.id === o.id;
       if (o.points && o.points.length > 1) {   // curved road: centre line through its joints
         const dpath = smoothPts(o.points).map((q, i) => `${i ? "L" : "M"}${q[0]} ${q[1]}`).join(" ");
@@ -626,12 +633,27 @@
       if (evAt.has(r.code)) h += `<circle class="p-ev" cx="${r.x + r.w - 0.35}" cy="${r.z + 0.35}" r="0.28"/>`;
       h += `</g>`;
     });
+    // Walls and balcony galleries sit over the rooms (they are above / between them), so they stay clickable.
+    A.data.outdoor.filter(o => o.floor_id === f && INSIDE_KINDS.has(o.kind)).forEach(o => {
+      const ed = editable("outdoor", o), s = sel && sel.type === "outdoor" && sel.id === o.id, at = ed ? ` data-t="outdoor" data-id="${o.id}"` : "";
+      if (o.kind === "wall") { h += `<rect class="p-wall${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${at} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/>`; return; }
+      const m = o.meta || {}, sd = String(m.sides ?? m.open ?? "NSEW"), D = Math.min(m.depth ?? 1, o.w / 2, o.d / 2);
+      const ix = o.x + (sd.includes("W") ? D : 0), iz = o.z + (sd.includes("N") ? D : 0), ix1 = o.x + o.w - (sd.includes("E") ? D : 0), iz1 = o.z + o.d - (sd.includes("S") ? D : 0);
+      const ring = `M${o.x} ${o.z}H${o.x + o.w}V${o.z + o.d}H${o.x}Z M${ix} ${iz}V${iz1}H${ix1}V${iz}Z`;
+      h += `<path class="p-balcony${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${at} fill-rule="evenodd" d="${ring}"/>`;
+      if (ed) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + Math.min(D, o.d) / 2}" font-size="0.42">▭ ${esc(o.name || "Balcony")}</text>`;
+    });
     // Site level: a block is one click target over everything inside it.
     if (!cb) A.data.blocks.filter(b => !fbk).forEach(b => { h += `<rect class="p-blockhit" data-t="blocks" data-id="${b.id}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"><title>${esc(b.name_en)} — double-click to edit inside</title></rect>`; });
+    // outside items that overlap a block outline (portico, lawns, the arch…) stay clickable on top of it
+    if (!cb) A.data.outdoor.filter(o => o.floor_id === f && editable("outdoor", o) && !o.points && o.kind !== "site" && A.data.blocks.some(b => o.x < b.x + b.w && o.x + o.w > b.x && o.z < b.z + b.d && o.z + o.d > b.z))
+      .forEach(o => { h += `<rect class="p-outhit" data-t="outdoor" data-id="${o.id}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"><title>${esc(OUT_KINDS[o.kind] || o.kind)}: ${esc(o.name || "")}</title></rect>`; });
     A.data.start_points.filter(p => p.floor_id === f).forEach(p => {
       const s = sel && sel.type === "start_points" && sel.id === p.id;
       if (!editable("start_points", p)) { h += `<circle class="p-dim" cx="${p.x}" cy="${p.z}" r="0.5" fill="${p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF"}"/>`; return; }
       const col = p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF";
+      if (p.rot != null && p.kind !== "kiosk") { const a = p.rot * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a);   // which way is outside
+        h += `<line class="p-gatedir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 1.6}" y2="${p.z + fz * 1.6}"/><line class="p-gate" x1="${p.x - fz * 0.9}" y1="${p.z + fx * 0.9}" x2="${p.x + fz * 0.9}" y2="${p.z - fx * 0.9}"/>`; }
       h += `<circle class="p-start${s ? " p-sel" : ""}" data-t="start_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="${p.is_main ? 0.85 : 0.6}" fill="${col}"${p.is_main ? ' stroke="#ffd23f" stroke-width=".18"' : ""}/>`;
       const dir = p.kind === "entrance" && p.direction !== "both" ? (p.direction === "in" ? " (in)" : " (out)") : "";
       h += `<text class="p-text" x="${p.x}" y="${p.z - 1}" font-size="0.5" font-weight="600">${p.is_main ? "★ " : ""}${esc(p.name_en || "Unnamed")}${dir}</text>`;
@@ -639,9 +661,11 @@
     A.data.photo_points.filter(p => p.floor_id === f && editable("photo_points", p)).forEach(p => {
       const s = sel && sel.type === "photo_points" && sel.id === p.id, r = (p.rot || 0) * Math.PI / 180, hw = Math.max(0.3, p.w / 2);
       const fx = Math.sin(r), fz = Math.cos(r), ax = fz, az = -fx;     // facing, and along the picture
-      h += `<line class="p-photo${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" x1="${p.x - ax * hw}" y1="${p.z - az * hw}" x2="${p.x + ax * hw}" y2="${p.z + az * hw}"/>`;
-      h += `<line class="p-photoDir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 0.7}" y2="${p.z + fz * 0.7}"/>`;
-      h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.7}" font-size="0.45">📷 ${esc(p.title || "Photo")}</text>`;
+      h += `<line class="p-photo${s ? " p-sel" : ""}" x1="${p.x - ax * hw}" y1="${p.z - az * hw}" x2="${p.x + ax * hw}" y2="${p.z + az * hw}"/>`;
+      h += `<line class="p-photoDir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 0.9}" y2="${p.z + fz * 0.9}"/>`;
+      if (p.image_url) h += `<image class="p-photoimg" href="${esc(p.image_url)}" x="${p.x - 0.55}" y="${p.z - 0.55}" width="1.1" height="1.1" preserveAspectRatio="xMidYMid slice" clip-path="circle(50%)"/>`;
+      h += `<circle class="p-photohit${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="0.62"><title>${esc(p.title || "Photo")} — drag to move</title></circle>`;
+      h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.85}" font-size="0.45">${p.style === "shrine" ? "🛕" : p.style === "ledge" ? "🗿" : "📷"} ${esc(p.title || "Photo")}</text>`;
     });
     const o = item();
     if (A.drag && A.drag.kind === "draw" && A.drag.r) { const r = A.drag.r; h += `<rect class="p-draw" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>`; }
@@ -922,7 +946,9 @@
           : wall ? `<div class="row"><label class="field"><span class="lbl">Length (m)</span><input type="number" step="0.1" min="0.3" data-wall="len" value="${(Math.max(o.w, o.d) * M).toFixed(1)}"></label><label class="field"><span class="lbl">Thickness (m)</span><input type="number" step="0.05" min="0.1" max="1.5" data-wall="thick" value="${(Math.min(o.w, o.d) * M).toFixed(2)}"></label></div>`
           : `<div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`}
         ${o.kind === "parking" ? `<p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p><div class="row4">${cnt("car", "🚗 Cars")}${cnt("bike", "🏍️ Bikes")}${cnt("scooty", "🛵 Scooty")}${cnt("ambulance", "🚑 Ambulance")}</div><p class="hint">Vehicles are spread over the area in rows; crop the area with the handles and they re-fill.</p>` : ""}
-        ${o.kind === "balcony" ? `<label class="field"><span class="lbl">Railing side (the open edge over the hall)</span><select data-meta="open">${["N", "S", "E", "W"].map(k => opt(k, m.open || "S", { N: "Top of the plan", S: "Bottom of the plan", E: "Right", W: "Left" }[k])).join("")}</select></label>
+        ${o.kind === "balcony" ? `<p class="hint">The outline is the hall; the gallery runs along the ticked sides with the railing on its inner edge.</p>
+          <div class="sidepick">${["N", "W", "E", "S"].map(k => `<button type="button" class="sidebtn${String(m.sides ?? m.open ?? "NSEW").includes(k) ? " on" : ""}" data-side="${k}">${{ N: "Top ↑", S: "Bottom ↓", E: "Right →", W: "← Left" }[k]}</button>`).join("")}</div>
+          <label class="field"><span class="lbl">Gallery depth (m)</span><input type="number" step="0.5" min="0.8" max="15" data-meta="depth" data-mm="1" value="${((m.depth ?? 1) * M).toFixed(1)}"></label>
           <label class="field"><span class="lbl">Height above the floor (m)</span><input type="number" step="0.1" min="2" max="8" data-meta="elev" data-mm="1" value="${((m.elev ?? 1.35) * M).toFixed(1)}"></label>` : ""}
         ${o.kind === "arch" ? `${`<label class="field"><span class="lbl">Name on the arch</span><input data-meta="title" value="${esc(m.title || "PSG Hospitals")}"></label><label class="field"><span class="lbl">Second line</span><input data-meta="subtitle" value="${esc(m.subtitle || "PSG IMSR")}"></label>`}` : ""}
         <p class="hint">${o.kind === "road" || o.kind === "driveway" ? "Roads join the walking routes: people walk along them between blocks and entrances. " : inside ? "Drawn inside the block; it does not change the walking routes." : "Visitors are not routed over this."}</p>`;
@@ -947,6 +973,8 @@
         ${ent || ex ? `<h3>Photo</h3>${o.photo_url ? `<img class="entPrev" src="${esc(o.photo_url)}" alt="">` : '<p class="hint">Visitors see this photo when they arrive here, so they recognise the doorway.</p>'}
         <label class="field"><span class="lbl">${o.photo_url ? "Replace photo" : "Upload photo"} — you crop it to 16 : 9</span><input type="file" id="ent-file" accept="image/jpeg,image/png,image/webp"></label><p class="hint" id="ent-up"></p>
         ${o.photo_url ? '<button class="linkbtn" id="ent-nophoto" type="button">Remove photo</button>' : ""}` : ""}
+        ${ent || ex ? `<label class="chk"><input type="checkbox" id="gate-auto"${o.rot == null ? " checked" : ""}> Face the doorway automatically (outwards along its corridor)</label>
+        ${o.rot == null ? "" : `<label class="field"><span class="lbl">Gate faces (°) — the arrow on the plan points outside</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot}"></label><div class="row"><button class="tbtn" type="button" data-rotby="-90">⟲ 90°</button><button class="tbtn" type="button" data-rotby="90">⟳ 90°</button></div>`}` : ""}
         ${txt("code", o.code, "Code")}<p class="hint">${o.kind === "kiosk" ? "QR" : "Link"}: <span class="mono">${esc(visitorUrl())}?at=${esc(o.code)}</span></p>`;
     }
     h += errs.length ? errs.map(x => `<p class="err">${esc(x)}</p>`).join("") : "";
@@ -1074,6 +1102,9 @@
     const pk2 = e.target.closest("[data-pick2]"); if (pk2) { const t = pk2.dataset.pickt, o = A.data[t].find(x => x.id === pk2.dataset.pick2); if (o) zoomTo({ x: o.x, z: o.z, w: o.w || 0, d: o.d || 0 }); return select(t, pk2.dataset.pick2); }
     const pk = e.target.closest("[data-pick]"); if (pk) { const r = A.data.rooms.find(x => x.id === pk.dataset.pick); if (r) zoomTo(r); return select("rooms", pk.dataset.pick); }
     if (e.target.closest("#done")) return select(null);
+    if (e.target.id === "gate-auto") { const o = item(); o.rot = e.target.checked ? null : (o.rot ?? autoGateRot(o)); renderPlan(); renderInsp(); updateSave(); return; }
+    const rb = e.target.closest("[data-rotby]"); if (rb) { const o = item(); o.rot = ((o.rot || 0) + parseInt(rb.dataset.rotby) + 360) % 360; renderPlan(); renderInsp(); updateSave(); return; }
+    const sd = e.target.closest("[data-side]"); if (sd) { const o = item(), m = o.meta || {}; let cur = String(m.sides ?? "NSEW"); cur = cur.includes(sd.dataset.side) ? cur.replace(sd.dataset.side, "") : cur + sd.dataset.side; o.meta = { ...m, sides: "NSEW".split("").filter(k => cur.includes(k)).join("") }; delete o.meta.open; renderPlan(); renderInsp(); updateSave(); return; }
     if (e.target.closest("#autodoor")) { const o = item(); autoDoor(o); renderPlan(); renderInsp(); updateSave(); return; }
     if (e.target.closest("#ev-here")) { const o = item(); setMode("events"); newEvent(o.code); return; }
     const ed = e.target.closest("[data-edit]"); if (ed) return enterBlock(ed.dataset.edit);

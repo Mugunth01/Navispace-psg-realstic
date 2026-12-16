@@ -4,7 +4,7 @@ import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
-  floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints,
+  floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outdoor as outdoorItems, outsideSegs,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -584,11 +584,11 @@ function Slab({ floor, pal }) {
     <group>
       {/* The slab body's top face used to sit at exactly z=0, the same height as the tiled floor, so the two
           fought for the pixel and showed moving stripes whenever the camera moved. It now stops just below. */}
-      <mesh position={[0, 0, -0.74]}>
+      <mesh position={[0, 0, -0.74]} renderOrder={-3}>
         <extrudeGeometry args={[shape, { depth: 0.72, bevelEnabled: false }]} />
         <meshStandardMaterial color={pal.slabEdge} roughness={0.9} />
       </mesh>
-      <mesh receiveShadow>
+      <mesh receiveShadow renderOrder={-2}>
         <shapeGeometry args={[shape]} />
         <meshStandardMaterial map={tile} roughness={parking ? 0.9 : 0.35} metalness={0.05}  />
       </mesh>
@@ -610,7 +610,7 @@ function Slab({ floor, pal }) {
 // Walkable corridors: a slightly brighter band on the polished floor.
 function Walkways({ floor, stores, pal }) {
   const segs = useMemo(() => {
-    const s = walkwaySegments(floor).map(([a, b]) => [a, b]);
+    const s = walkwaySegments(floor).filter((sg) => !outsideSegs.has(sg)).map(([a, b]) => [a, b]);
     stores.forEach((st) => { if (st.spur && st.door) s.push([st.door, st.spur]); });
     return s;
   }, [floor, stores]);
@@ -931,10 +931,17 @@ const STAIR_MAT = {
   rail: new THREE.MeshStandardMaterial({ color: '#15181d', roughness: 0.4, metalness: 0.6 }),
   landing: new THREE.MeshStandardMaterial({ color: '#555a63', roughness: 0.6 }),
 };
-// A real two-flight (dog-leg) staircase: the lower flight climbs away from the corridor on one
-// half of the stairwell, a half landing spans the far end, and the upper flight climbs back on the
-// other half. Granite-grey treads with light nosings, a centre wall between the flights, and
-// brushed-steel handrails on posts (like the hospital's own stairs).
+// Staircase as seen on any floor of a real stairwell: on one half a flight climbs away from the
+// corridor to the half landing above, on the other half a flight goes DOWN from this floor into the
+// well towards the landing below. A centre wall between them, granite-grey treads with light
+// nosings, a steel handrail on the up flight and a guard rail round the well. The well is drawn
+// "through" the floor slab (renderOrder after the slab, painter's order inside the well).
+const WELL_MAT = {
+  wall: new THREE.MeshStandardMaterial({ color: '#4b5058', roughness: 0.8, depthTest: false }),
+  floor: new THREE.MeshStandardMaterial({ color: '#3a3f46', roughness: 0.9, depthTest: false }),
+  tread: new THREE.MeshStandardMaterial({ color: '#7d848e', roughness: 0.55, depthTest: false }),
+  nose: new THREE.MeshStandardMaterial({ color: '#e4e6ea', roughness: 0.5, depthTest: false }),
+};
 function Stairs({ s, highlight, active, onClick }) {
   const [hov, setHov] = useState(false);
   const dirx = s.x - s.at[0], diry = s.y - s.at[1];
@@ -945,35 +952,50 @@ function Stairs({ s, highlight, active, onClick }) {
   const S = (su, sv, sz) => (along === 'x' ? [su, sv, sz] : [sv, su, sz]);
   const n = 8, rise = 0.07, wall = 0.06, half = (wid - wall) / 2;
   const landD = Math.min(len * 0.28, half * 1.1), u0 = -len / 2 + 0.04, uL = len / 2 - landD, run = (uL - u0) / n;
-  const v1 = -(wall / 2 + half / 2), v2 = wall / 2 + half / 2;            // lower flight, upper flight
+  const vUp = -(wall / 2 + half / 2), vDn = wall / 2 + half / 2, zL = rise * n;
   const parts = [];
-  const flight = (key, v, z0, up) => {
-    for (let i = 0; i < n; i++) {
-      const top = z0 + rise * (i + 1), u = up ? u0 + (i + 0.5) * run : uL - (i + 0.5) * run;
-      parts.push(<mesh key={key + i} position={P(u, v, z0 ? top - rise / 2 : top / 2)} material={STAIR_MAT.tread} castShadow receiveShadow><boxGeometry args={S(run + 0.004, half, z0 ? rise : top)} /></mesh>);
-      parts.push(<mesh key={key + 'n' + i} position={P(u + (up ? -1 : 1) * (run / 2 - 0.015), v, top + 0.004)} material={STAIR_MAT.nose}><boxGeometry args={S(0.03, half, 0.01)} /></mesh>);
-      if (z0 > 0 && i > 0) parts.push(<mesh key={key + 's' + i} position={P(u, v, (z0 + top - rise) / 2)} material={STAIR_MAT.riser}><boxGeometry args={S(run, half * 0.96, top - rise - z0)} /></mesh>);
-    }
-  };
-  const zL = rise * n;
-  flight('a', v1, 0, true);                       // lower flight: up, away from the corridor
-  parts.push(<mesh key="land" position={P((uL + len / 2) / 2, 0, zL / 2)} material={STAIR_MAT.landing} castShadow receiveShadow><boxGeometry args={S(len / 2 - uL, wid, zL)} /></mesh>);
-  flight('b', v2, zL, false);                     // upper flight: back towards the corridor
-  // centre wall between the flights, rising with them
-  parts.push(<mesh key="mid" position={P((u0 + uL) / 2, 0, zL * 0.75)} material={STAIR_MAT.cheek} castShadow><boxGeometry args={S(uL - u0, wall, zL * 1.5)} /></mesh>);
-  // outer cheek walls (low, stepped) so the stairwell reads from above
-  for (const [v, k] of [[-(wid / 2 - 0.02), 'o1'], [wid / 2 - 0.02, 'o2']]) parts.push(<mesh key={k} position={P(0, v, 0.11)} material={STAIR_MAT.cheek}><boxGeometry args={S(len, 0.04, 0.22)} /></mesh>);
-  // steel handrails: one per flight on the open side, plus the landing rail
-  const railH = 0.36, slope = Math.atan2(zL, uL - u0), L = Math.hypot(zL, uL - u0);
-  const rot = (k) => (along === 'x' ? [0, -slope * sgn * k, 0] : [slope * sgn * k, 0, 0]);
-  for (const [v, z0, k] of [[v1 - half / 2 + 0.03, 0, 1], [v2 + half / 2 - 0.03, zL, -1]]) {
-    parts.push(<mesh key={'r' + v} position={P((u0 + uL) / 2, v, z0 + zL / 2 + railH)} rotation={rot(k)} material={RAIL_STEEL}><boxGeometry args={S(L, 0.022, 0.022)} /></mesh>);
-    for (let i = 0; i <= n; i += 2) {
-      const u = k > 0 ? u0 + i * run : uL - i * run, z = z0 + rise * i;
-      parts.push(<mesh key={'p' + v + i} position={P(u, v, z + railH / 2)} material={RAIL_STEEL}><boxGeometry args={S(0.016, 0.016, railH)} /></mesh>);
-    }
+  // up flight: floor level at the corridor end, rising away to the half landing
+  for (let i = 0; i < n; i++) {
+    const top = rise * (i + 1), u = u0 + (i + 0.5) * run;
+    parts.push(<mesh key={'u' + i} position={P(u, vUp, top / 2)} material={STAIR_MAT.tread} castShadow receiveShadow><boxGeometry args={S(run + 0.004, half, top)} /></mesh>);
+    parts.push(<mesh key={'un' + i} position={P(u - run / 2 + 0.015, vUp, top + 0.004)} material={STAIR_MAT.nose}><boxGeometry args={S(0.03, half, 0.01)} /></mesh>);
   }
-  parts.push(<mesh key="rl" position={P(len / 2 - 0.03, 0, zL + railH)} material={RAIL_STEEL}><boxGeometry args={S(0.022, wid - 0.06, 0.022)} /></mesh>);
+  parts.push(<mesh key="landUp" position={P((uL + len / 2) / 2, vUp, zL / 2)} material={STAIR_MAT.landing} castShadow receiveShadow><boxGeometry args={S(len / 2 - uL, half, zL)} /></mesh>);
+  // down flight in the well: from floor level at the corridor end, going down away from it
+  const RO = -1;
+  const wellL = len / 2 - u0;   // the whole length of this half
+  parts.push(<mesh key="wf" position={P((u0 + len / 2) / 2, vDn, -zL - 0.01)} material={WELL_MAT.floor} renderOrder={RO - 0.3}><boxGeometry args={S(wellL, half, 0.02)} /></mesh>);
+  for (const [k, pos, size] of [
+    ['wa', P(len / 2 - 0.01, vDn, -zL / 2), S(0.02, half, zL)],
+    ['wb', P((u0 + len / 2) / 2, vDn + half / 2 - 0.01, -zL / 2), S(wellL, 0.02, zL)],
+    ['wc', P((u0 + len / 2) / 2, vDn - half / 2 + 0.01, -zL / 2), S(wellL, 0.02, zL)],
+  ]) parts.push(<mesh key={k} position={pos} material={WELL_MAT.wall} renderOrder={RO - 0.2}><boxGeometry args={size} /></mesh>);
+  for (let i = n - 1; i >= 0; i--) {                       // deepest first, so higher treads paint over lower ones
+    const top = -rise * (i + 1) + rise, u = u0 + (i + 0.5) * run;
+    const h = top + zL;
+    parts.push(<mesh key={'d' + i} position={P(u, vDn, top - h / 2)} material={WELL_MAT.tread} renderOrder={RO - 0.1 + (n - i) * 0.001}><boxGeometry args={S(run + 0.004, half - 0.04, Math.max(0.01, h))} /></mesh>);
+    parts.push(<mesh key={'dn' + i} position={P(u + run / 2 - 0.015, vDn, top + 0.004)} material={WELL_MAT.nose} renderOrder={RO - 0.1 + (n - i) * 0.001 + 0.0005}><boxGeometry args={S(0.03, half - 0.04, 0.01)} /></mesh>);
+  }
+  // painted UP / DOWN on the flights, readable from above
+  const lab = (key, text, u, v, z, ro) => parts.push(
+    <mesh key={key} position={P(u, v, z)} rotation={[0, 0, along === 'x' ? (sgn > 0 ? -Math.PI / 2 : Math.PI / 2) : (sgn > 0 ? 0 : Math.PI)]} renderOrder={ro}>
+      <planeGeometry args={[half * 0.8, half * 0.4]} />
+      <meshBasicMaterial map={floorText(text, '#ffffff', +(half * 0.8).toFixed(2), +(half * 0.4).toFixed(2), 800)} transparent depthWrite={false} depthTest={ro >= 0} toneMapped={false} />
+    </mesh>);
+  lab('lu', 'UP ▲', u0 + run * 3.5, vUp, rise * 4 + 0.006, 0);
+  lab('ld', 'DOWN ▼', u0 + run * 2.5, vDn, -rise * 2 + 0.006, RO - 0.01);
+  // centre wall between the flights
+  parts.push(<mesh key="mid" position={P((u0 + len / 2) / 2, 0, zL / 2)} material={STAIR_MAT.cheek} castShadow><boxGeometry args={S(len / 2 - u0, wall, zL + 0.12)} /></mesh>);
+  // steel handrail on the up flight's open side; a guard rail round the well at floor level
+  const railH = 0.36, slope = Math.atan2(zL, uL - u0), L = Math.hypot(zL, uL - u0);
+  const rot = along === 'x' ? [0, -slope * sgn, 0] : [slope * sgn, 0, 0];
+  const vr = vUp - half / 2 + 0.03;
+  parts.push(<mesh key="ru" position={P((u0 + uL) / 2, vr, zL / 2 + railH)} rotation={rot} material={RAIL_STEEL}><boxGeometry args={S(L, 0.022, 0.022)} /></mesh>);
+  for (let i = 0; i <= n; i += 2) parts.push(<mesh key={'pu' + i} position={P(u0 + i * run, vr, rise * i + railH / 2)} material={RAIL_STEEL}><boxGeometry args={S(0.016, 0.016, railH)} /></mesh>);
+  const vg = vDn + half / 2 - 0.03;
+  parts.push(<mesh key="rg" position={P((u0 + len / 2) / 2, vg, railH)} material={RAIL_STEEL}><boxGeometry args={S(len / 2 - u0, 0.022, 0.022)} /></mesh>);
+  parts.push(<mesh key="rg2" position={P(len / 2 - 0.03, vDn, railH)} material={RAIL_STEEL}><boxGeometry args={S(0.022, half, 0.022)} /></mesh>);
+  for (let i = 0; i <= 4; i++) parts.push(<mesh key={'pg' + i} position={P(u0 + (i / 4) * (len / 2 - u0), vg, railH / 2)} material={RAIL_STEEL}><boxGeometry args={S(0.016, 0.016, railH)} /></mesh>);
   return (
     <group position={[s.x, s.y, 0]} onClick={click} {...hoverProps(setHov)}>
       {parts}
@@ -1058,9 +1080,12 @@ const PORTICO_MAT = {
   arrow: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }),
 };
 function EntranceGate({ e, onPick }) {
-  const out = useMemo(() => gateOutward(e), [e]);
-  const at = useMemo(() => gateSpot(e, out), [e, out]);
+  // facing set in the admin (degrees, 0 = outside is down the admin plan) wins over the automatic one
+  const out = useMemo(() => (e.rot == null ? gateOutward(e) : [Math.sin((e.rot * Math.PI) / 180), -Math.cos((e.rot * Math.PI) / 180)]), [e]);
+  const at = useMemo(() => (e.rot == null ? gateSpot(e, out) : [e.x, e.y]), [e, out]);
   const yaw = Math.atan2(out[1], out[0]) - Math.PI / 2;          // local +y = outside
+  // under a covered portico (the main entrance) there is no canopy of its own: the portico is the canopy
+  const covered = useMemo(() => outdoorItems.some((o) => o.floor === e.floor && o.kind === 'portico' && at[0] + out[0] * 0.9 > o.x0 && at[0] + out[0] * 0.9 < o.x1 && at[1] + out[1] * 0.9 > o.y0 && at[1] + out[1] * 0.9 < o.y1), [e, at, out]);
   const main = e.main || /main/i.test(e.name), emerg = e.exit || /emergency/i.test(e.name);
   const W = main ? 2.6 : e.exit ? 1.3 : 1.8, H = 1.0, F = 0.05;   // doorway width, door height, frame
   const depth = main ? 1.5 : e.exit ? 0.7 : 1.0, cw = W + (main ? 0.9 : 0.5), ch = H + 0.22;   // canopy
@@ -1086,6 +1111,7 @@ function EntranceGate({ e, onPick }) {
           <mesh position={[k * (W * 0.36 - W * 0.135), 0.02, H / 2]} material={GATE_MAT.steel}><boxGeometry args={[0.025, 0.03, H - 0.02]} /></mesh>
         </group>
       ))}
+      {!covered && <>
       {/* canopy: slab on two pillars at its outer corners, light strip underneath */}
       <mesh position={[0, depth / 2, ch + 0.05]} material={PORTICO_MAT.white} castShadow receiveShadow><boxGeometry args={[cw, depth + 0.1, 0.1]} /></mesh>
       <mesh position={[0, depth / 2, ch - 0.002]} rotation={[Math.PI, 0, 0]} material={PORTICO_MAT.soffit}><planeGeometry args={[cw - 0.06, depth]} /></mesh>
@@ -1099,6 +1125,11 @@ function EntranceGate({ e, onPick }) {
       {/* lit name fascia on the canopy's front edge (outside), EXIT sign over the door inside */}
       <mesh position={[0, depth + 0.06, ch + fasciaH / 2 - 0.02]} material={GATE_MAT.steel}><boxGeometry args={[cw, 0.04, fasciaH + 0.04]} /></mesh>
       <mesh position={[0, depth + 0.085, ch + fasciaH / 2 - 0.02]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.08, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
+      </>}
+      {covered && <>
+        <mesh position={[0, 0.03, H + 0.17]} material={GATE_MAT.steel}><boxGeometry args={[cw - 0.3, 0.04, fasciaH + 0.02]} /></mesh>
+        <mesh position={[0, 0.056, H + 0.17]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.38, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
+      </>}
       <mesh position={[0, -0.05, H + 0.16]} material={GATE_MAT.steel}><boxGeometry args={[W * 0.6, 0.03, W * 0.6 * 160 / 1024 + 0.02]} /></mesh>
       <mesh position={[0, -0.068, H + 0.16]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>
       {/* mat under the doors and a floor arrow pointing in (entrances) */}
@@ -1138,6 +1169,8 @@ function usePhotoTexture(url) {
 function PhotoPoint({ p, fp }) {
   const tex = usePhotoTexture(p.image);
   const [open, setOpen] = useState(false);
+  const [hov, setHov] = useState(false);       // name shown on hover / tap only, so it never piles onto other labels
+  const hp = hoverProps(setHov);
   const aspect = tex?.image ? tex.image.height / tex.image.width : 0.75;
   const yaw = Math.PI + p.rot;   // local +y faces the visitor: rot 0 faces down the admin plan (map -y)
   const B = 0.035;
@@ -1156,7 +1189,7 @@ function PhotoPoint({ p, fp }) {
     const R = Math.max(0.2, p.w / 2), base = 0.3, glassH = 0.55, crown = 0.14;
     const ph = glassH * 0.94, pw = Math.min(R * 1.7, ph / aspect);
     return (
-      <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle}>
+      <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle} {...hp}>
         <mesh position={[0, 0, base / 2]} rotation={[Math.PI / 2, 0, 0]} material={SHRINE_MAT.bronze} castShadow><cylinderGeometry args={[R, R * 1.03, base, 28]} /></mesh>
         <mesh position={[0, 0, base + glassH / 2]} rotation={[Math.PI / 2, 0, 0]} material={SHRINE_MAT.glass} renderOrder={2}><cylinderGeometry args={[R * 0.97, R * 0.97, glassH, 28, 1, true]} /></mesh>
         <mesh position={[0, 0, base + glassH + crown / 2]} rotation={[Math.PI / 2, 0, 0]} material={SHRINE_MAT.bronze} castShadow><cylinderGeometry args={[R, R, crown, 28]} /></mesh>
@@ -1164,7 +1197,7 @@ function PhotoPoint({ p, fp }) {
           <planeGeometry args={[pw, ph]} />{tex ? <meshBasicMaterial map={tex} toneMapped={false} /> : <meshStandardMaterial color="#3a3f47" />}
         </mesh>
         <mesh position={[0, R * 1.0, base + glassH + crown * 0.45]} material={SHRINE_MAT.brass}><boxGeometry args={[R * 0.9, 0.01, crown * 0.3]} /></mesh>
-        {!fp && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, base + glassH + crown + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
+        {!fp && hov && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, base + glassH + crown + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
         {pop}
       </group>
     );
@@ -1174,21 +1207,21 @@ function PhotoPoint({ p, fp }) {
     // panel, the photo, a gold ledge under it. elev = height of the ledge above the floor.
     const W = p.w, H = Math.min(W * aspect, 1.2), z0 = Math.max(0.6, p.elev || 0.95);
     return (
-      <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle}>
+      <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle} {...hp}>
         <mesh position={[0, -0.03, z0 + H / 2]} material={SHRINE_MAT.wood} castShadow><boxGeometry args={[W + 0.2, 0.05, H + 0.16]} /></mesh>
         <mesh position={[0, 0.0, z0 + H / 2]} rotation={[-Math.PI / 2, 0, Math.PI]}>
           <planeGeometry args={[W, H]} />{tex ? <meshBasicMaterial map={tex} toneMapped={false} /> : <meshStandardMaterial color="#d9dde3" />}
         </mesh>
         <mesh position={[0, 0.06, z0 - 0.02]} material={SHRINE_MAT.wood}><boxGeometry args={[W + 0.3, 0.16, 0.04]} /></mesh>
         <mesh position={[0, 0.14, z0 - 0.02]} material={SHRINE_MAT.brass}><boxGeometry args={[W + 0.3, 0.01, 0.045]} /></mesh>
-        {!fp && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.3]} style={tag('#6d3fbf')}>{p.title}</Html>}
+        {!fp && hov && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.3]} style={tag('#6d3fbf')}>{p.title}</Html>}
         {pop}
       </group>
     );
   }
   const W = p.w, H = Math.min(W * aspect, 1.1), z0 = p.style === 'wall' ? 0.12 + (p.elev || 0) : 0.3;
   return (
-    <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle}>
+    <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle} {...hp}>
       {p.style === 'frame' && [-1, 1].map((k) => (
         <mesh key={k} position={[k * W * 0.32, -0.05, z0 / 2]} material={PHOTO_MAT.frame}><boxGeometry args={[0.03, 0.03, z0 + 0.1]} /></mesh>
       ))}
@@ -1199,7 +1232,7 @@ function PhotoPoint({ p, fp }) {
         <planeGeometry args={[W, H]} />
         {tex ? <meshBasicMaterial map={tex} toneMapped={false} /> : <meshStandardMaterial color="#d9dde3" />}
       </mesh>
-      {!fp && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
+      {!fp && hov && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
       {pop}
     </group>
   );
@@ -1211,12 +1244,12 @@ const SHRINE_MAT = {
   wood: new THREE.MeshStandardMaterial({ color: '#3d1f17', roughness: 0.5 }),
 };
 
-function Restroom({ r, highlight }) {
+function Restroom({ r, highlight, sign = true }) {
   return (
     <group position={[r.x, r.y, 0]}>
       <mesh castShadow position={[0, 0, 0.3]}><boxGeometry args={[r.w, r.d, 0.6]} /><meshStandardMaterial color="#cfe3ee" roughness={0.8} /></mesh>
       <Halo r={1.2} on={highlight} />
-      <Sign kind="restroom" z={1.6} />
+      {sign && <Sign kind="restroom" z={1.6} />}
     </group>
   );
 }
@@ -1657,7 +1690,7 @@ function LiftExitDoors({ exit, phase }) {
 
 // The guide in the mall. `moving` = walking animation, otherwise standing.
 // While `phase === 'exit'` it walks out of the lift car `exitFrom` onto the path.
-function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, exitFrom = null, speed = 1, big = false }) {
+function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, exitFrom = null, speed = 1, big = false, quiet = false }) {
   const group = useRef();
   const rig = usePandaRig();
   const phaseStart = useRef(performance.now());
@@ -1689,7 +1722,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
   return (
     <group ref={group} visible={visible} renderOrder={ROUTE_ORDER + 20}>
       <PandaModel rig={rig} />
-      <Html center position={[0, 0, 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn ? 'block' : 'none' }}>
+      <Html center position={[0, 0, 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
           ? <div className="followMe" role="status"><span>Follow me</span><i aria-hidden="true">›››</i></div>
           : <div className="guideTag">🐼 Navi</div>}
@@ -1847,6 +1880,11 @@ const Scene = forwardRef(function Scene({
     ? { mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }, touches: { ONE: THREE.TOUCH.PAN, TWO: -1 } }
     : { mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }, touches: { ONE: free ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN, TWO: -1 } };
   const inOverview = cam?.mode === 'overview' && !top;
+  // Restrooms side by side (gents / ladies) share one sign, so the icons never pile up.
+  const restroomsHere = useMemo(() => {
+    const here = restrooms.filter((r) => r.floor === floor), shown = [];
+    return here.map((r) => { const sign = !shown.some((q) => Math.hypot(q.x - r.x, q.y - r.y) < 3.2); if (sign) shown.push(r); return { r, sign }; });
+  }, [floor]);
   const guidePose = cam?.mode === 'walk' || cam?.mode === 'exit' ? walkPose : cam?.mode === 'transit' ? stepGuidePose : (stepGuidePose || walkPose);
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
@@ -1860,7 +1898,7 @@ const Scene = forwardRef(function Scene({
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
       <PanLimit disabled={inCabin} />
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
-      {late && grounds && <Outdoor floor={floor} />}
+      {late && grounds && <Outdoor floor={floor} outside={outdoor} />}
       {late && grounds && <Fixtures floor={floor} kinds={['arch']} />}
 
       {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} />}
@@ -1876,7 +1914,7 @@ const Scene = forwardRef(function Scene({
       {parkingFloor && parking && <ParkingLayer floor={floor} parking={parking} selectedSlotId={selectedSlotId} savedSlotId={savedSlotId} onPickSlot={onPickSlot} />}
 
       <Fixtures floor={floor} />
-      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} />
+      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} noPick={outdoor} />
       <LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} />
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>
@@ -1885,7 +1923,7 @@ const Scene = forwardRef(function Scene({
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}
-      {!parkingFloor && restrooms.filter((r) => r.floor === floor).map((r) => <Restroom key={r.id} r={r} highlight={highlightType === 'restroom'} />)}
+      {!parkingFloor && restroomsHere.map(({ r, sign }) => <Restroom key={r.id} r={r} sign={sign} highlight={highlightType === 'restroom'} />)}
       </group>
 
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
@@ -1897,14 +1935,14 @@ const Scene = forwardRef(function Scene({
       {entrances.filter((e) => /main/i.test(e.name)).map((e, i) => {
         const o = { W: [-1.4, 0], E: [1.4, 0], S: [0, -1.4], N: [0, 1.4] }[e.side] || [0, 0];
         return (
-          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId ? 'block' : 'none', pointerEvents: 'none', background: '#2f80ff', color: '#fff', fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
+          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId && !outdoor ? 'block' : 'none', pointerEvents: 'none', background: '#2f80ff', color: '#fff', fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
             {e.name}
           </Html>
         );
       })}
 
       {events?.length > 0 && !navigating && !outdoor && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
-      <YouAreHere point={fp ? null : youAreHere} label={youLabel} />
+      <YouAreHere point={fp || outdoor ? null : youAreHere} label={youLabel} />
       {/* Keep the mascot mounted across walk/transit transitions. React 19 + drei
           <Html> can throw removeChild when this subtree is conditionally mounted
           while the Canvas scene is reconciling. Visibility is safer than unmounting. */}
@@ -1916,6 +1954,7 @@ const Scene = forwardRef(function Scene({
         exitFrom={liftExit?.core || null}
         big={top}
         visible={guideShown}
+        quiet={cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}
       />
       {navigating && !arrived && liftExit?.point && liftExit.floor === floor && !top && <LiftExitDoors exit={liftExit} phase={guidePhase} />}
       {inCabin && <LiftCabin from={liftTrip?.from} to={liftTrip?.to} phase={guidePhase} />}

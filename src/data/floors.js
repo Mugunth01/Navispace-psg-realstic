@@ -56,7 +56,8 @@ export const gardens = [];            // per floor: { id, floor, poly, x, y, w, 
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
 export const photoPoints = [];        // admin photo points: { id, floor, title, x, y, rot (rad), w, style, image }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
-export const roadLines = [];          // routable road centre lines (ground floor): { line: [[x,y]…], width }
+export const roadLines = [];
+export const outsideSegs = new Set();   // route segments along roads / to them: routed, but not drawn as corridor bands          // routable road centre lines (ground floor): { line: [[x,y]…], width }
 export const anchorPlaces = [];       // entrances and kiosks = starting points
 export const walkRects = [];          // corridor rectangles (map coords) per floor: { floor, x0, x1, y0, y1 }
 export const entrances = [];          // { floor, x, y, name, side }
@@ -166,10 +167,10 @@ export function configureLayout(db) {
   for (const f of floors) segs[f.id] = corridorLines(db.walkways.filter((w) => w.floor_id === f.id && !outsidePath(w)).map(rectOf));
   // Outside the blocks people walk along the roads: road centre lines join the ground-floor graph.
   // A corridor that runs onto a road joins it, and every entrance links its corridor to the nearest road.
-  roadLines.length = 0;
+  roadLines.length = 0; outsideSegs.clear();
   const G = (floors.find((f) => !f.block_id && f.level === 0) || floors[0] || {}).id;
   if (G) {
-    const inside = segs[G] ? [...segs[G]] : [], roadSet = new Set(), halfW = new Map();
+    const inside = segs[G] ? [...segs[G]] : [], roadSet = new Set(), halfW = new Map(), base = inside.length;
     segs[G] = inside;
     const roads = (db.outdoor || []).filter((x) => x.floor_id === G && (x.kind === 'road' || x.kind === 'driveway') && Array.isArray(x.points) && x.points.length > 1)
       .map((o) => ({ rs: (() => { const line = smoothLine(o.points.map(([x, z]) => [x, -z])).map((q) => [r3(q[0]), r3(q[1])]); roadLines.push({ line, width: o.width || 2.6 }); const a = []; for (let i = 1; i < line.length; i++) a.push([line[i - 1], line[i]]); return a; })(), width: o.width || 2.6 }));
@@ -207,6 +208,7 @@ export function configureLayout(db) {
         if (r.d > 0.01) segs[G].push([p, [r3(r.q[0]), r3(r.q[1])]]);
       }
     }
+    for (const sg of segs[G].slice(base)) outsideSegs.add(sg);
   }
   walkRects.length = 0; for (const w of db.walkways) walkRects.push({ floor: w.floor_id, kind: w.kind || 'corridor', name: w.name, ...rectOf(w) });
 
@@ -268,7 +270,7 @@ export function configureLayout(db) {
       main: !!p.is_main, direction: p.direction || 'both', photo: p.photo_url || '' });
     if (p.kind === 'entrance' || p.kind === 'exit') {
       const d = [[Math.abs(pt[0] - x0), 'W'], [Math.abs(pt[0] - x1), 'E'], [Math.abs(pt[1] - y0), 'S'], [Math.abs(pt[1] - y1), 'N']].sort((a, b) => a[0] - b[0])[0];
-      entrances.push({ id: p.code, floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en, side: d[1], exit: p.kind === 'exit', main: !!p.is_main, direction: p.direction || 'both', photo: p.photo_url || '' });
+      entrances.push({ id: p.code, floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en, side: d[1], exit: p.kind === 'exit', main: !!p.is_main, direction: p.direction || 'both', photo: p.photo_url || '', rot: p.rot ?? null });
       if (p.kind === 'exit') fireExits.push({ id: p.code, floor: p.floor_id, x: pt[0], y: pt[1], name: p.name_en });
     } else {
       kiosks.push({ id: p.code, floor: p.floor_id, x: pt[0], y: r3(pt[1] + WALK_HALF - 0.45), w: 0.9, d: 0.6 });

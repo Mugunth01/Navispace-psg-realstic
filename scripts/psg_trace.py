@@ -333,14 +333,14 @@ blocks = [dict(id='A', name_en='A Block – Super Speciality', name_ta='ஏ ப�
 # Campus entrance and the A Block entrance hall, in map units (1 = 2.5 m), from the site photos and
 # video (Dec 2026): the white PSG HOSPITALS / PSG IMSR arch on twin pillars, the avenue from it
 # straight up to the main portico, lawns either side; in the hall, the upper-floor balcony along the
-# north side (steel railing, glass PSG panels), the four founders' busts over the corridor opening and
+# four sides — above the pharmacy, the corridor opening, MRD and the entrance (steel railing, glass PSG panels), the four founders' busts over the corridor opening and
 # the Selva Ganapathi shrine to its left. All editable in the admin.
 campus = [
     dict(floor_id='G', kind='arch', name='Entrance arch', x=-11.2, z=41.0, w=8.2, d=1.4, meta=dict(title='PSG Hospitals', subtitle='PSG IMSR')),
     dict(floor_id='G', kind='road', name='Main avenue', x=-8.6, z=22.2, w=3.0, d=26.0, points=[[-7.08, 47.5], [-7.08, 35.0], [-7.08, 22.2]], width=3.0),
     dict(floor_id='G', kind='lawn', name='Avenue lawn', x=-14.5, z=25.0, w=5.6, d=14.0),
     dict(floor_id='G', kind='lawn', name='Avenue lawn', x=-4.9, z=25.0, w=5.6, d=14.0),
-    dict(floor_id='G', kind='balcony', name='Entrance hall balcony', x=-15.68, z=9.3, w=20.8, d=1.7, meta=dict(open='S', elev=1.35)),
+    dict(floor_id='G', kind='balcony', name='Entrance hall balcony', x=-19.3, z=9.3, w=24.5, d=6.97, meta=dict(sides='NSEW', depth=1.0, elev=1.35)),
 ]
 for o in campus: o.setdefault('points', None); o.setdefault('width', None); o.setdefault('meta', None)
 photos = [
@@ -348,7 +348,7 @@ photos = [
     dict(floor_id='G', title='PSG Founders', x=-7.08, z=10.95, rot=0, w=1.7, style='ledge', image_url='/assets/founders-busts.jpg', active=True, elev=0.68),
 ]
 
-seed = dict(blocks=blocks, settings=dict(hospital_name='PSG Hospitals – A Block', hospital_name_ta='பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்'),
+seed = dict(blocks=blocks, settings=dict(hospital_name='PSG Hospitals', hospital_name_ta='பி.எஸ்.ஜி மருத்துவமனை'),
             floors=[dict(id='G', level=0, block_id=None, name_en='Ground Floor', name_ta='தரைத்தளம்')],
             rooms=rooms, walkways=walkways, start_points=starts, outdoor=outdoor + campus, events=[], photo_points=photos)
 root = os.path.dirname(os.path.dirname(__file__))

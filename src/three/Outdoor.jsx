@@ -75,8 +75,8 @@ export function Plates({ floor, pal }) {
   const tile = useMemo(() => tileTexture(pal.floor, pal.grout, [1, 1]), [pal]);   // UVs are world units / 2.2: one tile per 5.5 m
   return (
     <group>
-      <mesh geometry={side} raycast={noRay}><meshStandardMaterial vertexColors roughness={0.9} /></mesh>
-      <mesh geometry={top} receiveShadow raycast={noRay}><meshStandardMaterial map={tile} roughness={0.35} metalness={0.05} /></mesh>
+      <mesh geometry={side} raycast={noRay} renderOrder={-3}><meshStandardMaterial vertexColors roughness={0.9} /></mesh>
+      <mesh geometry={top} receiveShadow raycast={noRay} renderOrder={-2}><meshStandardMaterial map={tile} roughness={0.35} metalness={0.05} /></mesh>
     </group>
   );
 }
@@ -183,7 +183,7 @@ function parkVehicles(b, o, m) {
   fill(small, twoPerRow, 0.85, 0.35, (k, px, py) => twoWheeler(b, px, py, ang, TWO_COL[Math.floor(rnd() * TWO_COL.length)], k === 'scooty'));
 }
 
-export function buildOutdoor(floor) {
+export function buildOutdoor(floor, outside = false) {
   const b = buf(), roofs = buf(), labels = [], arrows = [];
   // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
   // ramps (lifted a little so they sit on a building's floor slab).
@@ -273,6 +273,7 @@ export function buildOutdoor(floor) {
         // Paved drop-off under a canopy held on pillars; the canopy is translucent so routes stay visible.
         quad(b, x0, y0, x1, y1, -0.045, COL.pave);
         quad(b, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, -0.04, C('#e9e4d9'));
+        if (outside && /main/i.test(o.name || '')) break;   // the outside view draws the real double-height portico (Exterior)
         const nx = Math.max(2, Math.round(w / 3.2)), ny = Math.max(2, Math.round(d / 3.2));
         for (let i = 0; i < nx; i++) for (const yy of [y0 + 0.3, y1 - 0.3]) { const x = x0 + 0.3 + (i * (w - 0.6)) / (nx - 1); box(b, x - 0.16, yy - 0.16, x + 0.16, yy + 0.16, -0.05, 1.35, COL.pillar); }
         for (let j = 1; j < ny - 1; j++) for (const xx of [x0 + 0.3, x1 - 0.3]) { const y = y0 + 0.3 + (j * (d - 0.6)) / (ny - 1); box(b, xx - 0.16, y - 0.16, xx + 0.16, y + 0.16, -0.05, 1.35, COL.pillar); }
@@ -313,12 +314,12 @@ function Instances({ items, geometry, material, at }) {
 }
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 
-export function Outdoor({ floor }) {
-  const o = useMemo(() => buildOutdoor(floor), [floor]);
+export function Outdoor({ floor, outside = false }) {
+  const o = useMemo(() => buildOutdoor(floor, outside), [floor, outside]);
   useEffect(() => () => { o.ground.dispose(); o.roofs.dispose(); }, [o]);
   return (
     <group raycast={noRay}>
-      <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} />
+      <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} renderOrder={-4} />
       <mesh geometry={o.roofs} material={MAT.roof} raycast={noRay} renderOrder={4} />
       <Instances items={o.arrows} geometry={ARROW} material={MAT.arrow} at={arrowAt} />
       {o.labels.map((l, i) => (

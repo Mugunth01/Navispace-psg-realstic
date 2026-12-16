@@ -13,8 +13,8 @@
   }
  ],
  "settings": {
-  "hospital_name": "PSG Hospitals – A Block",
-  "hospital_name_ta": "பி.எஸ்.ஜி மருத்துவமனை – ஏ பிளாக்"
+  "hospital_name": "PSG Hospitals",
+  "hospital_name_ta": "பி.எஸ்.ஜி மருத்துவமனை"
  },
  "floors": [
   {
@@ -3730,12 +3730,13 @@
    "floor_id": "G",
    "kind": "balcony",
    "name": "Entrance hall balcony",
-   "x": -15.68,
+   "x": -19.3,
    "z": 9.3,
-   "w": 20.8,
-   "d": 1.7,
+   "w": 24.5,
+   "d": 6.97,
    "meta": {
-    "open": "S",
+    "sides": "NSEW",
+    "depth": 1.0,
     "elev": 1.35
    },
    "points": null,

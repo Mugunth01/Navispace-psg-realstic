@@ -4,7 +4,7 @@
 // water tanks and solar panels, and trees round the site (outside the building only).
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { plates, BOUNDS, blocks } from '../data/floors.js';
+import { plates, BOUNDS, blocks, outdoor } from '../data/floors.js';
 
 export const STOREY_H = 1.4;     // 3.5 m
 const STOREYS = 4;
@@ -41,32 +41,45 @@ const cladTex = () => canvasTex(256, 224, (g, W, H) => {
 
 // Pick the plate nearest the main portico as the silver "front block".
 function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
-// Narrow connectors (corridors across the courtyards, the lobby link, entrance links) are single-storey.
-function isLink(p) { return /link|walk|spine|entrance|stair|corridor end/i.test(p.name || '') || Math.min(p.x1 - p.x0, p.y1 - p.y0) < 2.2; }
 
 // The building block a plate belongs to (its centre inside the block's outline).
 const blockOf = (p) => blocks.find((b) => { const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2; return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1; }) || null;
 
 function buildShell(floor) {
-  const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4);
+  // Every wing of a block is the same height and the wings are closed up (a hair wider), so the
+  // block reads as ONE building with courtyards, not a row of separate boxes.
+  const G = 0.12;
+  const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4)
+    .map((p) => ({ ...p, x0: p.x0 - G, x1: p.x1 + G, y0: p.y0 - G, y1: p.y1 + G }));
   const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] };
   const BAY = 1.6;
-  const H = (p) => { const n = blockOf(p)?.storeys || STOREYS; return (isLink(p) ? 1 : isFrontBlock(p) ? Math.max(1, n - 1) : n) * STOREY_H; };
+  const H = (p) => (blockOf(p)?.storeys || STOREYS) * STOREY_H;
   const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
   for (const p of list) {
-    const b = isFrontBlock(p) || isLink(p) ? clad : brick, h = H(p);
+    const b = isFrontBlock(p) ? clad : brick, h = H(p);
     // four walls; a wall is skipped where it is buried inside a neighbouring block
     const walls = [
       [[p.x0, p.y0], [p.x1, p.y0], [0, -1]], [[p.x1, p.y1], [p.x0, p.y1], [0, 1]],
       [[p.x0, p.y1], [p.x0, p.y0], [-1, 0]], [[p.x1, p.y0], [p.x1, p.y1], [1, 0]],
     ];
     for (const [a, c, n] of walls) {
-      const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      const mid = [(a[0] + c[0]) / 2 + n[0] * 0.05, (a[1] + c[1]) / 2 + n[1] * 0.05];
-      if (inside(mid[0], mid[1], p)) continue;
-      const u1 = L / BAY, v1 = h / STOREY_H;
-      const P = [[a[0], a[1], 0], [c[0], c[1], 0], [c[0], c[1], h], [a[0], a[1], h]], U = [[0, 0], [u1, 0], [u1, v1], [0, v1]];
-      for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.uv.push(...U[k]); b.nor.push(n[0], n[1], 0); }
+      // a wall is drawn only where it is on the outside: pieces buried in a neighbouring wing are left out
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]), steps = Math.max(1, Math.ceil(L / 0.4)), v1 = h / STOREY_H;
+      const at = (t) => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
+      let run = null;
+      const flush = (t1) => {
+        if (run == null) return;
+        const A = at(run), Cc = at(t1), u0 = (run * L) / BAY, u1 = (t1 * L) / BAY;
+        const P = [[A[0], A[1], 0], [Cc[0], Cc[1], 0], [Cc[0], Cc[1], h], [A[0], A[1], h]], U = [[u0, 0], [u1, 0], [u1, v1], [u0, v1]];
+        for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.uv.push(...U[k]); b.nor.push(n[0], n[1], 0); }
+        run = null;
+      };
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps, m = at((i + 0.5) / steps);
+        const buried = inside(m[0] + n[0] * 0.05, m[1] + n[1] * 0.05, p);
+        if (buried) flush(t0); else if (run == null) run = t0;
+      }
+      flush(1);
     }
     const R = [[p.x0, p.y0, h], [p.x1, p.y0, h], [p.x1, p.y1, h], [p.x0, p.y1, h]];
     for (const k of [0, 1, 2, 0, 2, 3]) { roof.pos.push(...R[k]); roof.nor.push(0, 0, 1); }
@@ -87,12 +100,16 @@ function buildShell(floor) {
     if (i % 3 === 1) { props.push({ t: 'tank', x: cx + w * 0.3, y: cy + d * 0.15, z: h }); props.push({ t: 'tank', x: cx + w * 0.3 + 0.9, y: cy + d * 0.15, z: h }); }
     if (w > 6 && d > 3) props.push({ t: 'solar', x: cx + w * 0.05, y: cy - d * 0.15, z: h, w: Math.min(6, w * 0.4), d: Math.min(2.4, d * 0.35) });
   });
-  const front = list.filter(isFrontBlock).sort((a, c) => a.y0 - c.y0)[0] || null;
+  const front0 = list.filter(isFrontBlock).sort((a, c) => a.y0 - c.y0)[0] || null;
+  // with a main portico in front, the sign goes on the portico's (upper-floor) front face
+  const por = outdoor.find((o) => o.floor === floor && o.kind === 'portico' && /main/i.test(o.name || ''));
+  const front = front0 && por ? { ...front0, x0: por.x0, x1: por.x1, y0: por.y0 - 0.02 } : front0;
   // Name board for every block: on its front (silver) block if it has one, else on its southmost wall.
   const names = blocks.map((b) => {
-    const own = list.filter((p) => blockOf(p) === b && !isLink(p));
+    const own = list.filter((p) => blockOf(p) === b);
     if (!own.length) return null;
-    const face = own.find(isFrontBlock) || [...own].sort((a, c) => a.y0 - c.y0)[0];
+    const face0 = own.find(isFrontBlock) || [...own].sort((a, c) => a.y0 - c.y0)[0];
+    const face = isFrontBlock(face0) && front ? front : face0;
     const top = Math.max(...own.map(H));
     return { id: b.id, name: b.name, x: (face.x0 + face.x1) / 2, y: face.y0, h: H(face), w: face.x1 - face.x0, front: isFrontBlock(face),
       cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, top };
@@ -134,6 +151,83 @@ function signTex(text) {
     g.fillStyle = '#fff'; g.font = '800 92px Inter, system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText(text, 160, H / 2 + 4, W - 190);
   });
 }
+
+// The main entrance portico as it really is (site photo, Dec 2026): a double-height covered
+// forecourt under the front block. Square dark pillars on the open side, a coffered ceiling with
+// down-lights, a glass curtain wall at the back with the first-floor balcony (steel railing) seen
+// through it, and a light granite floor with warm bands. The upper floors carry on above.
+function cofferTex() {
+  return canvasTex(256, 256, (g, W, H) => {
+    g.fillStyle = '#efe7dd'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#c9a79a'; g.fillRect(0, 0, W, 26); g.fillRect(0, 0, 26, H);       // beams
+    g.fillStyle = '#e2d3c8'; g.fillRect(40, 40, W - 54, H - 54);
+    g.fillStyle = '#fff8e0'; g.beginPath(); g.arc(W / 2 + 6, H / 2 + 6, 14, 0, Math.PI * 2); g.fill();
+  });
+}
+function graniteTex() {
+  return canvasTex(256, 256, (g, W, H) => {
+    g.fillStyle = '#d6d4cf'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${90 + (i % 7) * 12},${90 + (i % 5) * 10},${95 + (i % 3) * 10},.18)`; g.fillRect((i * 97) % W, (i * 57) % H, 2, 2); }
+    g.strokeStyle = 'rgba(120,120,120,.35)'; g.lineWidth = 2; g.strokeRect(0, 0, W, H);
+  });
+}
+function MainPortico({ o, H, mats }) {
+  const { x0, x1, y0, y1 } = o, w = x1 - x0, d = y1 - y0;
+  // which edge touches the building (the back of the portico)
+  const onB = (x, y) => plates.some((p) => p.floor === o.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+  const back = onB((x0 + x1) / 2, y1 + 0.3) ? 'N' : onB((x0 + x1) / 2, y0 - 0.3) ? 'S' : onB(x0 - 0.3, (y0 + y1) / 2) ? 'W' : 'E';
+  const PH = Math.min(H - 0.4, STOREY_H * 2);
+  const tex = useMemo(() => {
+    const c = cofferTex(); c.repeat.set(w / 1.1, d / 1.1);
+    const g = graniteTex(); g.repeat.set(w / 1.6, d / 1.6);
+    return { c, g };
+  }, [w, d]);
+  useEffect(() => () => { tex.c.dispose(); tex.g.dispose(); }, [tex]);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // back wall line and the open front, in map coordinates
+  const horizBack = back === 'N' || back === 'S';
+  const by = back === 'N' ? y1 : y0, bx = back === 'E' ? x1 : x0;
+  const frontY = back === 'N' ? y0 : y1, frontX = back === 'E' ? x0 : x1;
+  const pillars = [];
+  const n = Math.max(2, Math.round((horizBack ? w : d) / 2.6));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const px = horizBack ? x0 + t * w : frontX, py = horizBack ? frontY : y0 + t * d;
+    pillars.push(<mesh key={'p' + i} position={[px, py, PH / 2]} material={PORT.pillar} castShadow><boxGeometry args={[0.36, 0.36, PH]} /></mesh>);
+  }
+  const L = horizBack ? w : d, mull = [];
+  for (let i = 0; i <= Math.round(L / 0.9); i++) {
+    const t = -L / 2 + (i * L) / Math.round(L / 0.9);
+    mull.push(<mesh key={'m' + i} position={horizBack ? [cx + t, by, PH / 2] : [bx, cy + t, PH / 2]} material={PORT.frame}><boxGeometry args={horizBack ? [0.04, 0.06, PH] : [0.06, 0.04, PH]} /></mesh>);
+  }
+  const off = back === 'N' ? -0.25 : back === 'S' ? 0.25 : back === 'E' ? -0.25 : 0.25;   // balcony just inside the glass
+  return (
+    <group raycast={() => null}>
+      <mesh position={[cx, cy, 0.012]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.g} roughness={0.25} metalness={0.05} /></mesh>
+      {[0.3, 0.62].map((f, i) => (
+        <mesh key={'band' + i} position={horizBack ? [cx, y0 + d * f, 0.016] : [x0 + w * f, cy, 0.016]}><planeGeometry args={horizBack ? [w, 0.12] : [0.12, d]} /><meshStandardMaterial color="#c79a5e" roughness={0.4} /></mesh>
+      ))}
+      {pillars}
+      {/* upper floors over the forecourt, with the coffered ceiling underneath */}
+      <mesh position={[cx, cy, (PH + H) / 2]} material={mats.clad} castShadow><boxGeometry args={[w, d, H - PH]} /></mesh>
+      <mesh position={[cx, cy, PH - 0.005]} rotation={[Math.PI, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.c} roughness={0.8} /></mesh>
+      {/* glass curtain wall at the back, first-floor balcony seen through it */}
+      <mesh position={horizBack ? [cx, by, PH / 2] : [bx, cy, PH / 2]} material={PORT.glass} renderOrder={2}><boxGeometry args={horizBack ? [L, 0.03, PH] : [0.03, L, PH]} /></mesh>
+      {mull}
+      <mesh position={horizBack ? [cx, by, STOREY_H] : [bx, cy, STOREY_H]} material={PORT.slab}><boxGeometry args={horizBack ? [L, 0.12, 0.1] : [0.12, L, 0.1]} /></mesh>
+      {[0.36, 0.22].map((z, i) => (
+        <mesh key={'rl' + i} position={horizBack ? [cx, by + off, STOREY_H + z] : [bx + off, cy, STOREY_H + z]} material={PORT.steel}><boxGeometry args={horizBack ? [L, 0.02, 0.02] : [0.02, L, 0.02]} /></mesh>
+      ))}
+    </group>
+  );
+}
+const PORT = {
+  pillar: new THREE.MeshStandardMaterial({ color: '#3a3d43', roughness: 0.45, metalness: 0.2 }),
+  frame: new THREE.MeshStandardMaterial({ color: '#2a2e35', roughness: 0.4, metalness: 0.5 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#53687a', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.4, depthWrite: false }),
+  slab: new THREE.MeshStandardMaterial({ color: '#4a1f16', roughness: 0.6 }),
+  steel: new THREE.MeshStandardMaterial({ color: '#c9cdd3', roughness: 0.25, metalness: 0.9 }),
+};
 
 // Simple, cheap trees: a trunk and two stacked crowns, as instanced meshes.
 function Trees({ pts }) {
@@ -201,6 +295,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
         </mesh>
       )}
       {shell.names.map((n) => <BlockName key={n.id} n={n} />)}
+      {outdoor.filter((o) => o.floor === floor && o.kind === 'portico' && /main/i.test(o.name || '')).map((o, i) => <MainPortico key={i} o={o} H={shell.H} mats={mats} />)}
       <Trees pts={trees} />
     </group>
   );

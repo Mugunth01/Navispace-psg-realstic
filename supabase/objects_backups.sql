@@ -29,3 +29,6 @@ drop policy if exists "backups admin read" on public.nav_backups;
 drop policy if exists "backups admin write" on public.nav_backups;
 create policy "backups admin read" on public.nav_backups for select using (public.is_admin());
 create policy "backups admin write" on public.nav_backups for all using (public.is_admin()) with check (public.is_admin());
+
+-- Facing of an entrance / exit gate set by hand in the admin (degrees; null = automatic).
+alter table public.nav_start_points add column if not exists rot double precision;

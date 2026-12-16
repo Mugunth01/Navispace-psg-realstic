@@ -449,7 +449,7 @@ function Furniture({ rooms, floor }) {
   return <instancedMesh key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
 }
 
-export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true }) {
+export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true, noPick = false }) {
   const wallColor = theme === 'light' ? '#fbfaf7' : '#f4f1ea';
   const built = useMemo(() => buildRooms(stores, wallColor), [stores, wallColor]);
   useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick, built.doors]) g.dispose(); }, [built]);
@@ -479,7 +479,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
         </mesh>
       )}
       {late && <Furniture rooms={built.rooms} floor={stores[0]?.floor} />}
-      <mesh geometry={built.pick} material={mats.pick}
+      <mesh geometry={built.pick} material={mats.pick} raycast={noPick ? noRay : THREE.Mesh.prototype.raycast}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}
         onPointerMove={(e) => { e.stopPropagation(); document.body.style.cursor = roomAt(e) ? 'pointer' : 'auto'; }}
         onPointerOut={() => { document.body.style.cursor = 'auto'; }} />

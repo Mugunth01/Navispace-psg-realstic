@@ -45,37 +45,50 @@ function psgPanel() {
   return psgTex;
 }
 
-// Balcony / mezzanine edge: a gallery floor at upper-floor height whose open side (meta.open,
-// N/S/E/W on the admin plan; default S) has the railing. The deck is see-through so the rooms
-// below stay readable from above.
+// Balcony / upper gallery round a double-height hall: a gallery floor at upper-floor height along
+// each chosen side of the outline (meta.sides, default all four: "NSEW" on the admin plan) with
+// meta.depth (units) of floor, a dark-wood fascia and granite band on its inner edge, and a steel
+// railing with glass PSG panels along that edge. The middle stays open. The gallery floor is
+// see-through so the rooms below stay readable from above.
 function Balcony({ o }) {
-  const E = (o.meta?.elev ?? 1.35), open = o.meta?.open || 'S';
-  const w = o.x1 - o.x0, d = o.y1 - o.y0, cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
-  // edge along x (open N/S) or along y (open E/W); admin S = map -y
-  const horiz = open === 'N' || open === 'S';
-  const L = horiz ? w : d, sgn = open === 'S' || open === 'W' ? -1 : 1;
-  const edge = horiz ? [cx, sgn > 0 ? o.y1 : o.y0] : [sgn > 0 ? o.x1 : o.x0, cy];
-  const R = (u, v, z) => (horiz ? [edge[0] + u, edge[1] + v, z] : [edge[0] + v, edge[1] + u, z]);
-  const S = (su, sv, sz) => (horiz ? [su, sv, sz] : [sv, su, sz]);
+  const E = o.meta?.elev ?? 1.35, D = Math.max(0.3, o.meta?.depth ?? 1.0);
+  const sides = String(o.meta?.sides ?? (o.meta?.open ? o.meta.open : 'NSEW')).toUpperCase();
   const tex = useMemo(() => psgPanel(), []);
-  const parts = [];
-  const RH = 0.4, n = Math.max(2, Math.round(L / 0.55));
-  parts.push(<mesh key="deck" position={[cx, cy, E - 0.04]} material={MAT.deck} renderOrder={2}><boxGeometry args={[w, d, 0.04]} /></mesh>);
-  parts.push(<mesh key="fascia" position={R(0, sgn * -0.04, E - 0.1)} material={MAT.wood} castShadow><boxGeometry args={S(L, 0.1, 0.16)} /></mesh>);
-  parts.push(<mesh key="band" position={R(0, sgn * 0.005, E - 0.2)} material={MAT.granite}><boxGeometry args={S(L, 0.12, 0.05)} /></mesh>);
-  for (const z of [RH, RH * 0.66, RH * 0.36]) parts.push(<mesh key={'rail' + z} position={R(0, 0, E + z)} material={MAT.steel}><boxGeometry args={S(L, 0.018, 0.018)} /></mesh>);
-  for (let i = 0; i <= n; i++) {
-    const u = -L / 2 + (i * L) / n;
-    parts.push(<mesh key={'post' + i} position={R(u, 0, E + RH / 2)} material={MAT.steel}><boxGeometry args={S(0.02, 0.02, RH)} /></mesh>);
-  }
-  // glass panels with the PSG mark in every other bay, behind the rails
-  for (let i = 0; i < n; i += 2) {
-    const u = -L / 2 + ((i + 0.5) * L) / n, pw = (L / n) * 0.92;
-    parts.push(
-      <mesh key={'glass' + i} position={R(u, sgn * -0.03, E + RH * 0.72)} rotation={horiz ? [Math.PI / 2, sgn > 0 ? Math.PI : 0, 0] : [Math.PI / 2, sgn > 0 ? Math.PI / 2 : -Math.PI / 2, 0]} renderOrder={3}>
-        <planeGeometry args={[pw, pw * 0.25]} /><meshBasicMaterial map={tex} transparent opacity={0.85} side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>,
-    );
+  const x0 = o.x0, x1 = o.x1, y0 = o.y0, y1 = o.y1;
+  // admin N = top of the plan = map +y (y1); S = y0; W = x0; E = x1
+  const has = (k) => sides.includes(k);
+  const ix0 = has('W') ? x0 + D : x0, ix1 = has('E') ? x1 - D : x1, iy0 = has('S') ? y0 + D : y0, iy1 = has('N') ? y1 - D : y1;
+  const bands = [];
+  if (has('S')) bands.push({ k: 'S', r: [x0, y0, x1, y0 + D], edge: [[ix0, iy0], [ix1, iy0]], out: [0, 1] });
+  if (has('N')) bands.push({ k: 'N', r: [x0, y1 - D, x1, y1], edge: [[ix0, iy1], [ix1, iy1]], out: [0, -1] });
+  if (has('W')) bands.push({ k: 'W', r: [x0, iy0, x0 + D, iy1], edge: [[ix0, iy0], [ix0, iy1]], out: [1, 0] });
+  if (has('E')) bands.push({ k: 'E', r: [x1 - D, iy0, x1, iy1], edge: [[ix1, iy0], [ix1, iy1]], out: [-1, 0] });
+  const parts = [], RH = 0.4;
+  for (const b of bands) {
+    const [a0, b0, a1, b1] = b.r;
+    parts.push(<mesh key={'deck' + b.k} position={[(a0 + a1) / 2, (b0 + b1) / 2, E - 0.04]} material={MAT.deck} renderOrder={2}><boxGeometry args={[a1 - a0, b1 - b0, 0.04]} /></mesh>);
+    const [[ex0, ey0], [ex1, ey1]] = b.edge, horiz = ey0 === ey1, L = horiz ? ex1 - ex0 : ey1 - ey0;
+    if (L <= 0.05) continue;
+    const cx = (ex0 + ex1) / 2, cy = (ey0 + ey1) / 2, S = (u, v, w) => (horiz ? [u, v, w] : [v, u, w]);
+    // fascia sits just inside the gallery edge, facing the open hall
+    parts.push(<mesh key={'fa' + b.k} position={[cx - b.out[0] * 0.05, cy - b.out[1] * 0.05, E - 0.1]} material={MAT.wood} castShadow><boxGeometry args={S(L, 0.1, 0.16)} /></mesh>);
+    parts.push(<mesh key={'gr' + b.k} position={[cx, cy, E - 0.2]} material={MAT.granite}><boxGeometry args={S(L, 0.12, 0.05)} /></mesh>);
+    for (const z of [RH, RH * 0.66, RH * 0.36]) parts.push(<mesh key={'r' + b.k + z} position={[cx, cy, E + z]} material={MAT.steel}><boxGeometry args={S(L, 0.018, 0.018)} /></mesh>);
+    const n = Math.max(2, Math.round(L / 0.55));
+    for (let i = 0; i <= n; i++) {
+      const t = -L / 2 + (i * L) / n;
+      parts.push(<mesh key={'p' + b.k + i} position={horiz ? [cx + t, cy, E + RH / 2] : [cx, cy + t, E + RH / 2]} material={MAT.steel}><boxGeometry args={[0.02, 0.02, RH]} /></mesh>);
+    }
+    // glass panels with the PSG mark in every other bay, facing the hall
+    const rot = horiz ? [Math.PI / 2, b.out[1] > 0 ? Math.PI : 0, 0] : [Math.PI / 2, b.out[0] > 0 ? Math.PI / 2 : -Math.PI / 2, 0];
+    for (let i = 0; i < n; i += 2) {
+      const t = -L / 2 + ((i + 0.5) * L) / n, pw = (L / n) * 0.92;
+      parts.push(
+        <mesh key={'g' + b.k + i} position={horiz ? [cx + t, cy - b.out[1] * 0.03, E + RH * 0.72] : [cx - b.out[0] * 0.03, cy + t, E + RH * 0.72]} rotation={rot} renderOrder={3}>
+          <planeGeometry args={[pw, pw * 0.25]} /><meshBasicMaterial map={tex} transparent opacity={0.85} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>,
+      );
+    }
   }
   return <group raycast={noRay}>{parts}</group>;
 }

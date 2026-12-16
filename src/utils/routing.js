@@ -200,7 +200,7 @@ export const coreWithDoor = (c) => ({ ...c, door: c.at });
 // a phone has no "north" on screen). `landmark(point)` may return a nearby
 // store name to anchor a turn ("Turn left at Zenith Bazaar").
 // ---------------------------------------------------------------------------
-export function turnByTurn(full, destName, M = 2.6, landmark = () => null) {
+export function turnByTurn(full, destName, M = 2.6, landmark = () => null, done = null) {
   if (!full || full.length < 2) return [];
   const doorSide = doorLinkSide(full), route = trimDoorLink(full);
   const legs = [];
@@ -230,7 +230,14 @@ export function turnByTurn(full, destName, M = 2.6, landmark = () => null) {
     return `Keep ${side}${lm ? ` past ${lm}` : ''} for ${m} m`;
   });
   steps.push(doorSide ? `Arrive: ${destName} is on your ${doorSide}` : `Arrive at ${destName}`);
-  return steps;
+  if (done == null) return steps;
+  // Live: drop the legs already walked; the leg being walked shows the metres left on it.
+  let end = 0, k = 0;
+  for (; k < merged.length; k++) { end += merged[k].len; if (end > done + 1e-6) break; }
+  if (k >= merged.length) return [steps[steps.length - 1]];
+  const left = Math.max(1, Math.round((end - done) * M));
+  const now = k === 0 ? steps[0].replace(/\d+ m$/, `${left} m`) : `${merged[k].bend > 0.5 ? 'Follow the corridor' : 'Walk straight'} for ${left} m`;
+  return [now, ...steps.slice(k + 1)];
 }
 
 // Closest point on any walkway of this floor — used to give admin blocks a spur.

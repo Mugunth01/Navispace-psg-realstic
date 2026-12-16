@@ -250,3 +250,34 @@ details.adv>*:not(summary){margin-bottom:10px}
 .field.inl input { width: 90px; }
 .bkrow td { vertical-align: middle; }
 .bkrow .bkbtns { display: flex; gap: 6px; justify-content: flex-end; }
+.p-outhit { fill: transparent; stroke: transparent; cursor: move; }
+.p-outhit:hover { stroke: #2f80ff; stroke-width: .12; stroke-dasharray: .3 .2; }
+.p-photohit { fill: rgba(124, 58, 237, .18); stroke: #7c3aed; stroke-width: .12; cursor: move; }
+.p-photohit.p-sel { stroke: #2F80FF; stroke-width: .2; fill: rgba(47, 128, 255, .15); }
+.p-photoimg { pointer-events: none; }
+.p-gatedir { stroke: #0e9f4f; stroke-width: .14; marker-end: none; stroke-linecap: round; pointer-events: none; }
+.p-gate { stroke: #1f2937; stroke-width: .16; stroke-linecap: round; pointer-events: none; }
+.p-balconyin { fill: #fff; fill-opacity: .55; stroke: #4a1f16; stroke-width: .05; stroke-dasharray: .25 .15; pointer-events: none; }
+.sidepick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 10px; }
+.sidebtn { border: 1px solid #cfd6e0; background: #fff; border-radius: 8px; padding: 7px; font: 600 12px Inter, system-ui, sans-serif; cursor: pointer; }
+.sidebtn.on { background: #2f80ff; border-color: #2f80ff; color: #fff; }
+.p-balcony { fill: rgba(122, 74, 53, .28); stroke: #4a1f16; stroke-width: .06; stroke-dasharray: .3 .15; cursor: move; }
+.p-balcony.p-sel { stroke: #2F80FF; stroke-width: .14; fill: rgba(47,128,255,.2); }
+.p-wall { cursor: move; }
+/* red-team fixes: hint never takes clicks; toasts sit above it; collapsible tray; narrow screens */
+.planhint { pointer-events: none; max-width: calc(100% - 24px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast { bottom: 58px; }
+.trayhead { grid-template-columns: 1fr auto; }
+.trayhead small { grid-column: 1 / -1; }
+.traymin { border: 0; background: #eef2f7; border-radius: 7px; font: 700 12px Inter, system-ui, sans-serif; padding: 3px 8px; cursor: pointer; }
+.tray.min { width: auto; }
+.tray.min .traylist, .tray.min .trayhead small, .tray.min .trayhead b { display: none; }
+.tray.min .trayhead { padding: 6px; border: 0; }
+@media (max-width: 760px) {
+  .abar { flex-wrap: wrap; row-gap: 6px; }
+  .abar .mode { order: 9; width: 100%; overflow-x: auto; white-space: nowrap; }
+  .amain { display: flex; flex-direction: column; }
+  .amain .planwrap { flex: 1 1 55vh; min-height: 55vh; }
+  .amain .insp { flex: 0 0 auto; max-height: 40vh; overflow: auto; border-left: 0; border-top: 1px solid var(--line); }
+  .tray { width: 200px; }
+}
