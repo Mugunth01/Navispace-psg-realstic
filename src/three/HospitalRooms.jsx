@@ -114,6 +114,38 @@ function woodDoorTexture() {
   return doorTex;
 }
 
+// A stall / counter booth like the pharmacy Return Counter: dark-brown aluminium frame, cream
+// panels below, clear glass above, a counter shelf and a service window on the door side, the door
+// beside it, and the name on a sign over the front.
+const STALL_FRAME = new THREE.Color('#3a2219'), STALL_PANEL = new THREE.Color('#efe6d4'), STALL_SHELF = new THREE.Color('#b98a5c');
+function stallBooth(solid, glass, signs, r) {
+  const { d, x0, x1, y0, y1 } = r, H = ROOM_WALL_H * 0.92, P = 0.42, F = 0.035, T = 0.05;
+  pushQuad(solid, x0, y0, x1, y1, 0.015, new THREE.Color('#d9d2c4'));
+  const ds = doorSide({ ...r, door: d.door }) || { side: 'S', t: (x0 + x1) / 2 };
+  const sides = { S: { horiz: true, at: y0 + T / 2, a: x0, b: x1, out: -1 }, N: { horiz: true, at: y1 - T / 2, a: x0, b: x1, out: 1 },
+    W: { horiz: false, at: x0 + T / 2, a: y0, b: y1, out: -1 }, E: { horiz: false, at: x1 - T / 2, a: y0, b: y1, out: 1 } };
+  const box = (b, h, at, m, z, L, th, hz, c, top) => (h ? pushBox(b, m, at, z, L, th, hz, c, top) : pushBox(b, at, m, z, th, L, hz, c, top));
+  for (const [k, sd] of Object.entries(sides)) {
+    const front = k === ds.side, L = sd.b - sd.a, m = (sd.a + sd.b) / 2;
+    const door = front ? Math.max(sd.a + 0.3, Math.min(sd.b - 0.3, ds.t)) : null;
+    // panels below, glass above, split by the door (a full-height glass door in the frame)
+    const parts = door == null ? [[sd.a, sd.b]] : [[sd.a, door - 0.25], [door + 0.25, sd.b]].filter(([p, q]) => q - p > 0.05);
+    for (const [p, q] of parts) {
+      box(solid, sd.horiz, sd.at, (p + q) / 2, P / 2, q - p, T, P, STALL_PANEL);
+      box(glass, sd.horiz, sd.at, (p + q) / 2, (P + H) / 2, q - p, T * 0.5, H - P);
+      for (const e of [p, q]) box(solid, sd.horiz, sd.at, e, H / 2, F, T * 1.3, H, STALL_FRAME);
+      box(solid, sd.horiz, sd.at, (p + q) / 2, P, q - p, T * 1.3, F, STALL_FRAME);
+      if (front) box(solid, sd.horiz, sd.at + sd.out * 0.09, (p + q) / 2, P + 0.012, q - p, 0.16, 0.024, STALL_SHELF);   // counter shelf
+    }
+    if (door != null) {
+      box(glass, sd.horiz, sd.at, door, H * 0.42, 0.46, T * 0.4, H * 0.84);
+      box(solid, sd.horiz, sd.at, door, H * 0.42, 0.46, T * 0.45, 0.02, STALL_FRAME);
+    }
+    box(solid, sd.horiz, sd.at, m, H - 0.03, L, T * 1.4, 0.06, STALL_FRAME);              // top rail
+    if (front) signs.push({ name: d.name || '', horiz: sd.horiz, at: sd.at + sd.out * (T * 0.7 + 0.012), t: m, out: sd.out, w: Math.min(1.3, Math.max(0.7, L * 0.7)) });
+  }
+}
+
 export function buildRooms(stores, wallColor) {
   const solid = newBuf(), glass = newBuf(), pick = newBuf(), doorQ = newBuf(), owner = [], signs = [];
   const wall = new THREE.Color(wallColor), cap = new THREE.Color(wallColor).multiplyScalar(0.86);
@@ -139,6 +171,7 @@ export function buildRooms(stores, wallColor) {
       owner.push(idx);
       return;
     }
+    if (d.categoryId === 'stall') { stallBooth(solid, glass, signs, r); pushQuad(pick, x0, y0, x1, y1, ROOM_WALL_H, null); owner.push(idx); return; }
     pushQuad(solid, x0, y0, x1, y1, 0.015, tint(cat, 0.5));
     const ds = doorSide({ ...r, door: d.door });
     const H = ROOM_WALL_H, T = WALL_T, h2 = T / 2;

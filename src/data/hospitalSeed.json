@@ -3661,8 +3661,112 @@
    "z": -5.08,
    "w": 1.84,
    "d": 3.44
+  },
+  {
+   "floor_id": "G",
+   "kind": "arch",
+   "name": "Entrance arch",
+   "x": -11.2,
+   "z": 41.0,
+   "w": 8.2,
+   "d": 1.4,
+   "meta": {
+    "title": "PSG Hospitals",
+    "subtitle": "PSG IMSR"
+   },
+   "points": null,
+   "width": null
+  },
+  {
+   "floor_id": "G",
+   "kind": "road",
+   "name": "Main avenue",
+   "x": -8.6,
+   "z": 22.2,
+   "w": 3.0,
+   "d": 26.0,
+   "points": [
+    [
+     -7.08,
+     47.5
+    ],
+    [
+     -7.08,
+     35.0
+    ],
+    [
+     -7.08,
+     22.2
+    ]
+   ],
+   "width": 3.0,
+   "meta": null
+  },
+  {
+   "floor_id": "G",
+   "kind": "lawn",
+   "name": "Avenue lawn",
+   "x": -14.5,
+   "z": 25.0,
+   "w": 5.6,
+   "d": 14.0,
+   "points": null,
+   "width": null,
+   "meta": null
+  },
+  {
+   "floor_id": "G",
+   "kind": "lawn",
+   "name": "Avenue lawn",
+   "x": -4.9,
+   "z": 25.0,
+   "w": 5.6,
+   "d": 14.0,
+   "points": null,
+   "width": null,
+   "meta": null
+  },
+  {
+   "floor_id": "G",
+   "kind": "balcony",
+   "name": "Entrance hall balcony",
+   "x": -15.68,
+   "z": 9.3,
+   "w": 20.8,
+   "d": 1.7,
+   "meta": {
+    "open": "S",
+    "elev": 1.35
+   },
+   "points": null,
+   "width": null
   }
  ],
  "events": [],
- "photo_points": []
+ "photo_points": [
+  {
+   "floor_id": "G",
+   "title": "Selva Ganapathi",
+   "x": -9.45,
+   "z": 11.3,
+   "rot": 0,
+   "w": 0.5,
+   "style": "shrine",
+   "image_url": "/assets/selva-ganapathi.jpg",
+   "active": true,
+   "elev": 0
+  },
+  {
+   "floor_id": "G",
+   "title": "PSG Founders",
+   "x": -7.08,
+   "z": 10.95,
+   "rot": 0,
+   "w": 1.7,
+   "style": "ledge",
+   "image_url": "/assets/founders-busts.jpg",
+   "active": true,
+   "elev": 0.68
+  }
+ ]
 }

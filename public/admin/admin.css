@@ -225,3 +225,28 @@ details.adv>*:not(summary){margin-bottom:10px}
 .card2{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
 .card2 b{font-size:14px}
 @media (max-width:980px){.crumbcur{max-width:160px}.amain{grid-template-columns:1fr 320px}}
+
+/* placement tray: new items wait here until dragged onto the plan */
+.planwrap { position: relative; }
+.tray { position: absolute; left: 12px; top: 12px; width: 236px; max-height: calc(100% - 70px); overflow: auto; background: #fff; border: 1px solid #d9dee6; border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 23, 42, .16); z-index: 6; }
+.trayhead { padding: 10px 12px 8px; border-bottom: 1px solid #eef1f5; display: grid; gap: 2px; }
+.trayhead b { font-size: 13px; }
+.trayhead small { color: #6b7686; font-size: 11px; }
+.traylist { list-style: none; margin: 0; padding: 6px; display: grid; gap: 6px; }
+.traylist li { display: grid; grid-template-columns: 30px 1fr auto auto; align-items: center; gap: 6px; padding: 7px 8px; border: 1px dashed #b9c4d3; border-radius: 9px; background: #f8fafc; cursor: grab; touch-action: none; user-select: none; }
+.traylist li:hover { border-color: #2f80ff; background: #eef5ff; }
+.traylist .ti { font-size: 18px; text-align: center; }
+.traylist .tn { font-size: 12.5px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.traylist .tn small { display: block; font-weight: 400; color: #6b7686; font-size: 11px; }
+.traylist button { border: 0; background: none; font-size: 15px; cursor: pointer; color: #4b5563; padding: 2px 4px; border-radius: 6px; }
+.traylist button:hover { background: #e2e8f0; }
+.trayghost { position: fixed; z-index: 50; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: #2f80ff; color: #fff; font: 600 12px Inter, system-ui, sans-serif; box-shadow: 0 6px 18px rgba(47, 128, 255, .35); transform: translate(-50%, -120%); }
+.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.p-wall { fill: #8b8478; stroke: #4b463e; stroke-width: .04; }
+.p-balcony { fill: rgba(122, 74, 53, .18); stroke: #4a1f16; stroke-width: .06; stroke-dasharray: .3 .15; }
+.p-arch { fill: #ffffff; stroke: #1f2f6b; stroke-width: .08; }
+.bkTools { flex-wrap: wrap; align-items: end; gap: 10px; }
+.field.inl { margin: 0; }
+.field.inl input { width: 90px; }
+.bkrow td { vertical-align: middle; }
+.bkrow .bkbtns { display: flex; gap: 6px; justify-content: flex-end; }

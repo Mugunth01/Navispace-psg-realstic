@@ -28,6 +28,7 @@ export const CATEGORIES = {
   pharmacy: { color: '#a8dba0', label: 'Pharmacy' },
   inpatient: { color: '#c9b3ea', label: 'Day care & wards' },
   amenities: { color: '#eed9a6', label: 'Amenities' },
+  stall: { color: '#d8c3a5', label: 'Stalls & counters' },
   unit: { color: '#d9dce1', label: 'Room' },
   custom: { color: '#9cc7e6', label: 'Custom room' },
 };
@@ -275,8 +276,8 @@ export function configureLayout(db) {
   }
   plates.length = 0; outdoor.length = 0;
   for (const o of db.outdoor || []) (o.kind === 'plate' ? plates : outdoor).push({ floor: o.floor_id, kind: o.kind, name: o.name, ...rectOf(o),
-    pts: Array.isArray(o.points) && o.points.length > 1 ? o.points.map(([x, z]) => [x, -z]) : null, width: o.width || null });
+    pts: Array.isArray(o.points) && o.points.length > 1 ? o.points.map(([x, z]) => [x, -z]) : null, width: o.width || null, meta: o.meta || null });
   photoPoints.length = 0;
-  for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '' });
+  for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '', elev: p.elev || 0 });
   DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;
 }

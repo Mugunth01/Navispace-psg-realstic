@@ -27,7 +27,7 @@ const P = (id) => model.placeById.get(id) || units.find((u) => u.name === id);
 const plan = (a, b) => planJourney({ start: P(a), dest: P(b), storesFor: (f) => model.unitsByFloor[f] });
 const len = (p) => p.reduce((n, q, i) => n + (i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
-it('makes the road routable', () => { expect(roadLines.length).toBe(1); });
+it('makes the roads routable (the seed avenue + the test road)', () => { expect(roadLines.length).toBe(2); });
 it('walks from a B Block room to an A Block room along the road', () => {
   const p = plan('Cardiology', 'Billing');
   expect(p.ok).toBe(true);

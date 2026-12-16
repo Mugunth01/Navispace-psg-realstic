@@ -119,6 +119,70 @@ function toRoad(b, x0, y0, x1, y1) {
   if (BOUNDS.maxY - y1 < near) roadRect(b, x0 + 0.4, y1, x1 - 0.4, BOUNDS.maxY + e + 0.1);
 }
 
+// ---- Parking area filled with the vehicles the admin asked for ---------------------------
+// Bays are laid in rows across the area (1 unit = 2.5 m): cars and ambulances take a 1 x 2 bay,
+// bikes and scooters a 0.36 x 0.8 bay in their own rows. Which bay gets which vehicle is shuffled
+// with a seed from the area's id, so it stays the same between visits.
+const CAR_COL = ['#f4f4f2', '#dfe2e7', '#c5c9d0', '#8d939c', '#1b1d22', '#1f3b7a', '#8c2a2a', '#e8e3d3'];
+const TWO_COL = ['#1b1d22', '#8c2a2a', '#1f3b7a', '#d9dce1', '#2c6e49', '#c0392b'];
+function seeded(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; }
+function car(b, x, y, ang, colour, amb) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const B = (u0, v0, u1, v1, z0, z1, col) => {       // box in the bay's frame (u across, v along), axis-aligned when ang is 0 / 90°
+    const P = (u, v) => [x + u * c - v * s, y + u * s + v * c];
+    const a = P(u0, v0), d2 = P(u1, v1);
+    box(b, Math.min(a[0], d2[0]), Math.min(a[1], d2[1]), Math.max(a[0], d2[0]), Math.max(a[1], d2[1]), z0, z1, col);
+  };
+  if (amb) {
+    B(-0.36, -0.82, 0.36, 0.82, 0.06, 0.62, C('#fbfbf8'));
+    B(-0.37, -0.1, 0.37, 0.1, 0.3, 0.4, C('#e5484d'));
+    B(-0.3, 0.6, 0.3, 0.8, 0.62, 0.7, C('#2f80ff'));
+    B(-0.32, 0.5, 0.32, 0.82, 0.36, 0.55, C('#26313d'));
+  } else {
+    B(-0.34, -0.78, 0.34, 0.78, 0.06, 0.3, C(colour));
+    B(-0.3, -0.42, 0.3, 0.38, 0.3, 0.52, C('#26313d'));
+    B(-0.28, -0.38, 0.28, 0.34, 0.52, 0.54, C(colour));
+  }
+  for (const [u, v] of [[-0.35, -0.5], [0.35, -0.5], [-0.35, 0.52], [0.35, 0.52]]) B(u - 0.03, v - 0.13, u + 0.03, v + 0.13, 0, 0.14, C('#111316'));
+}
+function twoWheeler(b, x, y, ang, colour, scooty) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const B = (u0, v0, u1, v1, z0, z1, col) => {
+    const P = (u, v) => [x + u * c - v * s, y + u * s + v * c];
+    const a = P(u0, v0), d2 = P(u1, v1);
+    box(b, Math.min(a[0], d2[0]), Math.min(a[1], d2[1]), Math.max(a[0], d2[0]), Math.max(a[1], d2[1]), z0, z1, col);
+  };
+  B(-0.035, -0.34, 0.035, -0.18, 0, 0.13, C('#111316')); B(-0.035, 0.2, 0.035, 0.36, 0, 0.13, C('#111316'));   // wheels
+  if (scooty) { B(-0.08, -0.26, 0.08, 0.16, 0.08, 0.24, C(colour)); B(-0.07, 0.16, 0.07, 0.26, 0.08, 0.36, C(colour)); }
+  else { B(-0.06, -0.22, 0.06, 0.24, 0.1, 0.22, C(colour)); B(-0.05, -0.24, 0.05, 0.02, 0.22, 0.27, C('#1b1d22')); }
+  B(-0.14, 0.24, 0.14, 0.27, 0.32, 0.35, C('#2a2d33'));                                                        // handlebar
+}
+function parkVehicles(b, o, m) {
+  const { x0, x1, y0, y1 } = o, w = x1 - x0, d = y1 - y0, horiz = w >= d;
+  const L = horiz ? w : d, D = horiz ? d : w, rnd = seeded(String(o.name || '') + L.toFixed(2) + D.toFixed(2));
+  const at = (u, v) => (horiz ? [x0 + u, y1 - v] : [x0 + v, y1 - u]);   // u along the long side, v across
+  const ang = horiz ? 0 : Math.PI / 2;
+  const big = [...Array(Math.round(m.car || 0)).fill('car'), ...Array(Math.round(m.ambulance || 0)).fill('amb')];
+  const small = [...Array(Math.round(m.bike || 0)).fill('bike'), ...Array(Math.round(m.scooty || 0)).fill('scooty')];
+  // rows across the area: car rows 2.0 deep, two-wheeler rows 0.9 deep, 0.25 aisle lines between
+  const carPerRow = Math.max(1, Math.floor((L - 0.2) / 1.05)), twoPerRow = Math.max(1, Math.floor((L - 0.2) / 0.42));
+  let v = 0.15;
+  const line = (vv) => { const [ax, ay] = at(0.05, vv), [bx, by] = at(L - 0.05, vv + 0.04); quad(b, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), -0.04, COL.line); };
+  // bays first (all of them, so empty bays show as painted slots), then vehicles in shuffled bays
+  const fill = (list, per, depth, gap, draw) => {
+    const rows = Math.ceil(list.length / per); const bays = [];
+    for (let r = 0; r < rows && v + depth <= D + 0.01; r++, v += depth + gap) {
+      for (let i = 0; i < per; i++) bays.push([0.1 + (i + 0.5) * ((L - 0.2) / per), v + depth / 2]);
+      for (let i = 0; i <= per; i++) { const u = 0.1 + i * ((L - 0.2) / per); const [ax, ay] = at(u - 0.02, v), [bx, by] = at(u + 0.02, v + depth * 0.85); quad(b, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), -0.04, COL.line); }
+      line(v + depth + gap / 2 - 0.02);
+    }
+    for (let i = bays.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bays[i], bays[j]] = [bays[j], bays[i]]; }
+    list.forEach((k, i) => { if (!bays[i]) return; const [px, py] = at(...bays[i]); draw(k, px, py); });
+  };
+  fill(big, carPerRow, 2.0, 0.9, (k, px, py) => car(b, px, py, ang, CAR_COL[Math.floor(rnd() * CAR_COL.length)], k === 'amb'));
+  fill(small, twoPerRow, 0.85, 0.35, (k, px, py) => twoWheeler(b, px, py, ang, TWO_COL[Math.floor(rnd() * TWO_COL.length)], k === 'scooty'));
+}
+
 export function buildOutdoor(floor) {
   const b = buf(), roofs = buf(), labels = [], arrows = [];
   // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
@@ -218,6 +282,8 @@ export function buildOutdoor(floor) {
       }
       case 'parking': {
         quad(b, x0, y0, x1, y1, -0.045, COL.asphalt);
+        const m = o.meta || {};
+        if (['car', 'ambulance', 'bike', 'scooty'].some((k) => m[k] > 0)) { parkVehicles(b, o, m); break; }
         if (horiz) for (let x = x0 + 0.1; x < x1; x += 1.05) quad(b, x, y0 + 0.1, x + 0.05, y0 + d * 0.45, -0.04, COL.line);
         labels.push({ text: 'PARKING', color: '#ffffff', x: cx, y: cy, w: Math.min(4, w * 0.5), d: 0.7, rot: horiz ? 0 : Math.PI / 2 });
         break;

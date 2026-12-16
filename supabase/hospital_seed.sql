@@ -246,3 +246,12 @@ insert into public.nav_outdoor (floor_id,kind,name,x,z,w,d) values
 ('G','plate','East wing',24.01,-21.48,17.15,16.99),
 ('G','plate','East courtyard walk',19.68,-6.49,6.49,1.51),
 ('G','plate','MDC north entrance',21.06,-5.08,1.84,3.44);
+insert into public.nav_outdoor (floor_id,kind,name,x,z,w,d,meta,points,width) values
+('G','arch','Entrance arch',-11.2,41.0,8.2,1.4,'{"title": "PSG Hospitals", "subtitle": "PSG IMSR"}'::jsonb,null,null),
+('G','road','Main avenue',-8.6,22.2,3.0,26.0,null,'[[-7.08, 47.5], [-7.08, 35.0], [-7.08, 22.2]]'::jsonb,3.0),
+('G','lawn','Avenue lawn',-14.5,25.0,5.6,14.0,null,null,null),
+('G','lawn','Avenue lawn',-4.9,25.0,5.6,14.0,null,null,null),
+('G','balcony','Entrance hall balcony',-15.68,9.3,20.8,1.7,'{"open": "S", "elev": 1.35}'::jsonb,null,null);
+insert into public.nav_photo_points (floor_id,title,x,z,rot,w,style,image_url,active,elev) values
+('G','Selva Ganapathi',-9.45,11.3,0,0.5,'shrine','/assets/selva-ganapathi.jpg',true,0),
+('G','PSG Founders',-7.08,10.95,0,1.7,'ledge','/assets/founders-busts.jpg',true,0.68);

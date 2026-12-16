@@ -14,7 +14,7 @@
     opd: { color: "#8fd0c4", en: "Outpatient (OPD)" }, diagnostics: { color: "#94bcee", en: "Diagnostics / lab" },
     emergency: { color: "#f2a9a2", en: "Emergency" }, services: { color: "#f6c47e", en: "Patient services / counters" },
     pharmacy: { color: "#a8dba0", en: "Pharmacy" }, inpatient: { color: "#c9b3ea", en: "Day care & wards" },
-    amenities: { color: "#eed9a6", en: "Amenities / events" }, restroom: { color: "#9ec9ea", en: "Restrooms" },
+    amenities: { color: "#eed9a6", en: "Amenities / events" }, stall: { color: "#d8c3a5", en: "Stall / counter booth" }, restroom: { color: "#9ec9ea", en: "Restrooms" },
     lift: { color: "#7d8894", en: "Lift" }, stairs: { color: "#f3b37a", en: "Staircase" },
     garden: { color: "#9cc98a", en: "Garden (not routed)" }, service: { color: "#cfd3d8", en: "Staff / service area (not routed)" },
   };
@@ -24,13 +24,13 @@
   const ROOM_COLS = ["code", "floor_id", "name_en", "name_ta", "category", "x", "z", "w", "d", "door_side", "door_pos", "door_width", "link_group", "keywords", "searchable", "room_no"];
   const WALK_COLS = ["floor_id", "name", "kind", "x", "z", "w", "d"];
   const START_COLS = ["code", "floor_id", "kind", "name_en", "name_ta", "x", "z", "direction", "is_main", "photo_url"];
-  const PHOTO_COLS = ["floor_id", "title", "x", "z", "rot", "w", "style", "image_url", "active"];
+  const PHOTO_COLS = ["floor_id", "title", "x", "z", "rot", "w", "style", "image_url", "active", "elev"];
   const BLOCK_COLS = ["name_en", "name_ta", "storeys", "x", "z", "w", "d", "sort"];
   const FLOOR_COLS = ["level", "block_id", "name_en", "name_ta"];
-  const OUT_COLS = ["floor_id", "kind", "name", "x", "z", "w", "d", "points", "width"];
+  const OUT_COLS = ["floor_id", "kind", "name", "x", "z", "w", "d", "points", "width", "meta"];
   const TABLES = { blocks: BLOCK_COLS, floors: FLOOR_COLS, rooms: ROOM_COLS, walkways: WALK_COLS, start_points: START_COLS, photo_points: PHOTO_COLS, outdoor: OUT_COLS };
   const START_KIND = { entrance: "Entrance", exit: "Fire / emergency exit", kiosk: "QR / You-are-here point" };
-  const PHOTO_STYLES = { frame: "Photo on a stand", wall: "Photo on the wall", shrine: "Shrine / statue (gold frame, wooden niche)" };
+  const PHOTO_STYLES = { frame: "Photo on a stand", wall: "Photo on the wall", shrine: "Shrine (round glass cabinet, photo inside)", ledge: "High on the wall / above a doorway (e.g. busts)" };
   const T = t => "nav_" + t;
 
   const svg = $("plan");
@@ -43,7 +43,8 @@
 
   const SQFT_PER_M2 = 10.7639, SQFT_PER_CENT = 435.6;
   const areaText = (w, d) => { const m2 = w * d * M * M, ft = m2 * SQFT_PER_M2; return `${Math.round(ft).toLocaleString("en-IN")} sq ft · ${(ft / SQFT_PER_CENT).toFixed(1)} cents · ${Math.round(m2).toLocaleString("en-IN")} m²`; };
-  const OUT_KINDS = { road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary" };
+  const OUT_KINDS = { road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary", arch: "Entrance arch", wall: "Wall", balcony: "Balcony / upper gallery" };
+  const INSIDE_KINDS = new Set(["wall", "balcony"]);   // outdoor-table items that belong inside a block
   const floorOrder = (a, b) => a.level - b.level || String(a.block_id || "").localeCompare(String(b.block_id || ""));
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
   /* ---------- geometry ---------- */
@@ -105,7 +106,8 @@
     const res = await Promise.all(["settings", "floors", "rooms", "walkways", "start_points", "outdoor"].map(t => A.sb.from(T(t)).select("*")));
     const bad = res.find(r => r.error); if (bad) { toast("Could not load: " + bad.error.message, true); return; }
     const [s, f, r, w, p, o] = res.map(x => x.data);
-    const [ph, bl] = await Promise.all([A.sb.from("nav_photo_points").select("*"), A.sb.from("nav_blocks").select("*")]);
+    const [ph, bl, bk] = await Promise.all([A.sb.from("nav_photo_points").select("*"), A.sb.from("nav_blocks").select("*"), A.sb.from("nav_backups").select("id").limit(1)]);
+    A.backupsReady = !bk.error;
     A.photosReady = !ph.error && Array.isArray(ph.data);
     A.blocksReady = !bl.error && Array.isArray(bl.data);
     A.data = { settings: s[0] || { id: 1, hospital_name: "", hospital_name_ta: "" }, blocks: A.blocksReady ? bl.data.sort((a, b) => (a.sort || 0) - (b.sort || 0)) : [], floors: f.sort(floorOrder), rooms: r, walkways: w,
@@ -175,7 +177,10 @@
       }
       if (c.settings) { const { error } = await A.sb.from(T("settings")).update({ hospital_name: A.data.settings.hospital_name, hospital_name_ta: A.data.settings.hospital_name_ta }).eq("id", 1); if (error) throw error; }
       const keep = A.sel; await load(); A.sel = keep && list(keep.type).some(x => x.id === keep.id) ? keep : null; renderPlan(); renderInsp();
-      toast("Saved. Visitors see the change the next time they open the map.");
+      const restored = A.restoring; A.restoring = null;
+      const counts = `${A.data.rooms.length} rooms · ${A.data.walkways.length} paths · ${A.data.start_points.length} points · ${A.data.outdoor.length} outside items`;
+      await makeBackup((restored ? `Restored from Backup ${restored} · ` : `${c.count} change${c.count > 1 ? "s" : ""} · `) + counts);
+      toast((restored ? `Backup ${restored} is live again. ` : "Saved. ") + "Visitors see the change the next time they open the map." + (A.tray.length ? ` ${A.tray.length} item${A.tray.length > 1 ? "s" : ""} still in the tray (not saved until placed).` : ""));
     } catch (err) {
       const m = String(err.message || err);
       toast(/row-level security/.test(m) ? "Save failed: you are no longer signed in as the admin. Sign out, sign in again, then save." : "Save failed: " + m, true);
@@ -187,11 +192,73 @@
   /* ---------- mode ---------- */
   function setMode(m) {
     A.mode = m;
-    for (const k of ["layout", "events", "qr"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
+    for (const k of ["layout", "events", "qr", "backups"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
     $("layoutTools").hidden = m !== "layout"; $("save").hidden = m !== "layout";
     if (m === "events") renderEvents();
     if (m === "qr") renderQr();
+    if (m === "backups") renderBackups();
+    renderTray();
   }
+  $("m-backups").addEventListener("click", () => setMode("backups"));
+
+  /* ---------- backups ----------
+     Every Save stores the whole layout as the next numbered backup (Backup 1, 2, 3 …); only the
+     newest `backup_keep` are kept (default 1, 0 = off). Any kept backup can be loaded back into the
+     map to check, or made live straight away (which is itself a Save, so it is backed up too). */
+  const snapTables = () => Object.fromEntries(Object.keys(TABLES).map(t => [t, A.data[t].map(x => Object.assign({ id: x.id }, pick(x, TABLES[t])))]));
+  async function makeBackup(note) {
+    if (!A.backupsReady) return;
+    const keep = Math.max(0, parseInt(A.data.settings.backup_keep ?? 1) || 0);
+    const { data: last } = await A.sb.from("nav_backups").select("n").order("n", { ascending: false }).limit(1);
+    const n = ((last && last[0] && last[0].n) || 0) + 1;
+    if (keep > 0) {
+      const snapshot = { settings: { hospital_name: A.data.settings.hospital_name, hospital_name_ta: A.data.settings.hospital_name_ta }, ...snapTables() };
+      const { error } = await A.sb.from("nav_backups").insert({ n, created_by: A.user?.email || "", note, snapshot });
+      if (error) { toast("Saved, but the backup could not be stored: " + error.message, true); return; }
+    }
+    await A.sb.from("nav_backups").delete().lte("n", n - keep);
+  }
+  async function renderBackups() {
+    $("bk-keep").value = A.data ? (A.data.settings.backup_keep ?? 1) : 1;
+    const body = $("bkbody");
+    if (!A.backupsReady) { body.innerHTML = '<tr><td colspan="5">Backups are not set up in the database yet (run supabase/objects_backups.sql).</td></tr>'; return; }
+    body.innerHTML = '<tr><td colspan="5">Loading…</td></tr>';
+    const { data, error } = await A.sb.from("nav_backups").select("id,n,created_at,created_by,note").order("n", { ascending: false });
+    if (error) { body.innerHTML = `<tr><td colspan="5">${esc(error.message)}</td></tr>`; return; }
+    body.innerHTML = data.length ? data.map((b, i) => `<tr class="bkrow"><td><b>Backup ${b.n}</b>${i === 0 ? ' <span class="pill">latest = live</span>' : ""}</td><td>${esc(new Date(b.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }))}</td>
+      <td>${esc(b.created_by || "")}</td><td>${esc(b.note || "")}</td>
+      <td class="bkbtns"><button class="tbtn" data-bkload="${b.id}">Load into map</button><button class="tbtn primaryish" data-bklive="${b.id}">Go live</button></td></tr>`).join("")
+      : '<tr><td colspan="5">No backups yet. The next Save on the Map makes Backup 1.</td></tr>';
+  }
+  async function loadBackup(id) {
+    const { data, error } = await A.sb.from("nav_backups").select("n,snapshot").eq("id", id).single();
+    if (error) { toast("Could not open the backup: " + error.message, true); return null; }
+    const sn = data.snapshot || {};
+    for (const t of Object.keys(TABLES)) A.data[t] = JSON.parse(JSON.stringify(sn[t] || (t === "photo_points" && !A.photosReady ? [] : A.data[t])));
+    if (sn.settings) Object.assign(A.data.settings, sn.settings);
+    A.data.floors.sort(floorOrder); A.data.blocks.sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    if (!A.data.floors.some(f => f.id === A.floor)) A.floor = GROUND();
+    A.block = null; A.sel = null; setMode("layout"); renderTabs(); fitView(); renderPlan(); renderInsp(); updateSave();
+    return data.n;
+  }
+  $("bkbody").addEventListener("click", async e => {
+    const ld = e.target.closest("[data-bkload]"), lv = e.target.closest("[data-bklive]");
+    if (!ld && !lv) return;
+    if (A.data && changes().count && !confirm("You have unsaved changes on the map. Replace them with this backup?")) return;
+    const n = await loadBackup((ld || lv).dataset.bkload || (ld || lv).dataset.bklive);
+    if (n == null) return;
+    if (lv) { A.restoring = n; $("save").click(); }
+    else toast(`Backup ${n} loaded into the map (not live yet). Check it, then press Save to make it live — or reload the page to discard.`);
+  });
+  $("bk-keep-save").addEventListener("click", async () => {
+    const v = Math.max(0, Math.min(50, parseInt($("bk-keep").value) || 0));
+    const { error } = await A.sb.from("nav_settings").update({ backup_keep: v }).eq("id", 1);
+    if (error) { toast("Could not save the setting: " + error.message, true); return; }
+    A.data.settings.backup_keep = v; A.orig.settings.backup_keep = v;
+    if (A.backupsReady) { const { data } = await A.sb.from("nav_backups").select("n").order("n", { ascending: false }).limit(1); const top = (data && data[0] && data[0].n) || 0; await A.sb.from("nav_backups").delete().lte("n", top - v); }
+    toast(v ? `Keeping the newest ${v} backup${v > 1 ? "s" : ""}.` : "Backups are off: nothing is kept.");
+    renderBackups();
+  });
   $("m-layout").addEventListener("click", () => setMode("layout"));
   $("m-events").addEventListener("click", () => setMode("events"));
   $("m-qr").addEventListener("click", () => {
@@ -223,7 +290,8 @@
   // Is this item edited at the current level? (Everything else is drawn faded and can't be clicked.)
   function editable(type, o) {
     const b = curBlock(), G = GROUND();
-    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate") || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G);
+    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate" && !INSIDE_KINDS.has(o.kind)) || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G);
+    if (type === "outdoor" && INSIDE_KINDS.has(o.kind)) return o.floor_id === A.floor && (A.floor !== G || inBlock(b, o, 2));
     if (type === "blocks" || type === "outdoor") return false;
     if (type === "walkways" && o.kind === "outdoor") return false;
     return o.floor_id === A.floor && (A.floor !== G || inBlock(b, o, 2));
@@ -233,7 +301,10 @@
     if (b && !inBlock(b, c)) return { x: snap(b.x + b.w / 2), z: snap(b.z + b.d / 2) };   // new things land inside the block being edited
     return c;
   };
-  function uniqueCode(base, type, self) { let c = base || "block", n = 2; while (A.data[type].some(x => x !== self && x.code === c)) c = `${base}-${n++}`; return c; }
+  function uniqueCode(base, type, self) {
+    const all = [...A.data[type], ...(A.tray || []).filter(x => x.t === type).flatMap(x => [x.o, ...x.extra])];
+    let c = base || "block", n = 2; while (all.some(x => x !== self && x.code === c)) c = `${base}-${n++}`; return c;
+  }
   const GROUND = () => (A.data.floors.find(f => !f.block_id && f.level === 0) || A.data.floors[0]).id;
   const floorBlock = fid => (A.data.floors.find(f => f.id === fid) || {}).block_id || null;
   const inBlock = (b, o, pad = 0) => { const cx = o.x + (o.w || 0) / 2, cz = o.z + (o.d || 0) / 2; return cx >= b.x - pad && cx <= b.x + b.w + pad && cz >= b.z - pad && cz <= b.z + b.d + pad; };
@@ -250,10 +321,13 @@
 
   // + Add menu
   const menu = $("add-menu");
-  const MENU_BLOCK = [["Inside this block", null], ["room", "🟦", "Room", "Consultation, ward, counter…"], ["lift", "🛗", "Lift", "Linked on every floor"], ["stairs", "🪜", "Staircase / steps", "Linked on every floor"],
-    ["restroom", "🚻", "Restroom", ""], ["waiting", "🪑", "Waiting area", "Open hall with seating"], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
-    ["Doors & points", null], ["entrance", "🚪", "Entrance", "In / Out · ★ main · photo"], ["exit", "🟥", "Fire / emergency exit", ""], ["kiosk", "▦", "QR / You-are-here point", ""], ["photo", "📷", "Photo point", ""]];
-  const MENU_SITE = [["Outside the blocks", null], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking", ""],
+  const MENU_BLOCK = [["Inside this block", null], ["room", "🟦", "Room", "Consultation, ward, counter…"], ["lift", "🛗", "Lift", "Linked on every floor"], ["stairs", "🪜", "Staircase", "Two flights + landing · linked on every floor"],
+    ["restroom", "🚻", "Restroom", ""], ["waiting", "🪑", "Waiting area", "Open hall with seating"], ["stall", "🏪", "Stall / counter", "Booth: glass top, counter shelf"], ["wall", "🧱", "Wall", "Drag on the plan to draw"], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
+    ["Doors & points", null], ["entrance", "🚪", "Entrance", "In / Out · ★ main · photo"], ["exit", "🟥", "Fire / emergency exit", ""], ["kiosk", "▦", "QR / You-are-here point", ""],
+    ["Objects", null], ["balcony", "🏛️", "Balcony / upper gallery", "Steel railing at first-floor height"], ["photo", "🖼️", "Photo / image object", "Upload any picture"],
+    ["shrine", "🛕", "Selva Ganapathi shrine", "Glass cabinet with the photo"], ["busts", "🗿", "PSG founders' busts", "Above a doorway"]];
+  const MENU_SITE = [["Outside the blocks", null], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking area", "Size + cars, bikes, scooty, ambulance"],
+    ["arch", "⛩️", "Entrance arch", "PSG HOSPITALS · PSG IMSR"],
     ["gate", "⛩️", "Gate", ""], ["lawn", "🌿", "Garden / lawn", ""], ["site", "⬚", "Site boundary", "Extend the campus"]];
   function renderMenu() {
     menu.innerHTML = (curBlock() ? MENU_BLOCK : MENU_SITE).map(([k, ic, l, sub]) => ic === null ? `<div class="amhead">${esc(k)}</div>`
@@ -261,7 +335,7 @@
   }
   $("add-btn").addEventListener("click", e => { e.stopPropagation(); menu.hidden = !menu.hidden; $("add-btn").setAttribute("aria-expanded", !menu.hidden); });
   document.addEventListener("click", e => { if (!e.target.closest(".addmenu")) { menu.hidden = true; $("add-btn").setAttribute("aria-expanded", "false"); } });
-  const PRESET = { room: ["New room", "", "amenities", 5, 4], lift: ["New lift", "Lift", "lift", 2.5, 2.5], stairs: ["New staircase", "Staircase", "stairs", 5, 3], restroom: ["New restroom", "Restroom (Male)", "restroom", 5, 4], waiting: ["New waiting area", "Waiting Area", "opd", 7, 5] };
+  const PRESET = { room: ["New room", "", "amenities", 5, 4], lift: ["New lift", "Lift", "lift", 2.5, 2.5], stairs: ["New staircase", "Staircase", "stairs", 5, 3], restroom: ["New restroom", "Restroom (Male)", "restroom", 5, 4], waiting: ["New waiting area", "Waiting Area", "opd", 7, 5], stall: ["New stall / counter", "", "stall", 3.5, 2] };
   menu.addEventListener("click", e => {
     const b = e.target.closest("[data-add]"); if (!b) return;
     menu.hidden = true; const k = b.dataset.add, c = centre();
@@ -271,43 +345,133 @@
       $("nb-allwrap").hidden = !(cat === "lift" || cat === "stairs") || !blockForNew(c);
       $("newBlock").hidden = false; $("nb-name").focus(); $("nb-name").select(); return;
     }
-    if (k === "ramp") { const o = { id: uid(), floor_id: A.floor, name: "Ramp", kind: "ramp", x: r2(c.x - 3), z: r2(c.z - 0.75), w: 6, d: 1.5 }; A.data.walkways.push(o); A.showWalk = true; $("show-walk").checked = true; select("walkways", o.id); toast("Ramp added: drag it into place and crop it. Routes can walk along it."); return; }
-    if (["road", "parking", "gate", "lawn", "site"].includes(k)) {
-      goGround(); const cc = centre();
-      const sz = { road: [16, 2.6], parking: [10, 5], gate: [3.2, 0.6], lawn: [8, 5], site: null }[k];
+    if (k === "ramp") { const o = { id: uid(), floor_id: A.floor, name: "Ramp", kind: "ramp", x: 0, z: 0, w: 6, d: 1.5 }; toTray("walkways", o); return; }
+    if (k === "path" || k === "wall") { A.drawMode = k === "wall" ? "wall" : true; document.body.classList.add("drawing");
+      toast(k === "wall" ? "Drag on the plan to draw the wall (Esc to cancel). It is made 30 cm thick along the direction you drag." : "Drag on the plan to draw the walking path (Esc to cancel). Overlap it with the corridor it joins."); return; }
+    if (k === "balcony") { toTray("outdoor", { id: uid(), floor_id: A.floor, kind: "balcony", name: "Balcony", x: 0, z: 0, w: 8, d: 1.2, meta: { open: "S", elev: 1.35 } }); return; }
+    if (k === "parking") { openParking(); return; }
+    if (["road", "gate", "lawn", "site", "arch"].includes(k)) {
+      goGround();
       let o;
-      if (k === "road") {   // starts just below the blocks, where it can be clicked and dragged into place
-        const zb = A.data.blocks.length ? Math.max(...A.data.blocks.map(b => b.z + b.d)) + 6 : cc.z;
-        const xc = A.data.blocks.length ? (Math.min(...A.data.blocks.map(b => b.x)) + Math.max(...A.data.blocks.map(b => b.x + b.w))) / 2 : cc.x;
-        o = { id: uid(), floor_id: GROUND(), kind: "road", name: "Road", points: [[r2(xc - 10), r2(zb)], [r2(xc), r2(zb)], [r2(xc + 10), r2(zb)]], width: 2.6, x: 0, z: 0, w: 1, d: 1 };
-        roadBox(o); A.data.outdoor.push(o); fitView(); select("outdoor", o.id);
-        toast("Road added. Drag it to move it, drag the white joints to bend it into a curve, drag a blue + to add a joint, double-click a joint to remove it."); return;
+      if (k === "road") {
+        o = { id: uid(), floor_id: GROUND(), kind: "road", name: "Road", points: [[-10, 0], [0, 0], [10, 0]], width: 2.6, x: 0, z: 0, w: 1, d: 1 }; roadBox(o);
+        toTray("outdoor", o); return;
       }
       if (k === "site") {
         if (A.data.outdoor.some(x => x.kind === "site")) { select("outdoor", A.data.outdoor.find(x => x.kind === "site").id); toast("The site boundary already exists: drag its edges outward to extend the campus.", true); return; }
-        const b = floorBounds(GROUND()); o = { id: uid(), floor_id: GROUND(), kind: "site", name: "Site boundary", x: r2(b.x0 - 4), z: r2(b.z0 - 4), w: r2(b.x1 - b.x0 + 8), d: r2(b.z1 - b.z0 + 8) };
-        fitView();
-      } else {   // outside the blocks (below them), so it can be clicked and dragged into place
-        const zb = A.data.blocks.length ? Math.max(...A.data.blocks.map(b => b.z + b.d)) + 3 : cc.z - sz[1] / 2;
-        o = { id: uid(), floor_id: GROUND(), kind: k, name: { parking: "Parking", gate: "Gate", lawn: "Garden" }[k], x: r2(cc.x - sz[0] / 2), z: r2(zb), w: sz[0], d: sz[1] };
+        const bb = floorBounds(GROUND()); o = { id: uid(), floor_id: GROUND(), kind: "site", name: "Site boundary", x: r2(bb.x0 - 4), z: r2(bb.z0 - 4), w: r2(bb.x1 - bb.x0 + 8), d: r2(bb.z1 - bb.z0 + 8) };
+        A.data.outdoor.push(o); fitView(); select("outdoor", o.id); toast("Site boundary added: drag its edges outward — the ring road moves out with it."); return;
       }
-      A.data.outdoor.push(o); fitView(); select("outdoor", o.id);
-      toast(k === "site" ? "Site boundary added: drag its edges outward — the ring road moves out with it." : `${OUT_KINDS[k]} added: drag it into place and crop it with the handles.`); return;
+      const sz = { gate: [3.2, 0.6], lawn: [8, 5], arch: [8, 1.4] }[k];
+      o = { id: uid(), floor_id: GROUND(), kind: k, name: { gate: "Gate", lawn: "Garden", arch: "Entrance arch" }[k], x: 0, z: 0, w: sz[0], d: sz[1], meta: k === "arch" ? { title: "PSG Hospitals", subtitle: "PSG IMSR" } : null };
+      toTray("outdoor", o); return;
     }
-    if (k === "path") { A.drawMode = true; document.body.classList.add("drawing"); toast("Drag on the plan to draw the walking path (Esc to cancel). Overlap it with the corridor it joins."); return; }
-    if (k === "photo") {
+    if (k === "photo" || k === "shrine" || k === "busts") {
       if (!A.photosReady) { toast("Photo points are not set up in the database yet (run supabase/photo_points.sql).", true); return; }
-      const o = { id: uid(), floor_id: A.floor, title: "", x: c.x, z: c.z, rot: 0, w: 0.6, style: "frame", image_url: "", active: true };
-      A.data.photo_points.push(o); select("photo_points", o.id);
-      toast("Photo point added in the middle of the plan: upload the photo, then drag it to the spot and turn it to face the corridor."); return;
+      const o = k === "shrine" ? { title: "Selva Ganapathi", w: 0.5, style: "shrine", image_url: "/assets/selva-ganapathi.jpg", elev: 0 }
+        : k === "busts" ? { title: "PSG Founders", w: 1.7, style: "ledge", image_url: "/assets/founders-busts.jpg", elev: 0.68 }
+        : { title: "", w: 0.6, style: "frame", image_url: "", elev: 0 };
+      toTray("photo_points", { id: uid(), floor_id: A.floor, x: 0, z: 0, rot: 0, active: true, ...o }); return;
     }
     // entrance / exit / kiosk
     const blk = blockForNew(c), needMain = k === "entrance" && A.floor === GROUND() && blk && !mainEntranceOf(blk);
     const bn = blk ? ` (${blockShort(blk)})` : "";
-    const o = { id: uid(), code: "", floor_id: A.floor, kind: k, name_en: (k === "exit" ? "Emergency Exit" : k === "entrance" ? (needMain ? "Main Entrance" : "Entrance") : "QR point") + bn, name_ta: "", x: c.x, z: c.z, direction: "both", is_main: !!needMain, photo_url: "", _auto: true };
+    const o = { id: uid(), code: "", floor_id: A.floor, kind: k, name_en: (k === "exit" ? "Emergency Exit" : k === "entrance" ? (needMain ? "Main Entrance" : "Entrance") : "QR point") + bn, name_ta: "", x: 0, z: 0, direction: "both", is_main: !!needMain, photo_url: "", _auto: true };
     o.code = uniqueCode(slug(o.name_en), "start_points", o);
-    A.data.start_points.push(o); select("start_points", o.id, true);
-    toast(k === "entrance" ? "Entrance added: drag the dot onto the doorway, name it and set In / Out." : k === "exit" ? "Exit added: drag it onto the exit door." : "QR point added: drag it to where the poster will be.");
+    toTray("start_points", o);
+  });
+
+  /* ---------- placement tray ----------
+     New things do not land at random: each waits in the tray (top-left of the plan) until it is
+     dragged onto the plan (or ⊕ drops it in the middle of the view). Then it is selected for sizing. */
+  const TRAY_ICON = { rooms: "🟦", walkways: "♿", start_points: "🚪", photo_points: "🖼️", outdoor: "🌳" };
+  function trayLabel(t, o) {
+    if (t === "rooms") return [(CATEGORIES[o.category] || {}).en || "Room", o.name_en, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, { lift: "🛗", stairs: "🪜", restroom: "🚻", stall: "🏪", opd: "🪑" }[o.category] || "🟦"];
+    if (t === "walkways") return ["Ramp", o.name, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, "♿"];
+    if (t === "start_points") return [START_KIND[o.kind], o.name_en, "", o.kind === "exit" ? "🟥" : o.kind === "kiosk" ? "▦" : "🚪"];
+    if (t === "photo_points") return ["Photo / image", o.title || "Untitled image", PHOTO_STYLES[o.style].split(" (")[0], o.style === "shrine" ? "🛕" : o.style === "ledge" ? "🗿" : "🖼️"];
+    const meta = o.meta || {};
+    return [OUT_KINDS[o.kind] || "Item", o.name, o.kind === "parking" ? `🚗 ${meta.car || 0} · 🏍️ ${meta.bike || 0} · 🛵 ${meta.scooty || 0} · 🚑 ${meta.ambulance || 0}` : o.points ? "road" : `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`,
+      { road: "🛣️", parking: "🅿️", gate: "⛩️", lawn: "🌿", arch: "⛩️", balcony: "🏛️", wall: "🧱" }[o.kind] || TRAY_ICON.outdoor];
+  }
+  A.tray = [];
+  function toTray(t, o, extra = []) {
+    A.tray.push({ key: uid(), t, o, extra }); renderTray();
+    const [kind] = trayLabel(t, o);
+    toast(`${kind} is in the tray (top-left): drag it onto the plan where it belongs.`);
+  }
+  function renderTray() {
+    const box = $("tray"); if (!box) return;
+    box.hidden = !A.tray.length || A.mode !== "layout";
+    $("traylist").innerHTML = A.tray.map(en => { const [kind, name, sub, ic] = trayLabel(en.t, en.o);
+      return `<li data-tk="${en.key}" title="Drag onto the plan"><span class="ti">${ic}</span><span class="tn">${esc(name || kind)}<small>${esc([name && name !== kind ? kind : "", sub].filter(Boolean).join(" · "))}</small></span><button type="button" data-tmid="${en.key}" title="Place in the middle of the view">⊕</button><button type="button" data-tdel="${en.key}" title="Remove from the tray">✕</button></li>`; }).join("");
+  }
+  const SITE_KINDS = new Set(["road", "parking", "gate", "lawn", "arch", "site", "driveway", "portico", "courtyard", "path"]);
+  function placeFromTray(key, p) {
+    const i = A.tray.findIndex(x => x.key === key); if (i < 0) return;
+    const { t, o, extra } = A.tray[i], site = t === "outdoor" && SITE_KINDS.has(o.kind), b = curBlock();
+    if (site && b) { toast("Outside items go on the site plan: press “Site plan”, then drag it from the tray.", true); return; }
+    if (!site && b && !inBlock(b, { x: p.x, z: p.z, w: 0, d: 0 })) { toast(`Drop it inside ${b.name_en} (the dashed outline).`, true); return; }
+    if (!site && !b && t !== "outdoor") { toast("Open the block first (double-click it, or Edit block →), then drag this inside it.", true); return; }
+    o.floor_id = site ? GROUND() : A.floor;
+    if (o.points) { const cx = o.points.reduce((a, q) => a + q[0], 0) / o.points.length, cz = o.points.reduce((a, q) => a + q[1], 0) / o.points.length;
+      o.points = o.points.map(([x, z]) => [r2(snap(x - cx + p.x)), r2(snap(z - cz + p.z))]); roadBox(o); }
+    else if ("w" in o && "d" in o && t !== "photo_points") { o.x = r2(snap(p.x - o.w / 2)); o.z = r2(snap(p.z - o.d / 2)); }
+    else { o.x = r2(snap(p.x)); o.z = r2(snap(p.z)); }
+    for (const cp of extra) { cp.x = o.x; cp.z = o.z; }
+    if (t === "rooms") autoDoor(o);
+    A.tray.splice(i, 1); A.data[t].push(o, ...extra);
+    if (t === "walkways") { A.showWalk = true; $("show-walk").checked = true; }
+    renderTray(); select(t, o.id, t === "start_points");
+    toast(t === "rooms" ? "Placed. Crop it with the handles and drag the blue dot to its door, then Save." : t === "start_points" ? "Placed: drag the dot exactly onto the doorway." : t === "photo_points" ? "Placed: turn it to face the corridor with “Facing”." : "Placed: drag it or its handles to adjust, then Save.");
+  }
+  $("traylist").addEventListener("click", e => {
+    const m = e.target.closest("[data-tmid]"); if (m) { placeFromTray(m.dataset.tmid, centre()); return; }
+    const d = e.target.closest("[data-tdel]"); if (d) { A.tray = A.tray.filter(x => x.key !== d.dataset.tdel); renderTray(); }
+  });
+  $("traylist").addEventListener("pointerdown", e => {
+    const li = e.target.closest("li[data-tk]"); if (!li || e.target.closest("button")) return;
+    e.preventDefault();
+    const en = A.tray.find(x => x.key === li.dataset.tk), ghost = document.createElement("div");
+    ghost.className = "trayghost"; ghost.textContent = trayLabel(en.t, en.o)[1] || trayLabel(en.t, en.o)[0]; document.body.appendChild(ghost);
+    const mv = ev => { ghost.style.left = ev.clientX + "px"; ghost.style.top = ev.clientY + "px"; }; mv(e);
+    const up = ev => {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); ghost.remove();
+      const r = svg.getBoundingClientRect();
+      if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom && !document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".tray")) placeFromTray(en.key, toWorld(ev));
+    };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  });
+
+  /* ---------- parking area ---------- */
+  function openParking() {
+    $("parkModal").hidden = false; syncParking(); $("pk-name").focus();
+  }
+  function parkSize() {
+    const mode = $("pk-mode").value;
+    if (mode === "lb") return [parseFloat($("pk-len").value), parseFloat($("pk-br").value)];
+    const a = parseFloat($("pk-area").value), m2 = mode === "cent" ? a * SQFT_PER_CENT / SQFT_PER_M2 : a / SQFT_PER_M2;
+    const L = Math.sqrt(m2 * 1.6); return [r2(L), r2(m2 / L)];           // a 1.6 : 1 rectangle of that area
+  }
+  // Rough capacity: car rows 5 m deep + 2.25 m aisle, bays 2.6 m wide; two-wheeler rows 2.1 m + 0.9 m, bays 1.05 m.
+  function parkFits(L, B, cars, two) {
+    const carRows = Math.ceil(cars / Math.max(1, Math.floor((L - 0.5) / 2.6))), twoRows = Math.ceil(two / Math.max(1, Math.floor((L - 0.5) / 1.05)));
+    return carRows * 7.25 + twoRows * 3 + 0.4 <= B;
+  }
+  function syncParking() {
+    const mode = $("pk-mode").value; $("pk-areawrap").hidden = mode === "lb"; $("pk-lbwrap").hidden = mode !== "lb";
+    const [L, B] = parkSize(), n = k => Math.max(0, parseInt($("pk-" + k).value) || 0);
+    const cars = n("car") + n("ambulance"), two = n("bike") + n("scooty");
+    $("pk-fit").textContent = !(L >= 4 && B >= 4) ? "Give a size of at least 4 m × 4 m." : `${L.toFixed(1)} m × ${B.toFixed(1)} m (${areaText(L / M, B / M)}). ` + (parkFits(L, B, cars, two) ? "Everything fits." : "Too many vehicles for this size — only the ones that fit are drawn.");
+  }
+  $("pkForm").addEventListener("input", syncParking);
+  $("pk-cancel").addEventListener("click", () => ($("parkModal").hidden = true));
+  $("pkForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const [L, B] = parkSize(); if (!(L >= 4 && B >= 4)) { toast("Give a size of at least 4 m × 4 m.", true); return; }
+    const n = k => Math.max(0, parseInt($("pk-" + k).value) || 0);
+    goGround(); $("parkModal").hidden = true;
+    toTray("outdoor", { id: uid(), floor_id: GROUND(), kind: "parking", name: $("pk-name").value.trim() || "Parking", x: 0, z: 0, w: r2(L / M), d: r2(B / M), meta: { car: n("car"), bike: n("bike"), scooty: n("scooty"), ambulance: n("ambulance") } });
   });
 
   function goGround() { if (A.floor !== GROUND()) { A.floor = GROUND(); A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); } }
@@ -324,17 +488,17 @@
     const mk = floor => ({ id: uid(), code: "", floor_id: floor, name_en: name, name_ta: "", category: cat, x: r2(snap(c.x - w / 2)), z: r2(snap(c.z - d / 2)), w, d,
       door_side: "S", door_pos: 0.5, door_width: Math.min(1.4, Math.max(0.6, Math.min(w, d) * 0.6)), link_group: null, keywords: "", searchable: !["lift", "stairs", "garden", "service"].includes(cat), room_no: null, _auto: true, _new: true });
     const o = mk(A.floor); o.code = uniqueCode(slug(name), "rooms", o);
-    autoDoor(o); A.data.rooms.push(o);
-    const blk = blockForNew(c);
+    const blk = blockForNew(c), extra = [];
     if ((cat === "lift" || cat === "stairs") && blk && $("nb-all").checked) {
       o.link_group = o.code;
       for (const f of floorsOfBlock(blk).filter(f => f !== A.floor)) {
-        const cp = { ...mk(f), x: o.x, z: o.z, door_side: o.door_side, door_pos: o.door_pos, link_group: o.code, _new: false };
-        cp.code = uniqueCode(`${o.code}-${f.toLowerCase()}`, "rooms", cp); A.data.rooms.push(cp);
+        const cp = { ...mk(f), door_side: o.door_side, door_pos: o.door_pos, link_group: o.code, _new: false };
+        cp.code = uniqueCode(`${o.code}-${f.toLowerCase()}`, "rooms", cp);
+        if (extra.some(x => x.code === cp.code)) cp.code += "-" + extra.length;
+        extra.push(cp);
       }
     }
-    $("newBlock").hidden = true; select("rooms", o.id);
-    toast(o.link_group ? `${name} added on every floor of ${blk.name_en}. Drag it into place on each floor if the shaft is not straight, then Save.` : "Added in the middle of the plan. Drag it into place, crop it with the handles, then press Save.");
+    $("newBlock").hidden = true; toTray("rooms", o, extra);
   });
 
   // New building block: id, name, floors above ground, footprint.
@@ -410,7 +574,7 @@
   function zoomTo(r) { const w = Math.max(A.vb.w * 0.45, 22), h = A.vb.h * (w / A.vb.w); A.vb = { x: r.x + r.w / 2 - w / 2, y: r.z + r.d / 2 - h / 2, w, h }; applyVB(); }
   function applyVB() { svg.setAttribute("viewBox", `${A.vb.x} ${A.vb.y} ${A.vb.w} ${A.vb.h}`); svg.setAttribute("preserveAspectRatio", "xMidYMid meet"); }
   function toWorld(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const r = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, z: r.y }; }
-  const OUTDOOR_FILL = { plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", road: "#4a5059", gate: "#e5484d", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77", path: "#e7e1d4" };
+  const OUTDOOR_FILL = { wall: "#8b8478", balcony: "rgba(122,74,53,.18)", arch: "#ffffff", plate: "#ffffff", portico: "#ece6da", driveway: "#5a5f67", road: "#4a5059", gate: "#e5484d", ramp: "#e2d7bf", lawn: "#cfe5c2", courtyard: "#dcebd0", shaft: "#9aa3ad", parking: "#6a6f77", path: "#e7e1d4" };
   function renderPlan() {
     if (!A.data) return;
     const f = A.floor, sel = A.sel, b = floorBounds(f);
@@ -426,7 +590,7 @@
         return;
       }
       h += `<rect class="p-out p-${o.kind}${pickable ? " pick" : ""}${s ? " p-sel" : ""}${pickable || o.kind === "plate" ? "" : " p-dim"}"${pickable ? ` data-t="outdoor" data-id="${o.id}"` : ""} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}" fill="${OUTDOOR_FILL[o.kind] || "#eee"}" rx="${o.kind === "driveway" ? Math.min(o.d, o.w) / 2 : 0}"/>`;
-      if (o.kind !== "plate" && o.kind !== "shaft" && o.w > 3) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + o.d / 2}" font-size="0.6">${esc(o.name)}</text>`;
+      if (o.kind !== "plate" && o.kind !== "shaft" && o.kind !== "wall" && o.w > 3) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + o.d / 2}" font-size="0.6">${esc(o.name)}</text>`;
     });
     if (A.showWalk) A.data.walkways.filter(w => w.floor_id === f).forEach(w => {
       const s = sel && sel.type === "walkways" && sel.id === w.id, ed = editable("walkways", w);
@@ -549,10 +713,12 @@
       d.moved = true;
     }
     else {
-      if (d.h.includes("w")) { const nx = snap(Math.min(d.o0.x + dx, d.o0.x + d.o0.w - MIN)); o.w = r2(d.o0.w + (d.o0.x - nx)); o.x = r2(nx); }
-      if (d.h.includes("e")) o.w = r2(Math.max(MIN, snap(d.o0.w + dx)));
-      if (d.h.includes("n")) { const nz = snap(Math.min(d.o0.z + dz, d.o0.z + d.o0.d - MIN)); o.d = r2(d.o0.d + (d.o0.z - nz)); o.z = r2(nz); }
-      if (d.h.includes("s")) o.d = r2(Math.max(MIN, snap(d.o0.d + dz)));
+      // a wall keeps its thickness: only its length follows the handles
+      const wall = o.kind === "wall", thinX = wall && d.o0.w < d.o0.d, thinZ = wall && !thinX, MX = thinX ? d.o0.w : MIN, MZ = thinZ ? d.o0.d : MIN;
+      if (d.h.includes("w") && !thinX) { const nx = snap(Math.min(d.o0.x + dx, d.o0.x + d.o0.w - MX)); o.w = r2(d.o0.w + (d.o0.x - nx)); o.x = r2(nx); }
+      if (d.h.includes("e") && !thinX) o.w = r2(Math.max(MX, snap(d.o0.w + dx)));
+      if (d.h.includes("n") && !thinZ) { const nz = snap(Math.min(d.o0.z + dz, d.o0.z + d.o0.d - MZ)); o.d = r2(d.o0.d + (d.o0.z - nz)); o.z = r2(nz); }
+      if (d.h.includes("s") && !thinZ) o.d = r2(Math.max(MZ, snap(d.o0.d + dz)));
     }
     renderPlan(); syncGeomFields(); updateSave();
   });
@@ -561,6 +727,15 @@
     if (d && d.kind === "draw") {
       const mode = A.drawMode; A.drag = null; A.drawMode = false; document.body.classList.remove("drawing");
       let r = d.r;
+      if (mode === "wall") {   // a 30 cm wall along the longer direction of the drag (a click: 4 m)
+        const T = 0.12;
+        if (!r || (r.w < 0.3 && r.d < 0.3)) r = { x: r2(snap(d.p0.x - 0.8)), z: r2(d.p0.z - T / 2), w: 1.6, d: T };
+        else if (r.w >= r.d) r = { x: r.x, z: r2(d.p0.z - T / 2), w: r.w, d: T };
+        else r = { x: r2(d.p0.x - T / 2), z: r.z, w: T, d: r.d };
+        const wl = { id: uid(), floor_id: A.floor, kind: "wall", name: "Wall", meta: null, ...r };
+        A.data.outdoor.push(wl); select("outdoor", wl.id);
+        toast("Wall added. Drag it, or drag its ends to lengthen it. Change its thickness in the panel."); return;
+      }
       if (!r || (r.w < MIN && r.d < MIN)) r = { x: r2(snap(d.p0.x - 3)), z: r2(snap(d.p0.z - 0.75)), w: 6, d: 1.5 };   // a click: default 15 m path
       r.w = Math.max(MIN, r.w); r.d = Math.max(MIN, r.d);
       const outdoorPath = mode === "outdoor";
@@ -725,24 +900,32 @@
         <p class="hint">Routes follow the centre line of each path and always take the shortest way. Let paths overlap where they meet, and keep every room's door next to one.</p>
         <div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`;
     } else if (t === "photo_points") {
-      h = `<h3>Photo point</h3>
-        <p class="hint">A real photo of a landmark (statue, shrine, reception, a mural) shown standing where it is, so visitors recognise the spot.</p>
+      h = `<h3>Photo / image object</h3>
+        <p class="hint">A real photo of a landmark (a shrine, the founders' busts, reception, a mural) shown where it is, so visitors recognise the spot. Drag it on the plan; the short line shows which way it faces.</p>
         ${o.image_url ? `<img class="phPrev" src="${esc(o.image_url)}" alt="">` : ""}
         <label class="field"><span class="lbl">${o.image_url ? "Replace photo" : "Upload photo *"} (JPG / PNG / WebP)</span><input type="file" id="ph-file" accept="image/jpeg,image/png,image/webp"></label>
         <p class="hint" id="ph-up"></p>
         ${txt("title", o.title, "Title (shown on the map)")}
         <label class="field"><span class="lbl">Style</span><select data-k="style">${Object.entries(PHOTO_STYLES).map(([k, l]) => opt(k, o.style, l)).join("")}</select></label>
-        <label class="field"><span class="lbl">Width (m)</span><input type="number" step="0.1" min="0.8" max="15" data-k="w" data-pm="1" value="${(o.w * M).toFixed(1)}"></label>
+        <label class="field"><span class="lbl">${o.style === "shrine" ? "Cabinet width (m)" : "Width (m)"}</span><input type="number" step="0.1" min="0.8" max="15" data-k="w" data-pm="1" value="${(o.w * M).toFixed(1)}"></label>
+        ${o.style === "ledge" || o.style === "wall" ? `<label class="field"><span class="lbl">Height above the floor (m)</span><input type="number" step="0.1" min="0" max="8" data-k="elev" data-mm="1" value="${((o.elev || 0) * M).toFixed(1)}"></label>` : ""}
         <label class="field"><span class="lbl">Facing (°) — the short line on the plan shows which way it looks</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot || 0}"></label>
         <label class="chk"><input type="checkbox" data-k="active"${o.active !== false ? " checked" : ""}> Show to visitors</label>
         <details class="adv"><summary>Position</summary><div class="row">${num("x", o.x, "X (units)")}${num("z", o.z, "Y (units)")}</div></details>`;
     } else if (t === "outdoor") {
+      const inside = INSIDE_KINDS.has(o.kind), m = o.meta || {}, wall = o.kind === "wall";
+      const cnt = (k, l) => `<label class="field"><span class="lbl">${l}</span><input type="number" min="0" max="1000" step="1" data-meta="${k}" data-num="1" value="${m[k] || 0}"></label>`;
       h = `<h3>${esc(OUT_KINDS[o.kind] || "Outdoor")}</h3>
-        ${o.kind === "site" ? '<p class="hint">The campus edge. Drag its edges outward to make room for new blocks — the ring road and footpath move out with it. It is not drawn itself.</p>' : txt("name", o.name, "Label")}
-        ${o.kind === "site" ? "" : `<label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(OUT_KINDS).filter(([k]) => k !== "site").map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>`}
+        ${o.kind === "site" ? '<p class="hint">The campus edge. Drag its edges outward to make room for new blocks — the ring road moves out with it. It is not drawn itself.</p>' : txt("name", o.name, "Label")}
+        ${o.kind === "site" || wall ? "" : `<label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(OUT_KINDS).filter(([k]) => k !== "site" && k !== "wall" && INSIDE_KINDS.has(k) === inside).map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>`}
         ${o.points ? `${metres("width", o.width || 2.6, "Road width (m)")}<p class="hint">${o.points.length} joints. Drag a white joint to bend the road, drag a blue + to add a joint, double-click a joint to remove it. Drag the road itself to move it.</p>`
+          : wall ? `<div class="row"><label class="field"><span class="lbl">Length (m)</span><input type="number" step="0.1" min="0.3" data-wall="len" value="${(Math.max(o.w, o.d) * M).toFixed(1)}"></label><label class="field"><span class="lbl">Thickness (m)</span><input type="number" step="0.05" min="0.1" max="1.5" data-wall="thick" value="${(Math.min(o.w, o.d) * M).toFixed(2)}"></label></div>`
           : `<div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`}
-        <p class="hint">${o.kind === "road" || o.kind === "driveway" ? "Roads that reach the edge of the site join the ring road by themselves. " : ""}Visitors are not routed over this; for a walkable path use <b>+ Add → Outdoor footpath</b>.</p>`;
+        ${o.kind === "parking" ? `<p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p><div class="row4">${cnt("car", "🚗 Cars")}${cnt("bike", "🏍️ Bikes")}${cnt("scooty", "🛵 Scooty")}${cnt("ambulance", "🚑 Ambulance")}</div><p class="hint">Vehicles are spread over the area in rows; crop the area with the handles and they re-fill.</p>` : ""}
+        ${o.kind === "balcony" ? `<label class="field"><span class="lbl">Railing side (the open edge over the hall)</span><select data-meta="open">${["N", "S", "E", "W"].map(k => opt(k, m.open || "S", { N: "Top of the plan", S: "Bottom of the plan", E: "Right", W: "Left" }[k])).join("")}</select></label>
+          <label class="field"><span class="lbl">Height above the floor (m)</span><input type="number" step="0.1" min="2" max="8" data-meta="elev" data-mm="1" value="${((m.elev ?? 1.35) * M).toFixed(1)}"></label>` : ""}
+        ${o.kind === "arch" ? `${`<label class="field"><span class="lbl">Name on the arch</span><input data-meta="title" value="${esc(m.title || "PSG Hospitals")}"></label><label class="field"><span class="lbl">Second line</span><input data-meta="subtitle" value="${esc(m.subtitle || "PSG IMSR")}"></label>`}` : ""}
+        <p class="hint">${o.kind === "road" || o.kind === "driveway" ? "Roads join the walking routes: people walk along them between blocks and entrances. " : inside ? "Drawn inside the block; it does not change the walking routes." : "Visitors are not routed over this."}</p>`;
     } else if (t === "blocks") {
       const fls = A.data.floors.filter(f => f.block_id === o.id);
       h = `<h3>Block (building)</h3>
@@ -778,6 +961,20 @@
   }
   $("insp").addEventListener("input", e => {
     if (e.target.id === "bq") { A.blockQ = e.target.value; const q = A.blockQ.trim().toLowerCase(); $("insp").querySelectorAll(".blist li[data-s]").forEach(li => (li.hidden = !!q && !li.dataset.s.includes(q))); return; }
+    if (e.target.dataset.meta && item()) {      // parking counts, balcony side / height, arch text
+      const o = item(), mk = e.target.dataset.meta;
+      let v = e.target.value;
+      if (e.target.dataset.num) { v = Math.max(0, parseInt(v) || 0); }
+      if (e.target.dataset.mm) { v = parseFloat(v); if (!isFinite(v) || v < 0) return; v = r2(v / M); }
+      o.meta = { ...(o.meta || {}), [mk]: v }; updateSave(); return;
+    }
+    if (e.target.dataset.wall && item()) {
+      const o = item(), v = parseFloat(e.target.value) / M; if (!isFinite(v) || v <= 0) return;
+      const along = o.w >= o.d;
+      if (e.target.dataset.wall === "len") { if (along) o.w = r2(v); else o.d = r2(v); }
+      else { if (along) o.d = r2(v); else o.w = r2(v); }
+      renderPlan(); updateSave(); return;
+    }
     const k = e.target.dataset.k; if (!k) return;
     if (!item()) {
       if (k === "floor_name") { const fl = A.data.floors.find(x => x.id === A.floor); if (fl) fl.name_en = e.target.value; renderTabs(); updateSave(); return; }
@@ -788,6 +985,7 @@
     if (e.target.dataset.num) { v = parseFloat(v); if (!isFinite(v)) return; }
     if (e.target.dataset.m) { v = parseFloat(v); if (!isFinite(v) || v < 1.5) return; v = r2(v / M); }
     if (e.target.dataset.pm) { v = parseFloat(v); if (!isFinite(v) || v < 0.8) return; v = r2(v / M); }
+    if (e.target.dataset.mm) { v = parseFloat(v); if (!isFinite(v) || v < 0) return; v = r2(v / M); }
     if (k === "code") { o._auto = false; v = slug(v) || v; }
     o[k] = v;
     if (k === "width" && o.points) roadBox(o);

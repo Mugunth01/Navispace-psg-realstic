@@ -14,6 +14,7 @@
     <button id="m-layout" aria-pressed="true">Map</button>
     <button id="m-events" aria-pressed="false">Events</button>
     <button id="m-qr" aria-pressed="false">QR codes</button>
+    <button id="m-backups" aria-pressed="false">Backups</button>
   </div>
   <div class="spacer"></div>
   <a class="tbtn" href="../" target="_blank" rel="noopener">Open visitor map ↗</a>
@@ -41,6 +42,10 @@
   <section class="planwrap">
     <svg id="plan" aria-label="Floor plan"></svg>
     <div class="planhint" id="planhint"></div>
+    <div class="tray" id="tray" hidden>
+      <div class="trayhead"><b>To place</b><small>Drag onto the plan · or ⊕ to drop in the middle</small></div>
+      <ul class="traylist" id="traylist"></ul>
+    </div>
   </section>
   <aside class="insp" id="insp"></aside>
 </main>
@@ -68,6 +73,17 @@
   <aside class="insp" id="qinsp"></aside>
 </main>
 
+<main class="docs" id="backupsView" hidden>
+  <section class="dlist">
+    <div class="dtools bkTools">
+      <label class="field inl"><span class="lbl">Backups to keep</span><input id="bk-keep" type="number" min="0" max="50" step="1" value="1"></label>
+      <button class="tbtn" id="bk-keep-save">Save setting</button>
+      <span class="lsub" id="bk-note">Every Save on the Map stores a backup (Backup 1, 2, 3 …). Only the newest ones are kept; 0 turns backups off.</span>
+    </div>
+    <table class="dtable"><thead><tr><th>Backup</th><th>Saved</th><th>By</th><th>Contents</th><th></th></tr></thead><tbody id="bkbody"></tbody></table>
+  </section>
+</main>
+
 <div class="modal" id="newBlock" hidden>
   <form class="lcard" id="nbForm">
     <h2 id="nb-title">New room</h2>
@@ -80,6 +96,30 @@
     </div>
     <label class="chk" id="nb-allwrap" hidden><input type="checkbox" id="nb-all" checked> Same lift / staircase on every floor of this block (linked, so routes can change floors here)</label>
     <div class="row2"><button type="button" class="tbtn" id="nb-cancel">Cancel</button><button class="primary" type="submit" id="nb-ok">Create</button></div>
+  </form>
+</div>
+
+<div class="modal" id="parkModal" hidden>
+  <form class="lcard" id="pkForm">
+    <h2>New parking area</h2>
+    <p class="lsub">Give the size, then how many of each vehicle to show. The area goes to the tray: drag it to its spot, crop it with the handles, and the vehicles are spread over it.</p>
+    <label class="field"><span class="lbl">Name *</span><input id="pk-name" required value="Parking"></label>
+    <div class="row2">
+      <label class="field"><span class="lbl">Size by</span><select id="pk-mode"><option value="lb">Length × breadth (m)</option><option value="cent">Area in cents</option><option value="sqft">Area in square feet</option></select></label>
+      <label class="field" id="pk-areawrap" hidden><span class="lbl">Area *</span><input id="pk-area" type="number" min="0.1" step="any" value="5"></label>
+    </div>
+    <div class="row2" id="pk-lbwrap">
+      <label class="field"><span class="lbl">Length (m) *</span><input id="pk-len" type="number" min="4" max="400" step="0.5" value="30"></label>
+      <label class="field"><span class="lbl">Breadth (m) *</span><input id="pk-br" type="number" min="4" max="400" step="0.5" value="18"></label>
+    </div>
+    <div class="row4">
+      <label class="field"><span class="lbl">🚗 Cars</span><input id="pk-car" type="number" min="0" max="500" step="1" value="8"></label>
+      <label class="field"><span class="lbl">🏍️ Bikes</span><input id="pk-bike" type="number" min="0" max="1000" step="1" value="10"></label>
+      <label class="field"><span class="lbl">🛵 Scooty</span><input id="pk-scooty" type="number" min="0" max="1000" step="1" value="6"></label>
+      <label class="field"><span class="lbl">🚑 Ambulance</span><input id="pk-ambulance" type="number" min="0" max="50" step="1" value="1"></label>
+    </div>
+    <p class="lsub" id="pk-fit"></p>
+    <div class="row2"><button type="button" class="tbtn" id="pk-cancel">Cancel</button><button class="primary" type="submit">Create parking</button></div>
   </form>
 </div>
 

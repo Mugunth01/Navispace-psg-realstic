@@ -75,6 +75,20 @@ Schema: `supabase/blocks_floors.sql` (tables `nav_blocks`, `nav_floors.block_id`
   when they tap the gate or arrive there.
 - Routes between floors take the nearest **linked lift or staircase** (lifts win unless the stairs save ≥ 10 m);
   between upper floors of two blocks they go down to the ground floor, across, and up the other block.
+- **Placement tray:** everything added with **+ Add** (rooms, lifts, stalls, entrances, ramps, images, parking,
+  arches, roads…) first appears in the tray at the top-left of the plan; drag it onto the plan (or ⊕ drops it in the
+  middle of the view), then crop it. Block items can only be dropped inside the block being edited.
+- **Inside a block:** Staircase (drawn as two flights with a half landing and steel rails), Stall / counter (booth with
+  a dark-brown frame, glass top and counter shelf, like the pharmacy Return Counter), Wall (drag to draw; 30 cm thick,
+  length and thickness editable), Balcony / upper gallery (steel railing with glass PSG panels at first-floor height),
+  Photo / image objects — Selva Ganapathi shrine (round glass cabinet) and the PSG founders' busts (high above a
+  doorway) are ready-made; any photo can be uploaded.
+- **Outside:** Parking area — size by length × breadth, cents or sq ft, and the number of cars, bikes, scooters and
+  ambulances; they are spread over the area in rows (crop the area and they re-fill). Entrance arch (name and second
+  line editable). Entrances and exits are drawn as glass porticos (canopy on pillars, lit name fascia, sliding doors).
+- **Backups** (header → Backups): every Save stores the whole layout as the next numbered backup; *Backups to keep*
+  (default 1, 0 = off) keeps only the newest. *Load into map* opens a backup for checking (Save makes it live);
+  *Go live* restores it at once. Schema: `supabase/objects_backups.sql`.
 - **Between blocks people walk on the roads.** A road's centre line (and any path drawn outside the blocks, which is
   drawn as road) joins the ground-floor route network; each entrance links to its corridor and the nearest road
   (within 40 m). While the panda walks outside the blocks the map switches to the outdoor view by itself.
