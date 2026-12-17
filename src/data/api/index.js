@@ -36,7 +36,7 @@ async function fetchLive() {
   return { settings: settings[0] || {}, blocks, floors, rooms, walkways, start_points, outdoor, events, photo_points };
 }
 
-const NOT_PLACES = new Set(['lift', 'stairs', 'restroom', 'garden']);
+const NOT_PLACES = new Set(['lift', 'stairs', 'garden']);   // restrooms are places: searchable, named (Male / Female) on the map
 
 // Database rows -> the bundle shape model.js (from the mall app) understands.
 export function toBundle(db, source) {

@@ -3,7 +3,7 @@ import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-  lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
+  lifts, escalators, stairs, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
   floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
   outdoor as outdoorItems,
 } from '../data/floors.js';
@@ -765,16 +765,16 @@ function Decor({ floor, route = null }) {
   return (
     <group>
       {pillars.length > 0 && (
-        <instancedMesh ref={refs.pil} args={[null, null, pillars.length]} castShadow key={'p' + pillars.length}>
+        <instancedMesh frustumCulled={false} ref={refs.pil} args={[null, null, pillars.length]} castShadow key={'p' + pillars.length}>
           <cylinderGeometry args={[0.17, 0.17, 1.5, 20]} /><meshStandardMaterial color="#dad3c3" roughness={0.5} />
         </instancedMesh>
       )}
       {plants.length > 0 && (
         <>
-          <instancedMesh ref={refs.pot} args={[null, null, plants.length]} key={'o' + plants.length}>
+          <instancedMesh frustumCulled={false} ref={refs.pot} args={[null, null, plants.length]} key={'o' + plants.length}>
             <cylinderGeometry args={[0.16, 0.12, 0.28, 12]} /><meshStandardMaterial color="#6b5a48" roughness={0.8} />
           </instancedMesh>
-          <instancedMesh ref={refs.leaf} args={[null, null, plants.length]} castShadow key={'l' + plants.length}>
+          <instancedMesh frustumCulled={false} ref={refs.leaf} args={[null, null, plants.length]} castShadow key={'l' + plants.length}>
             <icosahedronGeometry args={[0.26, 1]} /><meshStandardMaterial color="#3f7d4a" roughness={0.9} flatShading />
           </instancedMesh>
         </>
@@ -1265,15 +1265,6 @@ const SHRINE_MAT = {
   wood: new THREE.MeshStandardMaterial({ color: '#3d1f17', roughness: 0.5 }),
 };
 
-function Restroom({ r, highlight, sign = true }) {
-  return (
-    <group position={[r.x, r.y, 0]}>
-      <mesh castShadow position={[0, 0, 0.3]}><boxGeometry args={[r.w, r.d, 0.6]} /><meshStandardMaterial color="#cfe3ee" roughness={0.8} /></mesh>
-      <Halo r={1.2} on={highlight} />
-      {sign && <Sign kind="restroom" z={1.6} />}
-    </group>
-  );
-}
 
 // --------------------------------------------------------------------------
 // Route: thick blue path with a white casing, moving chevrons, start dot and
@@ -1522,10 +1513,10 @@ function ParkedCars({ slots, skipIds = [] }) {
   const n = cars.length, key = 'cars' + n;
   return (
     <group raycast={noRay}>
-      <instancedMesh key={key + 'b'} ref={refs.body} args={[null, null, n]} castShadow raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#ffffff" roughness={0.3} metalness={0.45} /></instancedMesh>
-      <instancedMesh key={key + 'g'} ref={refs.glass} args={[null, null, n]} raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#141a24" roughness={0.1} metalness={0.7} /></instancedMesh>
-      <instancedMesh key={key + 'r'} ref={refs.roof} args={[null, null, n]} raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#ffffff" roughness={0.3} metalness={0.45} /></instancedMesh>
-      <instancedMesh key={key + 'w'} ref={refs.wheel} args={[null, null, n * 4]} raycast={noRay}><cylinderGeometry args={[0.1, 0.1, 0.09, 12]} /><meshStandardMaterial color="#0c0d10" roughness={0.9} /></instancedMesh>
+      <instancedMesh frustumCulled={false} key={key + 'b'} ref={refs.body} args={[null, null, n]} castShadow raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#ffffff" roughness={0.3} metalness={0.45} /></instancedMesh>
+      <instancedMesh frustumCulled={false} key={key + 'g'} ref={refs.glass} args={[null, null, n]} raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#141a24" roughness={0.1} metalness={0.7} /></instancedMesh>
+      <instancedMesh frustumCulled={false} key={key + 'r'} ref={refs.roof} args={[null, null, n]} raycast={noRay}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#ffffff" roughness={0.3} metalness={0.45} /></instancedMesh>
+      <instancedMesh frustumCulled={false} key={key + 'w'} ref={refs.wheel} args={[null, null, n * 4]} raycast={noRay}><cylinderGeometry args={[0.1, 0.1, 0.09, 12]} /><meshStandardMaterial color="#0c0d10" roughness={0.9} /></instancedMesh>
     </group>
   );
 }
@@ -1985,7 +1976,6 @@ const Scene = forwardRef(function Scene({
       touches: { ONE: free ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN, TWO: -1 } };
   const inOverview = cam?.mode === 'overview' && !top;
   // Restrooms carry no floating icon (it cluttered the top / standard views); search still highlights them.
-  const restroomsHere = useMemo(() => restrooms.filter((r) => r.floor === floor).map((r) => ({ r })), [floor]);
   const guidePose = cam?.mode === 'walk' || cam?.mode === 'exit' ? walkPose : cam?.mode === 'transit' ? stepGuidePose : (stepGuidePose || walkPose);
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
@@ -2026,7 +2016,7 @@ const Scene = forwardRef(function Scene({
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}
-      {!parkingFloor && restroomsHere.map(({ r }) => <Restroom key={r.id} r={r} sign={false} highlight={highlightType === 'restroom'} />)}
+      {/* restrooms are drawn as rooms (walls, door, Male / Female name on top) by HospitalRooms */}
       </group>
 
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>

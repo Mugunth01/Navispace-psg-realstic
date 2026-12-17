@@ -29,6 +29,7 @@ export const CATEGORIES = {
   inpatient: { color: '#c9b3ea', label: 'Day care & wards' },
   amenities: { color: '#eed9a6', label: 'Amenities' },
   stall: { color: '#d8c3a5', label: 'Stalls & counters' },
+  restroom: { color: '#9ec9ea', label: 'Restrooms' },
   unit: { color: '#d9dce1', label: 'Room' },
   custom: { color: '#9cc7e6', label: 'Custom room' },
 };

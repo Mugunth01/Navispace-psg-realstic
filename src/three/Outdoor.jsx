@@ -338,7 +338,7 @@ function Instances({ items, geometry, material, at }) {
     ref.current.instanceMatrix.needsUpdate = true;
   }, [items, at]);
   if (!items.length) return null;
-  return <instancedMesh key={items.length} ref={ref} args={[geometry, material, items.length]} raycast={noRay} />;
+  return <instancedMesh frustumCulled={false} key={items.length} ref={ref} args={[geometry, material, items.length]} raycast={noRay} />;
 }
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 

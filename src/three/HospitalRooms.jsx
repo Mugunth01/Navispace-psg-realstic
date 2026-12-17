@@ -485,7 +485,7 @@ function Furniture({ rooms, floor }) {
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [items]);
   if (!items.length) return null;
-  return <instancedMesh key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
+  return <instancedMesh frustumCulled={false} key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
 }
 
 export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true, noPick = false }) {
