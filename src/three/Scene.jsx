@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
   floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
+  outdoor as outdoorItems,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -76,7 +77,7 @@ function goalFor(cam, viewMode, size, isMobile, fov) {
     const h = cam.heading ?? Math.PI / 2, dx = Math.cos(h), dy = Math.sin(h);
     const tx = cam.point[0] + dx * WALK_AHEAD, ty = cam.point[1] + dy * WALK_AHEAD;
     const d = isMobile ? 5.6 : 4.2, horiz = d * Math.sin(WALK_POLAR);
-    return { pos: [tx - dx * horiz, ty - dy * horiz, d * Math.cos(WALK_POLAR) + WALK_EYE * 0.5], target: [tx, ty], tz: WALK_EYE, offset: 0, free: true };
+    return { pos: [tx - dx * horiz, ty - dy * horiz, Math.min(1.0, d * Math.cos(WALK_POLAR) + WALK_EYE * 0.5)], target: [tx, ty], tz: WALK_EYE, offset: 0, free: true };
   }
   const name = top ? 'top' : cam?.outdoor ? 'outdoor' : 'straight';
   const { x = 0, y = 0, halfX = 8, halfY = 8 } = cam?.focus || {};   // top view after the lift: the whole way from the lift to the destination
@@ -356,6 +357,12 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
 
   useFrame((state, delta) => {
     if (!controls) return;
+    // Depth precision: the near plane follows the viewing distance, so flat layers a few mm apart
+    // (ground, paving, paths, floor) never fight for the pixel when the whole campus is in view.
+    {
+      const nd = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 0.025, 0.12, 6);
+      if (Math.abs(nd - camera.near) / camera.near > 0.15) { camera.near = nd; camera.updateProjectionMatrix(); }
+    }
     if (liftLock.current && cam?.mode === 'lift') {
       const g = goalRef.current;
       camera.position.set(...g.pos);
@@ -428,6 +435,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
         camera.position.x = cam.point[0] - dirX * horiz + pan.x;
         camera.position.y = cam.point[1] - dirY * horiz + pan.y;
         camera.position.z = d * Math.cos(polar) + WALK_EYE * 0.5;
+        if (d < 7) camera.position.z = Math.min(camera.position.z, 1.0);   // stay under upper-floor galleries
         controls.target.x = cam.point[0] + dirX * WALK_AHEAD + pan.x;
         controls.target.y = cam.point[1] + dirY * WALK_AHEAD + pan.y;
         controls.target.z = WALK_EYE;
@@ -614,7 +622,9 @@ function Slab({ floor, pal }) {
 function Walkways({ floor, stores, pal }) {
   const segs = useMemo(() => {
     const s = walkwaySegments(floor).filter((sg) => !outsideSegs.has(sg)).map(([a, b]) => [a, b]);
-    stores.forEach((st) => { if (st.spur && st.door) s.push([st.door, st.spur]); });
+    // a door's short link to its corridor; a long one (a room drawn far from any corridor) would paint
+    // a wide diagonal band across the floor, so it isn't drawn
+    stores.forEach((st) => { if (st.spur && st.door && Math.hypot(st.spur[0] - st.door[0], st.spur[1] - st.door[1]) <= 2.5) s.push([st.door, st.spur]); });
     return s;
   }, [floor, stores]);
   // Round joints only where corridors meet (a dead end against the outer wall stays square).
@@ -1014,9 +1024,45 @@ const RAIL_STEEL = new THREE.MeshStandardMaterial({ color: '#c8ccd2', roughness:
 // and a lit sign — the entrance name on the outside, EXIT on the inside.
 const GATE_MAT = {
   steel: new THREE.MeshStandardMaterial({ color: '#23282f', roughness: 0.45, metalness: 0.55 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#9fd0ea', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.3, depthWrite: false }),
+  glass: new THREE.MeshStandardMaterial({ color: '#6f7c88', transparent: true, opacity: 0.42, roughness: 0.05, metalness: 0.45, depthWrite: false }),
   mat: new THREE.MeshStandardMaterial({ color: '#30353c', roughness: 0.95 }),
+  glassNear: new THREE.MeshStandardMaterial({ color: '#9aa6b1', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.2, depthWrite: false }),   // seen up close while walking through
 };
+
+// The main portico on the indoor map: a dark grey glass enclosure on dark steel posts, open at the
+// front for people walking in from the avenue, no roof (so the route under it stays visible).
+const PG_MAT = {
+  glass: new THREE.MeshStandardMaterial({ color: '#4a5560', transparent: true, opacity: 0.5, roughness: 0.04, metalness: 0.55, depthWrite: false }),
+  post: new THREE.MeshStandardMaterial({ color: '#1f242a', roughness: 0.4, metalness: 0.6 }),
+};
+function PorticoGlass({ floor }) {
+  const items = useMemo(() => outdoorItems.filter((o) => o.floor === floor && o.kind === 'portico' && /main/i.test(o.name || '')), [floor]);
+  return items.map((o, k) => {
+    const { x0, x1, y0, y1 } = o, Hh = 0.9, T = 0.05;
+    const onB = (x, y) => plates.some((p) => p.floor === floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+    const back = onB((x0 + x1) / 2, y1 + 0.3) ? 'N' : onB((x0 + x1) / 2, y0 - 0.3) ? 'S' : onB(x0 - 0.3, (y0 + y1) / 2) ? 'W' : 'E';
+    const front = { N: 'S', S: 'N', E: 'W', W: 'E' }[back];
+    const edges = { N: [[x0, y1], [x1, y1]], S: [[x0, y0], [x1, y0]], W: [[x0, y0], [x0, y1]], E: [[x1, y0], [x1, y1]] };
+    const panels = [];
+    for (const side of ['N', 'S', 'E', 'W']) {
+      if (side === back) continue;
+      const [a, b] = edges[side], L = Math.hypot(b[0] - a[0], b[1] - a[1]), horiz = a[1] === b[1];
+      // the front is open in the middle (about 3.5 units) for the walkway
+      const runs = side === front ? [[0, Math.max(0, (L - 3.5) / 2)], [L - Math.max(0, (L - 3.5) / 2), L]] : [[0, L]];
+      runs.forEach(([t0, t1], i) => {
+        if (t1 - t0 < 0.2) return;
+        const m = (t0 + t1) / 2, cx = horiz ? Math.min(a[0], b[0]) + m : a[0], cy = horiz ? a[1] : Math.min(a[1], b[1]) + m;
+        panels.push(<mesh key={side + i} position={[cx, cy, Hh / 2]} material={PG_MAT.glass} renderOrder={2} raycast={noRay}><boxGeometry args={horiz ? [t1 - t0, T, Hh] : [T, t1 - t0, Hh]} /></mesh>);
+        panels.push(<mesh key={side + i + 'cap'} position={[cx, cy, Hh]} material={PG_MAT.post} raycast={noRay}><boxGeometry args={horiz ? [t1 - t0, 0.1, 0.05] : [0.1, t1 - t0, 0.05]} /></mesh>);
+        for (const t of [t0, t1]) {
+          const px = horiz ? Math.min(a[0], b[0]) + t : a[0], py = horiz ? a[1] : Math.min(a[1], b[1]) + t;
+          panels.push(<mesh key={side + i + 'p' + t} position={[px, py, Hh / 2]} material={PG_MAT.post} raycast={noRay}><boxGeometry args={[0.14, 0.14, Hh]} /></mesh>);
+        }
+      });
+    }
+    return <group key={k}>{panels}</group>;
+  });
+}
 function gateSignTexture(text, color, icon, H = 160) {
   const W = 1024;
   H = Math.max(48, Math.round(H));
@@ -1101,15 +1147,15 @@ function EntranceGate({ e, onPick, eye = false }) {
       <mesh position={[0, 0, H + F / 2]} material={GATE_MAT.steel}><boxGeometry args={[W + F * 2, F * 1.6, F]} /></mesh>
       {[-1, 1].map((k) => (
         <group key={'g' + k}>
-          <mesh position={[k * W * 0.36, 0.02, H / 2]} material={GATE_MAT.glass} renderOrder={2}><boxGeometry args={[W * 0.27, 0.02, H - 0.02]} /></mesh>
+          <mesh position={[k * W * 0.36, 0.02, H / 2]} material={eye ? GATE_MAT.glassNear : GATE_MAT.glass} renderOrder={2}><boxGeometry args={[W * 0.27, 0.02, H - 0.02]} /></mesh>
           <mesh position={[k * (W * 0.36 - W * 0.135), 0.02, H / 2]} material={GATE_MAT.steel}><boxGeometry args={[0.025, 0.03, H - 0.02]} /></mesh>
         </group>
       ))}
       {/* name sign over the doors (no canopy: it hid the doorway and cluttered the map) */}
       {!eye && <mesh position={[0, 0.03, H + 0.17]} material={GATE_MAT.steel}><boxGeometry args={[cw - 0.3, 0.04, fasciaH + 0.02]} /></mesh>}
       {!eye && <mesh position={[0, 0.056, H + 0.17]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.38, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>}
-      <mesh position={[0, -0.05, H + 0.16]} material={GATE_MAT.steel}><boxGeometry args={[W * 0.6, 0.03, W * 0.6 * 160 / 1024 + 0.02]} /></mesh>
-      <mesh position={[0, -0.068, H + 0.16]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>
+      {!eye && <mesh position={[0, -0.05, H + 0.16]} material={GATE_MAT.steel}><boxGeometry args={[W * 0.6, 0.03, W * 0.6 * 160 / 1024 + 0.02]} /></mesh>}
+      {!eye && <mesh position={[0, -0.068, H + 0.16]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>}
       {/* mat under the doors */}
       <mesh position={[0, 0.2, 0.006]} material={GATE_MAT.mat}><boxGeometry args={[W, 0.8, 0.012]} /></mesh>
       {/* tap target: opens the entrance card (with its photo) */}
@@ -1923,7 +1969,6 @@ const Scene = forwardRef(function Scene({
   const grounds = entrances.some((e) => e.floor === floor);
   useEffect(() => () => { document.body.style.cursor = 'auto'; }, [floor]);
   const dpr = isMobile ? Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) : [1.5, 2];   // never below 1.5x: sharper edges and text on 1x screens
-  const shadowMapSize = isMobile ? 1024 : 2048;
   const top = viewMode === '2d';
   const inCabin = cam?.mode === 'lift' && !top;
   const atExit = cam?.mode === 'exit' && !top;
@@ -1945,12 +1990,11 @@ const Scene = forwardRef(function Scene({
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
   return (
-    <Canvas shadows flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
+    <Canvas flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[outdoor ? '#a9c4dc' : pal.bg]} />
       <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
-      <directionalLight castShadow position={[-12, -16, 40]} intensity={pal.sun}
-        shadow-mapSize-width={shadowMapSize} shadow-mapSize-height={shadowMapSize} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-radius={4}
-        shadow-camera-left={BOUNDS.minX - 2} shadow-camera-right={BOUNDS.maxX + 2} shadow-camera-top={BOUNDS.maxY + 8} shadow-camera-bottom={BOUNDS.minY - 8} />
+      {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
+      <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
@@ -1963,6 +2007,7 @@ const Scene = forwardRef(function Scene({
       {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
       <group visible={!outdoor}>
       {plates.some((p) => p.floor === floor) ? <Plates floor={floor} pal={pal} /> : <Slab floor={floor} pal={pal} />}
+      {!outdoor && !walking && <PorticoGlass floor={floor} />}
       <Walkways floor={floor} stores={storesList} pal={pal} />
       <Atrium floor={floor} pal={pal} clear={streetClear} />
       {!streetClear && <Decor floor={floor} route={route} />}
@@ -1971,7 +2016,7 @@ const Scene = forwardRef(function Scene({
       {parkingFloor && <LiftLobby />}
       {parkingFloor && parking && <ParkingLayer floor={floor} parking={parking} selectedSlotId={selectedSlotId} savedSlotId={savedSlotId} onPickSlot={onPickSlot} />}
 
-      <Fixtures floor={floor} />
+      <Fixtures floor={floor} kinds={walking ? ['wall'] : ['wall', 'balcony']} />{/* the gallery overhead would block an eye-level view */}
       <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} noPick={outdoor} />
       <LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} />
       {escHere && escalators.map((e) => (

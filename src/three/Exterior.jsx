@@ -29,14 +29,14 @@ const brickTex = () => canvasTex(256, 224, (g, W, H) => {
   g.fillStyle = '#f2efe8'; g.fillRect(wx + ww / 2 - 3, wy, 6, wh); g.fillRect(wx, wy + wh * 0.4, ww, 5);
   g.fillStyle = '#e9e4da'; g.fillRect(wx - 14, wy + wh + 8, ww + 28, 8);
 });
+// The front (portico) block: a dark grey glass curtain wall with slim mullions and floor bands.
 const cladTex = () => canvasTex(256, 224, (g, W, H) => {
-  g.fillStyle = '#c9ced4'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(80,90,100,.35)'; g.lineWidth = 2;
-  for (let x = 0; x <= W; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
-  // dark ribbon window band
-  g.fillStyle = '#222c36'; g.fillRect(0, 70, W, 74);
-  g.fillStyle = 'rgba(160,190,215,.25)'; g.fillRect(0, 74, W, 18);
-  g.fillStyle = '#9aa2ab'; g.fillRect(0, 144, W, 6);
+  const grd = g.createLinearGradient(0, 0, W, H); grd.addColorStop(0, '#4b5560'); grd.addColorStop(0.55, '#323a43'); grd.addColorStop(1, '#3e4751');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(190,210,225,.10)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W * 0.5, 0); g.lineTo(W * 0.2, H); g.lineTo(0, H); g.fill();   // sky reflection
+  g.fillStyle = '#1e242b';
+  for (let x = 0; x <= W; x += 64) g.fillRect(x - 2, 0, 4, H);          // mullions
+  g.fillRect(0, 0, W, 6); g.fillRect(0, H - 14, W, 14);                  // floor band
 });
 
 // Pick the plate nearest the main portico as the silver "front block".
@@ -222,9 +222,9 @@ function MainPortico({ o, H, mats }) {
   );
 }
 const PORT = {
-  pillar: new THREE.MeshStandardMaterial({ color: '#3a3d43', roughness: 0.45, metalness: 0.2 }),
-  frame: new THREE.MeshStandardMaterial({ color: '#2a2e35', roughness: 0.4, metalness: 0.5 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#53687a', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.4, depthWrite: false }),
+  pillar: new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.4, metalness: 0.35 }),
+  frame: new THREE.MeshStandardMaterial({ color: '#1f242a', roughness: 0.4, metalness: 0.5 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#3c4650', transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.5, depthWrite: false }),
   slab: new THREE.MeshStandardMaterial({ color: '#4a1f16', roughness: 0.6 }),
   steel: new THREE.MeshStandardMaterial({ color: '#c9cdd3', roughness: 0.25, metalness: 0.9 }),
 };
@@ -260,7 +260,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
     const b = brickTex(), c = cladTex();
     return {
       brick: new THREE.MeshStandardMaterial({ map: b, roughness: 0.85 }),
-      clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.45, metalness: 0.25 }),
+      clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.12, metalness: 0.55 }),
       roof: new THREE.MeshStandardMaterial({ color: '#bdb6aa', roughness: 0.95 }),
       ahu: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.6 }),
       tank: new THREE.MeshStandardMaterial({ color: '#7fb6d9', roughness: 0.5 }),

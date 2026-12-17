@@ -712,7 +712,7 @@
     // leaf opening outward, so the facing is obvious. Selected, a round handle turns it.
     A.data.start_points.filter(p => p.floor_id === f).forEach(p => {
       const s = sel && sel.type === "start_points" && sel.id === p.id, ed = editable("start_points", p);
-      const col = p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF";
+      const col = p.kind === "kiosk" ? "#2F80FF" : "#111827";     // doors are drawn in black, like an architect's plan
       if (p.kind === "kiosk") {
         h += `<rect class="p-kiosk${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${ed ? ` data-t="start_points" data-id="${p.id}"` : ""} x="${p.x - 0.4}" y="${p.z - 0.4}" width=".8" height=".8" rx=".12" fill="${col}"/>`;
       } else {
@@ -729,7 +729,7 @@
       }
       if (!ed) return;
       const dir = p.kind === "entrance" && p.direction !== "both" ? (p.direction === "in" ? " (in)" : " (out)") : "";
-      h += `<text class="p-text" x="${p.x}" y="${p.z - 1.2}" font-size="0.5" font-weight="${p.is_main ? 700 : 600}">${esc(p.name_en || "Unnamed")}${dir}</text>`;
+      h += `<text class="p-text p-doorlbl" data-t="start_points" data-id="${p.id}" data-lbl="${p.id}" x="${p.x}" y="${p.z - 1.2}" font-size="0.5" font-weight="${p.is_main ? 700 : 600}"><title>Double-click to rename</title>${esc(p.name_en || "Unnamed")}${dir}</text>`;
     });
     A.data.photo_points.filter(p => p.floor_id === f && editable("photo_points", p)).forEach(p => {
       const s = sel && sel.type === "photo_points" && sel.id === p.id, r = (p.rot || 0) * Math.PI / 180, hw = Math.max(0.3, p.w / 2);
@@ -764,6 +764,11 @@
   }
   svg.addEventListener("pointerdown", e => {
     const p = toWorld(e), hEl = e.target.closest("[data-h]"), el = e.target.closest("[data-id]");
+    // a second press on the same door label within a moment = rename it in place (the plan redraws
+    // between the two presses, so the browser's own dblclick never reaches the label)
+    const lb = e.target.closest("[data-lbl]");
+    if (lb && A.lblTap && A.lblTap.id === lb.dataset.lbl && performance.now() - A.lblTap.t < 450) { A.lblTap = null; e.preventDefault(); inlineRename(lb, lb.dataset.lbl); return; }
+    A.lblTap = lb ? { id: lb.dataset.lbl, t: performance.now() } : null;
     svg.setPointerCapture(e.pointerId);
     if (A.drawMode) { A.drag = { kind: "draw", p0: p, r: null }; return; }
     if (hEl && hEl.dataset.h === "door") { A.drag = { kind: "door", p }; return; }
@@ -778,7 +783,7 @@
       // Everything under the pointer, top first: clicking again (without dragging) picks the next one,
       // so a corridor under a room, or a tiny room on a corridor, can always be reached.
       const stack = []; for (const x of document.elementsFromPoint(e.clientX, e.clientY)) { const id = x.dataset && x.dataset.id; if (id && x.dataset.t && !stack.some(s2 => s2.id === id)) stack.push({ t: x.dataset.t, id }); }
-      const again = A.sel && stack.some(s2 => s2.id === A.sel.id);
+      const again = A.sel && stack.some(s2 => s2.id === A.sel.id) && !(e.target.closest("[data-lbl]") && e.target.closest("[data-lbl]").dataset.lbl === A.sel.id);   // a door's own label never cycles
       if (!again) select(el.dataset.t, el.dataset.id);
       const o = item(); A.drag = { kind: "move", p, o0: JSON.parse(JSON.stringify(o)), moved: false, stack, again }; return;
     }
@@ -861,6 +866,19 @@
     else if (d && d.kind === "move" && d.moved && o && A.sel.type === "rooms" && o._new) { autoDoor(o); renderPlan(); renderInsp(); }   // a new block faces the corridor it is dropped next to
     A.drag = null; commitSnap();   // each drag is its own undo step
   };
+  // Double-click a door's label on the plan to rename it in place.
+  function inlineRename(el, id) {
+    const o = A.data.start_points.find(x => x.id === id); if (!o) return;
+    const r = el.getBoundingClientRect(), wrap = svg.parentElement.getBoundingClientRect(), inp = document.createElement("input");
+    inp.className = "inlinename"; inp.value = o.name_en || ""; inp.setAttribute("aria-label", "Name");
+    Object.assign(inp.style, { left: `${r.left - wrap.left + r.width / 2}px`, top: `${r.top - wrap.top + r.height / 2}px` });
+    svg.parentElement.appendChild(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = ok => { if (done) return; done = true; const v = inp.value.trim(); inp.remove();
+      if (ok && v && v !== o.name_en) { o.name_en = v; renderPlan(); renderInsp(); updateSave(); } };
+    inp.addEventListener("keydown", ev => { ev.stopPropagation(); if (ev.key === "Enter") finish(true); if (ev.key === "Escape") finish(false); });
+    inp.addEventListener("blur", () => finish(true));
+  }
   svg.addEventListener("dblclick", e => {
     const bone = e.target.closest('[data-h^="pt-"]'), o = item();
     if (bone && o && o.points && o.points.length > 2) { o.points.splice(+bone.dataset.h.slice(3), 1); roadBox(o); renderPlan(); updateSave(); return; }

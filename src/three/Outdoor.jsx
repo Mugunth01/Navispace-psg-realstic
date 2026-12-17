@@ -7,7 +7,7 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { plates, outdoor, BOUNDS, walkRects, smoothLine } from '../data/floors.js';
+import { plates, outdoor, BOUNDS, walkRects, smoothLine, blocks } from '../data/floors.js';
 export { smoothLine };
 import { tileTexture, floorText } from './textures.js';
 
@@ -206,18 +206,32 @@ export function buildOutdoor(floor, outside = false) {
     ...walkRects.filter((w) => w.floor === floor && w.kind === 'ramp').map((w) => ({ ...w, kind: 'ramp', name: w.name || 'Ramp', lift: 0.02 }))];
   const M = 160;   // dark ground right out to the horizon
   // Ground round the whole site, then a paved apron under the building outline.
-  quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.06, COL.ground);
+  quad(b, BOUNDS.minX - M, BOUNDS.minY - M, BOUNDS.maxX + M, BOUNDS.maxY + M, -0.1, COL.ground);
   campusRoad(b, arrows);
-  for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.055, COL.pave);
+  // Inside each block's outline the ground is paved (no black holes where a wing has no plate).
+  if (floor === 'G') for (const k of blocks) quad(b, k.x0, k.y0, k.x1, k.y1, -0.08, COL.pave);
+  for (const p of plates.filter((x) => x.floor === floor)) quad(b, p.x0 - 0.8, p.y0 - 0.8, p.x1 + 0.8, p.y1 + 0.8, -0.07, COL.pave);
   // A walking path that runs where no floor plate is (i.e. outside the buildings) is outside road:
-  // asphalt with a kerb, like the roads.
+  // asphalt with a kerb, like the roads. Inside a block's outline it is an indoor corridor whose
+  // floor plate is missing: paved, not a road.
+  const inBlock = (x, y) => blocks.some((k) => x >= k.x0 - 0.05 && x <= k.x1 + 0.05 && y >= k.y0 - 0.05 && y <= k.y1 + 0.05);
   const onPlate = (x, y) => plates.some((p) => p.floor === floor && x >= p.x0 - 0.05 && x <= p.x1 + 0.05 && y >= p.y0 - 0.05 && y <= p.y1 + 0.05);
+  let wi = 0;
   for (const w of walkRects.filter((x) => x.floor === floor && x.kind !== 'ramp')) {
     const pts = []; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) pts.push([w.x0 + (w.x1 - w.x0) * i / 6, w.y0 + (w.y1 - w.y0) * j / 2]);
     if (pts.every(([x, y]) => onPlate(x, y))) continue;
+    // each path gets its own hair of height, so two overlapping paths never fight for the pixel
+    ZB = ((wi++ % 16) + 1) * 0.0002;
+    if (pts.every(([x, y]) => inBlock(x, y))) { quad(b, w.x0 - 0.3, w.y0 - 0.3, w.x1 + 0.3, w.y1 + 0.3, -0.066, COL.pave); continue; }
+    if (w.kind === 'outdoor') {   // a footpath: light paving with a kerb, under gardens and porticos
+      quad(b, w.x0, w.y0, w.x1, w.y1, -0.062, COL.kerb);
+      quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.059, COL.path);
+      continue;
+    }
     quad(b, w.x0, w.y0, w.x1, w.y1, -0.047, COL.kerb);
     quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.042, COL.asphalt);
   }
+  ZB = 0;
   let zi = 0;
   for (const o of items) {
     const { x0, x1, y0, y1 } = o;

@@ -308,3 +308,6 @@ details.adv>*:not(summary){margin-bottom:10px}
 .catadd{display:flex;gap:6px;align-items:center}
 .catadd #cat-name{flex:1;min-width:0}
 .catadd input[type=color]{width:34px;height:32px;padding:2px;border:1px solid #d1d5db;border-radius:6px;background:#fff}
+.p-doorlbl{cursor:text;pointer-events:all}
+.p-doorlbl:hover{fill:#2f80ff}
+.inlinename{position:absolute;transform:translate(-50%,-50%);z-index:20;min-width:180px;padding:5px 8px;font:600 13px/1.2 inherit;border:1.5px solid #2f80ff;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.15);background:#fff;text-align:center}
