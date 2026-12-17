@@ -274,6 +274,7 @@ export function buildDoorSigns(signs) {
 // imaging, benches in labs. Every piece is a box, so the whole floor's furniture
 // is ONE instanced mesh.
 const FURN = [
+  ['mainrec', /^main reception$|^reception$/i],
   ['pharmacy', /^pharmacy$|pharmacy counter|optical store|gift|shop/i],
   ['counter', /registration|counter|billing|insurance|help you|admission|reception|enquiry|help desk|records|mrd|wheelchair desk|nurse station|ambulance desk|mlc desk|relations|collection|it help|security|social worker/i],
   ['dining', /food court|cafeteria|canteen|coffee|juice|bakery|ice cream/i],
@@ -288,6 +289,8 @@ const FC = {
   bed: new THREE.Color('#b8c4d2'), sheet: new THREE.Color('#ffffff'), machine: new THREE.Color('#e9edf2'), shelf: new THREE.Color('#7fa7c9'),
   bench: new THREE.Color('#d7dde4'), couch: new THREE.Color('#6aa59a'), table: new THREE.Color('#e3d5bd'),
   white: new THREE.Color('#f3f2ee'), orange: new THREE.Color('#c9652e'), pillar: new THREE.Color('#dea36a'), logoA: new THREE.Color('#1f9d8a'), logoB: new THREE.Color('#e5484d'),
+  marble: new THREE.Color('#d9c29a'), fluted: new THREE.Color('#f7f6f2'), saree: new THREE.Color('#7b1e3a'), sareeB: new THREE.Color('#c99a2e'), hair: new THREE.Color('#15110f'),
+  blouse: new THREE.Color('#1f2a44'), monitor: new THREE.Color('#1b1f26'),
   scrub: new THREE.Color('#2a9d8f'), coat: new THREE.Color('#f5f7fa'), skin: new THREE.Color('#8d5a3c'), sign: new THREE.Color('#1f4e79'),
 };
 
@@ -373,7 +376,42 @@ function buildFurnitureRaw(rooms) {
         chair(a, b, -1);
       }
     };
+    // A receptionist standing behind the desk: saree (pleated lower part, pallu over the shoulder),
+    // dark blouse, arms, head with a hair bun. ~1.6 m tall.
+    const receptionist = (a, b) => {
+      put(a, b, 0.17, 0.12, 0.34, FC.saree);                          // lower saree
+      put(a, b, 0.15, 0.1, 0.03, FC.sareeB, 0.08);                      // border band
+      put(a, b, 0.14, 0.09, 0.2, FC.blouse, 0.34);                     // blouse / torso
+      put(a + 0.04, b - 0.005, 0.07, 0.1, 0.22, FC.saree, 0.33);       // pallu over the shoulder
+      for (const k of [-1, 1]) put(a + k * 0.09, b + 0.02, 0.035, 0.05, 0.17, FC.skin, 0.36);   // arms
+      put(a, b, 0.024, 0.03, 0.03, FC.skin, 0.54);                      // neck
+      put(a, b, 0.1, 0.1, 0.11, FC.skin, 0.57);                         // head
+      put(a, b - 0.025, 0.105, 0.06, 0.08, FC.hair, 0.61);              // hair
+      put(a, b - 0.075, 0.06, 0.05, 0.06, FC.hair, 0.58);               // bun
+    };
     switch (type) {
+      case 'mainrec': {
+        // The main hall's reception (like Sri Ramakrishna's / PSG's): a long white fluted front
+        // with a stone top, two monitors, receptionists standing behind, the name panel on the
+        // back wall in warm marble.
+        const L = Math.min(W * 0.9, 3.2), bc = D * 0.55;
+        const kk = Math.max(1, Math.round(L / 0.4)), sl = L / kk;
+        for (let i = 0; i < kk; i++) {
+          const a = -L / 2 + (i + 0.5) * sl;
+          put(a, bc, sl + 0.002, 0.3, 0.42, FC.fluted);
+          for (let j = 0; j < 4; j++) put(a - sl / 2 + (j + 0.5) * (sl / 4), bc + 0.152, 0.012, 0.006, 0.4, FC.white, 0.01);   // fluting
+          put(a, bc, sl + 0.01, 0.36, 0.035, FC.marble, 0.42);
+        }
+        put(0, 0.05, Math.min(W - 0.2, L + 0.6), 0.05, 0.5, FC.marble, 0.2);                  // marble back panel
+        put(0, 0.08, Math.min(1.1, L * 0.45), 0.02, 0.1, FC.wood, 0.55);                      // "Reception" letters panel
+        const m = Math.max(1, Math.min(3, Math.round(L / 1.1)));
+        for (let i = 0; i < m; i++) {
+          const a = -L / 2 + (i + 0.5) * (L / m);
+          put(a + 0.12, bc - 0.05, 0.18, 0.02, 0.13, FC.monitor, 0.47);                       // monitor
+          receptionist(a - 0.08, bc - 0.32);
+        }
+        break;
+      }
       case 'counter': {
         // Reception style: white counter, warm orange top, a small cross logo on the front,
         // tan pillars at the ends, staff with monitors behind, chairs in front.
@@ -437,6 +475,7 @@ function Furniture({ rooms, floor }) {
   const items = useMemo(() => buildFurniture(rooms, floor ? graphEdges(floor) : []), [rooms, floor]);
   const ref = React.useRef();
   useEffect(() => {
+    if (!ref.current || !items.length) return;   // nothing drawn on this floor
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), z = new THREE.Vector3(0, 0, 1);
     items.forEach(([x, y, h, sx, sy, sz, rot, c], i) => {
       ref.current.setMatrixAt(i, m.compose(p.set(x, y, h), q.setFromAxisAngle(z, rot), s.set(sx, sy, sz)));

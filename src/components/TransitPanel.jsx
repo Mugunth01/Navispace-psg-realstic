@@ -2,9 +2,9 @@ import React from 'react';
 import { FLOORS } from '../data/floors.js';
 
 const KIND_META = {
-  lift: { icon: '🛗', label: 'LIFT' },
-  escalator: { icon: '⇗', label: 'ESCALATOR' },
-  stairs: { icon: '🪜', label: 'STAIRS' },
+  lift: { label: 'Lift' },
+  escalator: { label: 'Escalator' },
+  stairs: { label: 'Stairs' },
 };
 
 // Info panel for a lift/escalator/stairs clicked on the map outside of a
@@ -13,7 +13,7 @@ export default function TransitPanel({ kind, coreId, floor, onManualFloor, close
   const meta = KIND_META[kind] || KIND_META.lift;
   return (
     <div className="liftPanel">
-      <div className="lpTitle">{meta.icon} {meta.label} {coreId}<button onClick={close} aria-label="Close">×</button></div>
+      <div className="lpTitle">{meta.label} {coreId}<button onClick={close} aria-label="Close">×</button></div>
       <div className="display">Current floor <b>{floor}</b></div>
       {kind === 'lift' && (
         <>

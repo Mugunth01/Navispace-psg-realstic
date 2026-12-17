@@ -1,4 +1,5 @@
 import React from 'react';
+import { Sun, Moon } from 'lucide-react';
 
 // Menu: colour theme and room colours (no visitor accounts in the hospital pilot).
 export default function HospitalMenu({ theme, setTheme, colourMode, setColourMode, onClose }) {
@@ -6,9 +7,9 @@ export default function HospitalMenu({ theme, setTheme, colourMode, setColourMod
     <>
       <div className="mMenuLabel">Appearance</div>
       <div className="mThemeSwitch" role="radiogroup" aria-label="Colour theme">
-        {[['light', '☀', 'Light'], ['dark', '☾', 'Dark']].map(([id, glyph, label]) => (
+        {[['light', Sun, 'Light'], ['dark', Moon, 'Dark']].map(([id, Glyph, label]) => (
           <button key={id} type="button" role="radio" aria-checked={theme === id} className={theme === id ? 'on' : ''} onClick={() => { setTheme(id); onClose?.(); }}>
-            <span aria-hidden="true">{glyph}</span>{label}
+            <Glyph size={15} aria-hidden="true" />{label}
           </button>
         ))}
       </div>

@@ -4,7 +4,7 @@ import { MapControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   lifts, escalators, stairs, restrooms, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
-  floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outdoor as outdoorItems, outsideSegs,
+  floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -46,11 +46,14 @@ const PALETTE = {
 //   arrival   framed on the destination
 // Changes between states are animated; the user can still pan/zoom freely
 // until the state changes again.
-const WALK_POLAR = (58 * Math.PI) / 180;
-const WALK_AHEAD = 2.4;
+// Follow view: standing inside the hospital a few steps behind the guide, a little above head
+// height (so the walls don't block the view), looking along the corridor. Drag to look around.
+const WALK_POLAR = (78 * Math.PI) / 180;   // eye level, as if walking behind the guide inside the building
+const WALK_AHEAD = 3.0;
+const WALK_EYE = 0.4;                      // look ahead at about head height, not down at the floor
 const FP_FOV = 74;
 const FP_FOV_MIN = 40, FP_FOV_MAX = 100;
-const WALK_MIN_DIST = 5, WALK_MAX_DIST = 34;           // third-person zoom range while walking
+const WALK_MIN_DIST = 2, WALK_MAX_DIST = 34;           // third-person zoom range while walking
 const LIFT_FOV = 66;                                   // wide-angle, like looking round a real lift car
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function goalFor(cam, viewMode, size, isMobile, fov) {
@@ -72,8 +75,8 @@ function goalFor(cam, viewMode, size, isMobile, fov) {
   if (walk) {
     const h = cam.heading ?? Math.PI / 2, dx = Math.cos(h), dy = Math.sin(h);
     const tx = cam.point[0] + dx * WALK_AHEAD, ty = cam.point[1] + dy * WALK_AHEAD;
-    const d = isMobile ? 15 : 13, horiz = d * Math.sin(WALK_POLAR);
-    return { pos: [tx - dx * horiz, ty - dy * horiz, d * Math.cos(WALK_POLAR)], target: [tx, ty], offset: 0, free: true };
+    const d = isMobile ? 5.6 : 4.2, horiz = d * Math.sin(WALK_POLAR);
+    return { pos: [tx - dx * horiz, ty - dy * horiz, d * Math.cos(WALK_POLAR) + WALK_EYE * 0.5], target: [tx, ty], tz: WALK_EYE, offset: 0, free: true };
   }
   const name = top ? 'top' : cam?.outdoor ? 'outdoor' : 'straight';
   const { x = 0, y = 0, halfX = 8, halfY = 8 } = cam?.focus || {};   // top view after the lift: the whole way from the lift to the destination
@@ -110,7 +113,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
   const tickRef = useRef(null);                         // last "jump" (front view / entering street view) applied
   const settleRef = useRef(0);                          // last arrow step: the head turns back to the corridor
   const liftLock = useRef(false);                       // cabin view stays exactly framed until you drag
-  const baseDist = isMobile ? 15 : 13;
+  const baseDist = isMobile ? 5.6 : 4.2;
   const goal = goalFor(cam, viewMode, size, isMobile, FOV_Y_DEG);
   const isWalk = viewMode !== '2d' && cam?.mode === 'walk' && cam.point;
   const isFP = !!isWalk && cam.pov === 'first';
@@ -419,15 +422,15 @@ function CameraRig({ cam, viewMode, isMobile, apiRef }) {
         const h = headingRef.current + walkOffsetRef.current;
         const dirX = Math.cos(h), dirY = Math.sin(h);
         const d = walkDistRef.current ?? baseDist;
-        const polar = THREE.MathUtils.clamp(WALK_POLAR + walkPolarOffsetRef.current, 0.35, 1.18);
+        const polar = THREE.MathUtils.clamp(WALK_POLAR + walkPolarOffsetRef.current, 0.35, 1.45);
         const horiz = d * Math.sin(polar);
         const pan = walkPanRef.current;
         camera.position.x = cam.point[0] - dirX * horiz + pan.x;
         camera.position.y = cam.point[1] - dirY * horiz + pan.y;
-        camera.position.z = d * Math.cos(polar);
+        camera.position.z = d * Math.cos(polar) + WALK_EYE * 0.5;
         controls.target.x = cam.point[0] + dirX * WALK_AHEAD + pan.x;
         controls.target.y = cam.point[1] + dirY * WALK_AHEAD + pan.y;
-        controls.target.z = 0;
+        controls.target.z = WALK_EYE;
       }
       walkPointRef.current = [...cam.point];
       controls.update();
@@ -916,7 +919,7 @@ function Escalator({ e, highlight, active, onClick }) {
       <Halo r={1.5} on={highlight || active} color={active ? '#2f80ff' : '#ffc53d'} />
       {/* one sign per up/down pair, centred between them at the far end */}
       {up && <group position={[0.5, e.d / 2 + 0.3, 0]}><Sign kind="escalator" z={2.05} onClick={click} /></group>}
-      {hov && !active && <Html center zIndexRange={[3, 1]} position={[0, 0, 2.6]} style={tag('#14213d')}>Escalator {up ? '▲ up' : '▼ down'}</Html>}
+      {hov && !active && <Html center zIndexRange={[3, 1]} position={[0, 0, 2.6]} style={tag('#14213d')}>Escalator {up ? 'up' : 'down'}</Html>}
     </group>
   );
 }
@@ -982,8 +985,8 @@ function Stairs({ s, highlight, active, onClick }) {
       <planeGeometry args={[half * 0.8, half * 0.4]} />
       <meshBasicMaterial map={floorText(text, '#ffffff', +(half * 0.8).toFixed(2), +(half * 0.4).toFixed(2), 800)} transparent depthWrite={false} depthTest={ro >= 0} toneMapped={false} />
     </mesh>);
-  lab('lu', 'UP ▲', u0 + run * 3.5, vUp, rise * 4 + 0.006, 0);
-  lab('ld', 'DOWN ▼', u0 + run * 2.5, vDn, -rise * 2 + 0.006, RO - 0.01);
+  lab('lu', 'UP', u0 + run * 3.5, vUp, rise * 4 + 0.006, 0);
+  lab('ld', 'DOWN', u0 + run * 2.5, vDn, -rise * 2 + 0.006, RO - 0.01);
   // centre wall between the flights
   parts.push(<mesh key="mid" position={P((u0 + len / 2) / 2, 0, zL / 2)} material={STAIR_MAT.cheek} castShadow><boxGeometry args={S(len / 2 - u0, wall, zL + 0.12)} /></mesh>);
   // steel handrail on the up flight's open side; a guard rail round the well at floor level
@@ -1069,31 +1072,22 @@ function gateSpot(e, u) {
   }
   return best == null ? [e.x, e.y] : [e.x + u[0] * best, e.y + u[1] * best];
 }
-// Glass portico: a white canopy on two round pillars projecting outside the doorway, a lit name
-// fascia on its front edge, glass sliding doors in a slim dark frame on the building line, a mat
-// and a floor arrow. Emergency exits use the same portico, smaller, with a green running-man sign;
-// the inside face says EXIT (or NO EXIT for an entry-only door).
-const PORTICO_MAT = {
-  white: new THREE.MeshStandardMaterial({ color: '#f6f5f1', roughness: 0.55 }),
-  soffit: new THREE.MeshStandardMaterial({ color: '#e3e1da', roughness: 0.7 }),
-  light: new THREE.MeshBasicMaterial({ color: '#fff6d8' }),
-  arrow: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 }),
-};
-function EntranceGate({ e, onPick }) {
+// Entrance / exit: glass sliding doors in a slim dark frame on the building line, the name on a
+// lit sign over the doors and a mat. Exits are narrower with a green running-man
+// sign; the inside face says EXIT (or NO EXIT for an entry-only door).
+function EntranceGate({ e, onPick, eye = false }) {
   // facing set in the admin (degrees, 0 = outside is down the admin plan) wins over the automatic one
   const out = useMemo(() => (e.rot == null ? gateOutward(e) : [Math.sin((e.rot * Math.PI) / 180), -Math.cos((e.rot * Math.PI) / 180)]), [e]);
   const at = useMemo(() => (e.rot == null ? gateSpot(e, out) : [e.x, e.y]), [e, out]);
   const yaw = Math.atan2(out[1], out[0]) - Math.PI / 2;          // local +y = outside
-  // under a covered portico (the main entrance) there is no canopy of its own: the portico is the canopy
-  const covered = useMemo(() => outdoorItems.some((o) => o.floor === e.floor && o.kind === 'portico' && at[0] + out[0] * 0.9 > o.x0 && at[0] + out[0] * 0.9 < o.x1 && at[1] + out[1] * 0.9 > o.y0 && at[1] + out[1] * 0.9 < o.y1), [e, at, out]);
   const main = e.main || /main/i.test(e.name), emerg = e.exit || /emergency/i.test(e.name);
   const W = main ? 2.6 : e.exit ? 1.3 : 1.8, H = 1.0, F = 0.05;   // doorway width, door height, frame
-  const depth = main ? 1.5 : e.exit ? 0.7 : 1.0, cw = W + (main ? 0.9 : 0.5), ch = H + 0.22;   // canopy
+  const depth = main ? 1.5 : e.exit ? 0.7 : 1.0, cw = W + 0.5;   // tap area depth, sign width
   const base = e.name.replace(/\s*\(.*\)\s*/g, '').toUpperCase();
   const label = e.direction === 'out' && !e.exit ? `${base} · EXIT ONLY` : e.exit ? 'EMERGENCY EXIT' : base;
   const inside = e.direction === 'in' ? 'NO EXIT' : 'EXIT';
   const tex = useMemo(() => ({
-    outside: gateSignTexture(label, emerg ? '#e5484d' : '#0e9f4f', !!e.exit, 1024 * 0.18 / (cw - 0.08)),
+    outside: gateSignTexture(label, emerg ? '#e5484d' : '#0e9f4f', !!e.exit, 1024 * 0.18 / (cw - 0.38)),
     inside: gateSignTexture(inside, inside === 'EXIT' ? '#0e9f4f' : '#e5484d', inside === 'EXIT'),
   }), [label, emerg, inside, e.exit, cw]);
   useEffect(() => () => { tex.outside.dispose(); tex.inside.dispose(); }, [tex]);
@@ -1111,32 +1105,13 @@ function EntranceGate({ e, onPick }) {
           <mesh position={[k * (W * 0.36 - W * 0.135), 0.02, H / 2]} material={GATE_MAT.steel}><boxGeometry args={[0.025, 0.03, H - 0.02]} /></mesh>
         </group>
       ))}
-      {!covered && <>
-      {/* canopy: slab on two pillars at its outer corners, light strip underneath */}
-      <mesh position={[0, depth / 2, ch + 0.05]} material={PORTICO_MAT.white} castShadow receiveShadow><boxGeometry args={[cw, depth + 0.1, 0.1]} /></mesh>
-      <mesh position={[0, depth / 2, ch - 0.002]} rotation={[Math.PI, 0, 0]} material={PORTICO_MAT.soffit}><planeGeometry args={[cw - 0.06, depth]} /></mesh>
-      <mesh position={[0, depth * 0.55, ch - 0.008]} rotation={[Math.PI, 0, 0]} material={PORTICO_MAT.light}><planeGeometry args={[cw * 0.6, 0.05]} /></mesh>
-      {main && [-1, 1].map((k) => (
-        <mesh key={'c' + k} position={[k * (cw / 2 - 0.16), depth - 0.08, ch / 2]} rotation={[Math.PI / 2, 0, 0]} material={PORTICO_MAT.white} castShadow><cylinderGeometry args={[0.09, 0.1, ch, 16]} /></mesh>
-      ))}
-      {!main && [-1, 1].map((k) => (
-        <mesh key={'c' + k} position={[k * (cw / 2 - 0.06), depth - 0.05, ch / 2]} material={GATE_MAT.steel}><boxGeometry args={[0.05, 0.05, ch]} /></mesh>
-      ))}
-      {/* lit name fascia on the canopy's front edge (outside), EXIT sign over the door inside */}
-      <mesh position={[0, depth + 0.06, ch + fasciaH / 2 - 0.02]} material={GATE_MAT.steel}><boxGeometry args={[cw, 0.04, fasciaH + 0.04]} /></mesh>
-      <mesh position={[0, depth + 0.085, ch + fasciaH / 2 - 0.02]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.08, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
-      </>}
-      {covered && <>
-        <mesh position={[0, 0.03, H + 0.17]} material={GATE_MAT.steel}><boxGeometry args={[cw - 0.3, 0.04, fasciaH + 0.02]} /></mesh>
-        <mesh position={[0, 0.056, H + 0.17]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.38, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>
-      </>}
+      {/* name sign over the doors (no canopy: it hid the doorway and cluttered the map) */}
+      {!eye && <mesh position={[0, 0.03, H + 0.17]} material={GATE_MAT.steel}><boxGeometry args={[cw - 0.3, 0.04, fasciaH + 0.02]} /></mesh>}
+      {!eye && <mesh position={[0, 0.056, H + 0.17]} rotation={[Math.PI / 2, Math.PI, 0]}><planeGeometry args={[cw - 0.38, fasciaH - 0.02]} /><meshBasicMaterial map={tex.outside} toneMapped={false} /></mesh>}
       <mesh position={[0, -0.05, H + 0.16]} material={GATE_MAT.steel}><boxGeometry args={[W * 0.6, 0.03, W * 0.6 * 160 / 1024 + 0.02]} /></mesh>
       <mesh position={[0, -0.068, H + 0.16]} rotation={[Math.PI / 2, 0, 0]}><planeGeometry args={[W * 0.6, W * 0.6 * 160 / 1024]} /><meshBasicMaterial map={tex.inside} toneMapped={false} /></mesh>
-      {/* mat under the doors and a floor arrow pointing in (entrances) */}
+      {/* mat under the doors */}
       <mesh position={[0, 0.2, 0.006]} material={GATE_MAT.mat}><boxGeometry args={[W, 0.8, 0.012]} /></mesh>
-      {!e.exit && e.direction !== 'out' && (
-        <mesh position={[0, depth * 0.62, 0.014]} rotation={[0, 0, Math.PI]} material={PORTICO_MAT.arrow}><circleGeometry args={[0.22, 3]} /></mesh>
-      )}
       {/* tap target: opens the entrance card (with its photo) */}
       {onPick && e.id && <mesh position={[0, depth / 2, H / 2 + 0.2]} onClick={(ev) => { ev.stopPropagation(); onPick(e.id); }}
         onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
@@ -1358,18 +1333,18 @@ function TransferMarker({ x, y, label, at }) {
     </group>
   );
 }
-function DestPin({ x, y, label }) {
+function DestPin({ x, y, label, small = false }) {
   const g = useRef();
   useFrame(({ clock }) => { if (g.current) g.current.position.z = 0.1 * Math.sin(clock.elapsedTime * 2.2); });
   return (
     <group position={[x, y, 0]}>
       <mesh position={[0, 0, 0.18]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[0.36, 32]} /><meshBasicMaterial color="#e5484d" transparent opacity={0.3} depthTest={false} /></mesh>
-      <group ref={g}>
+      <group ref={g} scale={small ? 0.4 : 1}>
         <mesh castShadow position={[0, 0, 1.75]}><sphereGeometry args={[0.36, 24, 18]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
         <mesh position={[0, 0, 1.77]}><sphereGeometry args={[0.14, 16, 12]} /><meshBasicMaterial color="#fff" /></mesh>
         <mesh castShadow position={[0, 0, 1.22]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.31, 0.9, 24]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
       </group>
-      {label && <Html center position={[0, 0, 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
+      {label && <Html center position={[0, 0, small ? 1.2 : 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
     </group>
   );
 }
@@ -1713,8 +1688,8 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       walking = k > 0 && k < 1;
       hidden = k <= 0;                                   // still inside the closed car
     }
-    group.current.position.set(px, py, 0.12);
-    group.current.scale.setScalar(big ? 2.4 : 1);   // seen from above the guide has to be easy to spot
+    group.current.position.set(px, py, 0.12 + (phase === 'walk' ? pose?.z || 0 : 0));   // up a ramp / a flight of stairs
+    group.current.scale.setScalar(big ? 2.4 : 0.6);   // seen from above the guide has to be easy to spot; inside, life-size-ish
     group.current.rotation.z = heading + Math.PI / 2;
     animatePanda(rig, t, walking, 1 + (speed - 1) * 0.28);
     if (labelRef.current === hidden) { labelRef.current = !hidden; setLabelOn(!hidden); }
@@ -1725,7 +1700,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       <Html center position={[0, 0, 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
           ? <div className="followMe" role="status"><span>Follow me</span><i aria-hidden="true">›››</i></div>
-          : <div className="guideTag">🐼 Navi</div>}
+          : <div className="guideTag">Navi</div>}
       </Html>
     </group>
   );
@@ -1841,11 +1816,93 @@ function LiftCabin({ from, to, phase }) {
 }
 
 // --------------------------------------------------------------------------
+// Drag the panda along its route while walking: press on (or near) the panda and drag forward or
+// back; it follows the route under the pointer. The map does not pan while dragging the panda.
+// Double-click on the map zooms in on that spot (several wheel notches at the cursor, so it uses
+// the same zoom-to-cursor as the mouse wheel).
+function DoubleClickZoom({ enabled }) {
+  const { gl } = useThree();
+  const on = useRef(enabled); on.current = enabled;
+  useEffect(() => {
+    const el = gl.domElement;
+    const dbl = (e) => {
+      if (!on.current) return;
+      e.preventDefault();
+      let n = 0;
+      const tick = () => { el.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, clientX: e.clientX, clientY: e.clientY, bubbles: true, cancelable: true })); if (++n < 4) requestAnimationFrame(tick); };
+      tick();
+    };
+    el.addEventListener('dblclick', dbl);
+    return () => el.removeEventListener('dblclick', dbl);
+  }, [gl]);
+  return null;
+}
+
+function PandaScrub({ pose, path, onScrub }) {
+  const { camera, gl, controls } = useThree();
+  const live = useRef({ pose, path, onScrub }); live.current = { pose, path, onScrub };
+  useEffect(() => {
+    const el = gl.domElement;
+    let id = null, total = 0, cum = [], f0 = 0, sx0 = 0, sy0 = 0, ux = 0, uy = 0, ppu = 1;
+    const onPath = (pt) => {        // fraction of the path nearest to pt
+      const P = live.current.path; let best = Infinity, f = 0;
+      for (let i = 1; i < P.length; i++) {
+        const a = P[i - 1], b = P[i], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((pt.x - a[0]) * dx + (pt.y - a[1]) * dy) / L2));
+        const d = Math.hypot(a[0] + dx * t - pt.x, a[1] + dy * t - pt.y);
+        if (d < best) { best = d; f = (cum[i - 1] + t * (cum[i] - cum[i - 1])) / total; }
+      }
+      return f;
+    };
+    const down = (e) => {
+      const { pose: ps, path: P } = live.current;
+      if (!ps?.point || !P || P.length < 2 || (e.pointerType !== 'mouse' && e.isPrimary === false)) return;
+      const v = new THREE.Vector3(ps.point[0], ps.point[1], 0.4).project(camera), r = el.getBoundingClientRect();
+      const sx = r.left + ((v.x + 1) / 2) * r.width, sy = r.top + ((1 - v.y) / 2) * r.height;
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) > (e.pointerType === 'mouse' ? 34 : 44)) return;
+      cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); total = cum[cum.length - 1] || 1;
+      // Screen-space drag: the camera follows the guide, so map the pointer's movement along the
+      // walking direction on screen to distance along the route (no feedback with the moving camera).
+      f0 = onPath({ x: ps.point[0], y: ps.point[1] });
+      const h = ps.heading || 0, w = new THREE.Vector3(ps.point[0] + Math.cos(h), ps.point[1] + Math.sin(h), 0.4).project(camera);
+      const wx = r.left + ((w.x + 1) / 2) * r.width, wy = r.top + ((1 - w.y) / 2) * r.height;
+      ppu = Math.max(8, Math.hypot(wx - sx, wy - sy)); ux = (wx - sx) / (Math.hypot(wx - sx, wy - sy) || 1); uy = (wy - sy) / (Math.hypot(wx - sx, wy - sy) || 1);
+      if (Math.hypot(wx - sx, wy - sy) < 1) { ux = 0; uy = -1; }
+      sx0 = e.clientX; sy0 = e.clientY;
+      id = e.pointerId; e.stopImmediatePropagation(); e.preventDefault();
+      if (controls) controls.enabled = false;
+      try { el.setPointerCapture(id); } catch { /* ignore */ }
+      live.current.onScrub(null, 'start');
+    };
+    const move = (e) => {
+      if (e.pointerId !== id) return;
+      e.stopImmediatePropagation();
+      const along = ((e.clientX - sx0) * ux + (e.clientY - sy0) * uy) / ppu;      // world units along the route
+      live.current.onScrub(Math.max(0, Math.min(1, f0 + along / total)), 'move');
+    };
+    const up = (e) => {
+      if (e.pointerId !== id) return;
+      e.stopImmediatePropagation(); id = null;
+      if (controls) controls.enabled = true;
+      try { el.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      live.current.onScrub(null, 'end');
+    };
+    el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
+    el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true);
+    return () => {
+      el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true);
+      el.removeEventListener('pointerup', up, true); el.removeEventListener('pointercancel', up, true);
+    };
+  }, [gl, camera, controls]);
+  return null;
+}
+
 const Scene = forwardRef(function Scene({
   floor, storesList, parking, route, destId, onPick, onPickSlot, onLift, onCore, activeCore,
   highlightType, viewMode, cam, theme = 'dark', destLabel, destAt, startLabel,
   isMobile = false, offerIds, selectedId, youAreHere, youLabel, pin, events, colourMode = 'neutral', selectedSlotId, savedSlotId, walkPose, guidePhase = 'walk', stepGuidePose = null, navigating = false, arrived = false,
   liftTrip = null, liftExit = null, guideMoving = false, guideSpeed = 1, hunt = null, outdoor = false, hospitalName = '',
+  scrubPath = null, onScrub = null,
 }, ref) {
   const escHere = escalatorFloors.includes(floor);
   const parkingFloor = isParking(floor);
@@ -1878,13 +1935,12 @@ const Scene = forwardRef(function Scene({
   // Touch: one finger turns (walking / street view) or pans (map); two fingers pinch to zoom and slide to turn / tilt.
   const orbit = top
     ? { mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }, touches: { ONE: THREE.TOUCH.PAN, TWO: -1 } }
-    : { mouseButtons: { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }, touches: { ONE: free ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN, TWO: -1 } };
+    // map views: drag = move the map (like any map), right-drag = turn / tilt; following the guide: drag = look around
+    : { mouseButtons: free ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN } : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE },
+      touches: { ONE: free ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN, TWO: -1 } };
   const inOverview = cam?.mode === 'overview' && !top;
-  // Restrooms side by side (gents / ladies) share one sign, so the icons never pile up.
-  const restroomsHere = useMemo(() => {
-    const here = restrooms.filter((r) => r.floor === floor), shown = [];
-    return here.map((r) => { const sign = !shown.some((q) => Math.hypot(q.x - r.x, q.y - r.y) < 3.2); if (sign) shown.push(r); return { r, sign }; });
-  }, [floor]);
+  // Restrooms carry no floating icon (it cluttered the top / standard views); search still highlights them.
+  const restroomsHere = useMemo(() => restrooms.filter((r) => r.floor === floor).map((r) => ({ r })), [floor]);
   const guidePose = cam?.mode === 'walk' || cam?.mode === 'exit' ? walkPose : cam?.mode === 'transit' ? stepGuidePose : (stepGuidePose || walkPose);
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
@@ -1896,6 +1952,8 @@ const Scene = forwardRef(function Scene({
         shadow-mapSize-width={shadowMapSize} shadow-mapSize-height={shadowMapSize} shadow-bias={-0.0004} shadow-normalBias={0.02} shadow-radius={4}
         shadow-camera-left={BOUNDS.minX - 2} shadow-camera-right={BOUNDS.maxX + 2} shadow-camera-top={BOUNDS.maxY + 8} shadow-camera-bottom={BOUNDS.minY - 8} />
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
+      {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
+      <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       {late && grounds && <Outdoor floor={floor} outside={outdoor} />}
@@ -1923,23 +1981,13 @@ const Scene = forwardRef(function Scene({
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}
-      {!parkingFloor && restroomsHere.map(({ r, sign }) => <Restroom key={r.id} r={r} sign={sign} highlight={highlightType === 'restroom'} />)}
+      {!parkingFloor && restroomsHere.map(({ r }) => <Restroom key={r.id} r={r} sign={false} highlight={highlightType === 'restroom'} />)}
       </group>
 
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
           on a floor switch throws a React 19 removeChild error. */}
-      {/* Entrances are shown by their gate (ENTRANCE / EXIT sign). Only the main entrance keeps its
-          blue name box; the other entrance chips are gone. Kept mounted and only hidden (React 19 + drei
-          <Html> removeChild issue on unmount). */}
-      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} />)}
-      {entrances.filter((e) => /main/i.test(e.name)).map((e, i) => {
-        const o = { W: [-1.4, 0], E: [1.4, 0], S: [0, -1.4], N: [0, 1.4] }[e.side] || [0, 0];
-        return (
-          <Html key={'ent' + i} center position={[e.x + o[0], e.y + o[1], 0.2]} zIndexRange={[2, 0]} style={{ display: floor === e.floor && !fp && !destId && !outdoor ? 'block' : 'none', pointerEvents: 'none', background: '#2f80ff', color: '#fff', fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,.3)' }}>
-            {e.name}
-          </Html>
-        );
-      })}
+      {/* Entrances are shown by their gate and its sign only — no floating name chips. */}
+      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking} />)}
 
       {events?.length > 0 && !navigating && !outdoor && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
       <YouAreHere point={fp || outdoor ? null : youAreHere} label={youLabel} />
@@ -1960,9 +2008,9 @@ const Scene = forwardRef(function Scene({
       {inCabin && <LiftCabin from={liftTrip?.from} to={liftTrip?.to} phase={guidePhase} />}
       {!route && pin && <DestPin x={pin.x} y={pin.y} label={pin.label} />}
       {route && <RouteLine route={route} />}
-      {route && startLabel && <StartPin x={route[0][0]} y={route[0][1]} label={startLabel} />}
+      {route && startLabel && !walking && <StartPin x={route[0][0]} y={route[0][1]} label={startLabel} />}
       {route && (destId
-        ? <DestPin x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} />
+        ? <DestPin x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} small={walking} />
         : <TransferMarker x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} at={destAt} />)}
 
       <MapControls makeDefault enabled={!fp} enableDamping dampingFactor={0.12} screenSpacePanning={false} {...orbit}

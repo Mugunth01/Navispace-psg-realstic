@@ -8,7 +8,7 @@ import { WALK_SPEED_MPS } from '../../utils/guide.js';
 //   escalator  current / next floor and Continue (TransportStep)
 // Kept deliberately small so the map (and the sponsored banner below the card)
 // keep their room: no help paragraphs, one row of icon controls.
-const SPEEDS = [1, 2, 4];
+const SPEED_MIN = 0.5, SPEED_MAX = 4, SPEED_STEP = 0.5;
 
 export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps, dist, transport, onNext, onArrive, onExit, overview, setOverview, onBackToStep, desktop, walkPlaying, walkRemaining, onToggleWalk, onRestartWalk, pov = 'follow', setPov, walkSpeed = 1, setWalkSpeed, guidePhase = 'walk', onStartWalking, liftDoor = null, onPickFloor }) {
   const [moreFloors, setMoreFloors] = useState(false);
@@ -16,9 +16,9 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
   const last = stepIdx === plan.steps.length - 1;
   const leaving = guidePhase === 'exit' || guidePhase === 'ready';
   const onStepFloor = floor === (step.type === 'walk' ? step.floor : step.from);
-  const minutes = Math.max(1, Math.ceil(walkRemaining / (WALK_SPEED_MPS * walkSpeed) / 60));
+  const minutes = Math.max(1, Math.ceil(walkRemaining / WALK_SPEED_MPS / 60));   // a person's real walking time; the guide's speed doesn't change it
   const started = walkRemaining !== dist;
-  const nextSpeed = () => setWalkSpeed(SPEEDS[(SPEEDS.indexOf(walkSpeed) + 1) % SPEEDS.length]);
+  const stepSpeed = (k) => setWalkSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round((walkSpeed + k * SPEED_STEP) * 2) / 2)));
 
   return (
     <div className={'mNavCard' + (desktop ? ' desktop' : '')} role="region" aria-label="Navigation">
@@ -71,7 +71,13 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
                 </button>
               )}
               <button type="button" className="mBarIcon" onClick={onRestartWalk} aria-label="Restart walk" title="Restart"><RotateCcw size={17} aria-hidden="true" /></button>
-              {setWalkSpeed && <button type="button" className="mBarIcon mBarSpeed" onClick={nextSpeed} aria-label={`Walking speed ${walkSpeed}x. Tap to change`} title="Speed">{walkSpeed}×</button>}
+              {setWalkSpeed && (
+                <span className="mSpeed" role="group" aria-label="Walking speed">
+                  <button type="button" onClick={() => stepSpeed(-1)} disabled={walkSpeed <= SPEED_MIN} aria-label="Slower">−</button>
+                  <output aria-live="polite">{walkSpeed}×</output>
+                  <button type="button" onClick={() => stepSpeed(1)} disabled={walkSpeed >= SPEED_MAX} aria-label="Faster">+</button>
+                </span>
+              )}
               {setPov && <button type="button" className="mBarIcon" aria-pressed={pov === 'first'} onClick={() => setPov(pov === 'first' ? 'follow' : 'first')}
                 aria-label={pov === 'first' ? 'Switch to follow view' : 'Switch to first person'} title={pov === 'first' ? 'Follow view' : 'First person'}><Eye size={17} aria-hidden="true" /></button>}
             </div>

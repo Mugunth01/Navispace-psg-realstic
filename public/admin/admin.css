@@ -281,3 +281,30 @@ details.adv>*:not(summary){margin-bottom:10px}
   .amain .insp { flex: 0 0 auto; max-height: 40vh; overflow: auto; border-left: 0; border-top: 1px solid var(--line); }
   .tray { width: 200px; }
 }
+.seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:var(--line,#e6e8ec);margin:4px 0 10px}
+.seg label{flex:1;position:relative;cursor:pointer}
+.seg input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.seg span{display:block;text-align:center;padding:7px 6px;border-radius:7px;font-size:13px;font-weight:600;color:#4b5563}
+.seg input:checked+span{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg input:focus-visible+span{outline:2px solid #2563eb}
+.ami svg{display:block}
+.p-doorarc .p-thr{stroke:var(--c);stroke-width:.22;stroke-linecap:round}
+.p-doorarc .p-leaf{stroke:var(--c);stroke-width:.14;stroke-linecap:round}
+.p-doorarc .p-swing{fill:none;stroke:var(--c);stroke-width:.08;stroke-dasharray:.25 .15}
+.p-doorhit{fill:color-mix(in srgb,var(--c) 14%,transparent);stroke:none;cursor:move}
+.p-doorhit:hover{fill:color-mix(in srgb,var(--c) 26%,transparent)}
+.p-doorarc.p-sel .p-doorhit{fill:color-mix(in srgb,var(--c) 30%,transparent)}
+.p-doorarc.p-sel .p-thr,.p-doorarc.p-sel .p-leaf{stroke:#2f80ff}
+.p-rotline{stroke:#2f80ff;stroke-width:.06;stroke-dasharray:.2 .15;pointer-events:none}
+.p-rot{fill:#fff;stroke:#2f80ff;stroke-width:.12;cursor:grab}
+.p-kiosk{stroke:#fff;stroke-width:.12;cursor:move}
+.catlist{list-style:none;margin:6px 0 8px;padding:0;display:grid;gap:2px}
+.catlist li{display:flex;align-items:center;gap:8px;font-size:13px;padding:3px 2px}
+.catlist li span{flex:1}
+.catlist li small{color:#6b7280;font-variant-numeric:tabular-nums}
+.catlist .sw{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.xbtn{border:0;background:none;color:#9ca3af;font-size:16px;line-height:1;cursor:pointer;padding:0 4px}
+.xbtn:hover{color:#d93a3f}
+.catadd{display:flex;gap:6px;align-items:center}
+.catadd #cat-name{flex:1;min-width:0}
+.catadd input[type=color]{width:34px;height:32px;padding:2px;border:1px solid #d1d5db;border-radius:6px;background:#fff}

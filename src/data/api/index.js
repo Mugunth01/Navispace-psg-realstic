@@ -31,6 +31,7 @@ async function fetchLive() {
   const [photo_points, blocks] = await Promise.all([
     get('nav_photo_points', 'select=*&active=eq.true').catch(() => []),   // optional tables
     get('nav_blocks', 'select=*&order=sort').catch(() => []),
+    get('nav_categories', 'select=*&order=sort').then((cs) => cs.forEach((c) => { if (!CATEGORIES[c.id]) CATEGORIES[c.id] = { color: c.color, label: c.label }; })).catch(() => []),
   ]);
   return { settings: settings[0] || {}, blocks, floors, rooms, walkways, start_points, outdoor, events, photo_points };
 }

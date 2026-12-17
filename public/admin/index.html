@@ -18,6 +18,7 @@
   </div>
   <div class="spacer"></div>
   <a class="tbtn" href="../" target="_blank" rel="noopener">Open visitor map ↗</a>
+  <button class="tbtn" id="undo" type="button" title="Undo (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg> Undo</button>
   <button class="save" id="save" disabled>Saved</button>
   <button class="tbtn ghostbtn" id="signout" hidden>Sign out</button>
 </header>
@@ -35,6 +36,7 @@
     <div class="amenu" id="add-menu" role="menu" hidden></div>
   </div>
   <button class="tbtn" id="add-bldg" type="button">+ New block</button>
+  <button class="tbtn" id="edit-out" type="button">Edit outside</button>
   <div class="spacer"></div>
   <label class="chk tchk"><input type="checkbox" id="show-walk" checked> Show walking paths</label>
 </div>
@@ -43,7 +45,7 @@
     <svg id="plan" aria-label="Floor plan"></svg>
     <div class="planhint" id="planhint"></div>
     <div class="tray" id="tray" hidden>
-      <div class="trayhead"><b>To place</b><button type="button" class="traymin" id="traymin" title="Collapse / expand">▾</button><small>Drag onto the plan · or ⊕ to drop in the middle</small></div>
+      <div class="trayhead"><b>To place</b><button type="button" class="traymin" id="traymin" title="Collapse / expand">▾</button><small>Drag onto the plan, or press + to drop it in the middle</small></div>
       <ul class="traylist" id="traylist"></ul>
     </div>
   </section>
@@ -102,8 +104,9 @@
 <div class="modal" id="parkModal" hidden>
   <form class="lcard" id="pkForm">
     <h2>New parking area</h2>
-    <p class="lsub">Give the size, then how many of each vehicle to show. The area goes to the tray: drag it to its spot, crop it with the handles, and the vehicles are spread over it.</p>
-    <label class="field"><span class="lbl">Name *</span><input id="pk-name" required value="Parking"></label>
+    <p class="lsub">Choose the type and size. The area goes to the tray: drag it to its spot and crop it with the handles; it fills with vehicles of that type.</p>
+    <label class="field"><span class="lbl">Name *</span><input id="pk-name" required value="Car parking"></label>
+    <div class="seg" role="radiogroup" aria-label="Parking type"><label><input type="radio" name="pk-type" value="car" checked><span>Car parking</span></label><label><input type="radio" name="pk-type" value="bike"><span>Bike parking</span></label></div>
     <div class="row2">
       <label class="field"><span class="lbl">Size by</span><select id="pk-mode"><option value="lb">Length × breadth (m)</option><option value="cent">Area in cents</option><option value="sqft">Area in square feet</option></select></label>
       <label class="field" id="pk-areawrap" hidden><span class="lbl">Area *</span><input id="pk-area" type="number" min="0.1" step="any" value="5"></label>
@@ -111,12 +114,6 @@
     <div class="row2" id="pk-lbwrap">
       <label class="field"><span class="lbl">Length (m) *</span><input id="pk-len" type="number" min="4" max="400" step="0.5" value="30"></label>
       <label class="field"><span class="lbl">Breadth (m) *</span><input id="pk-br" type="number" min="4" max="400" step="0.5" value="18"></label>
-    </div>
-    <div class="row4">
-      <label class="field"><span class="lbl">🚗 Cars</span><input id="pk-car" type="number" min="0" max="500" step="1" value="8"></label>
-      <label class="field"><span class="lbl">🏍️ Bikes</span><input id="pk-bike" type="number" min="0" max="1000" step="1" value="10"></label>
-      <label class="field"><span class="lbl">🛵 Scooty</span><input id="pk-scooty" type="number" min="0" max="1000" step="1" value="6"></label>
-      <label class="field"><span class="lbl">🚑 Ambulance</span><input id="pk-ambulance" type="number" min="0" max="50" step="1" value="1"></label>
     </div>
     <p class="lsub" id="pk-fit"></p>
     <div class="row2"><button type="button" class="tbtn" id="pk-cancel">Cancel</button><button class="primary" type="submit">Create parking</button></div>

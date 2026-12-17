@@ -209,7 +209,7 @@ function MainPortico({ o, H, mats }) {
       ))}
       {pillars}
       {/* upper floors over the forecourt, with the coffered ceiling underneath */}
-      <mesh position={[cx, cy, (PH + H) / 2]} material={mats.clad} castShadow><boxGeometry args={[w, d, H - PH]} /></mesh>
+      <mesh position={[cx, cy, (PH + H - 0.03) / 2]} material={mats.clad} castShadow><boxGeometry args={[w, d, H - 0.03 - PH]} /></mesh>
       <mesh position={[cx, cy, PH - 0.005]} rotation={[Math.PI, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.c} roughness={0.8} /></mesh>
       {/* glass curtain wall at the back, first-floor balcony seen through it */}
       <mesh position={horizBack ? [cx, by, PH / 2] : [bx, cy, PH / 2]} material={PORT.glass} renderOrder={2}><boxGeometry args={horizBack ? [L, 0.03, PH] : [0.03, L, PH]} /></mesh>

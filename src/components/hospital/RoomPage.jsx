@@ -20,7 +20,7 @@ export default function RoomPage({ place, floor, events = [], onDirections, onSt
       {place.photo && <img className="entPhoto" src={place.photo} alt={`Photo of ${place.name}`} loading="lazy" />}
       <div className="spMeta"><span><MapPin size={14} aria-hidden="true" /> {floor?.name || place.floor}</span>
         {place.kind === 'ANCHOR' && place.direction && place.direction !== 'both' && <span>{place.direction === 'in' ? 'Entry only' : 'Exit only'}</span>}
-        {place.main && <span>★ Main entrance</span>}</div>
+        {place.main && <span>Main entrance</span>}</div>
       <div className="spActions">
         <button type="button" className="route" onClick={onDirections}><Navigation size={15} aria-hidden="true" /> Directions</button>
         {onFrontView && place.door && <button type="button" className="ghost frontBtn" onClick={onFrontView}><Eye size={15} aria-hidden="true" /> Front view</button>}

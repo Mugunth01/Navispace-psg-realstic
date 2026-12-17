@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import { RotateCcw, RotateCw, Crosshair } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import Scene from './three/Scene.jsx';
 import DesktopPanel from './components/DesktopPanel.jsx';
@@ -14,7 +15,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -454,8 +455,26 @@ function MallApp({ model }) {
     return () => { if (walkAnimRef.current) cancelAnimationFrame(walkAnimRef.current); };
   }, [navigating, arrived, stepIdx, step?.type, step?.path, step?.length, overview, walkPlaying, walkSpeed]);
 
+  // Dragging the panda: pause while dragging, put it where the finger is, resume afterwards if it was walking.
+  const scrubPath = useMemo(() => (step?.type === 'walk' ? trimDoorLink(step.path) : null), [step]);
+  const scrubWasPlaying = useRef(false);
+  const onScrub = useCallback((f, phase) => {
+    if (phase === 'start') { scrubWasPlaying.current = walkPlaying; setWalkPlaying(false); return; }
+    if (phase === 'end') { if (scrubWasPlaying.current) setWalkPlaying(true); return; }
+    if (f != null) setWalkProgress(Math.min(0.999, Math.max(0, f)));
+  }, [walkPlaying]);
   // Walk to the corridor spot in front of the door and stop there facing along the corridor (no last turn).
-  const walkPose = useMemo(() => pointAlongPath(trimDoorLink(step?.type === 'walk' ? step.path : route), walkProgress), [step, route, walkProgress]);
+  // On a ramp the guide is lifted with the ramp's slope; while climbing a staircase it follows the flight.
+  const walkPose0 = useMemo(() => {
+    const p = pointAlongPath(trimDoorLink(step?.type === 'walk' ? step.path : route), walkProgress);
+    const f = step?.type === 'walk' ? step.floor : floor, pt = p.point;
+    const r = pt && walkRects.find((w) => w.floor === f && w.kind === 'ramp' && pt[0] >= w.x0 && pt[0] <= w.x1 && pt[1] >= w.y0 && pt[1] <= w.y1);
+    if (!r) return p;
+    const horiz = r.x1 - r.x0 >= r.y1 - r.y0, t = horiz ? (pt[0] - r.x0) / (r.x1 - r.x0) : (pt[1] - r.y0) / (r.y1 - r.y0);
+    return { ...p, z: 0.02 + 0.08 * Math.max(0, Math.min(1, t)) };
+  }, [step, route, walkProgress, floor]);
+  const [climb, setClimb] = useState(null);         // { t, pose } while the guide climbs a staircase
+  const walkPose = climb?.pose || walkPose0;
   const walkRemaining = step?.type === 'walk' ? Math.max(0, Math.round((step.length * (1 - walkProgress)) * M)) : 0;
   const stepGuidePose = useMemo(() => {
     if (step?.type !== 'lift' || !route?.length) return null;
@@ -474,7 +493,11 @@ function MallApp({ model }) {
     if (s && s.floor === floor && (d || startKnown)) return { x: s.door?.[0] ?? s.x, y: s.door?.[1] ?? s.y, halfX: 7, halfY: 7 };
     // Opening view: the middle of the site. A phone shows the central part of the plan
     // (readable names; pan sideways for the wings), a desktop the whole floor.
-    if (isMobile) return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.2, halfX: FLOOR_BOUNDS.halfX * 0.6, halfY: FLOOR_BOUNDS.halfY * 0.5 };
+    if (isMobile) {   // a phone opens on the main block, centred (other blocks are a pan away)
+      const b = blocks[0];
+      if (b) { const w = b.x1 - b.x0, h = b.y1 - b.y0; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 - h * 0.05, halfX: w * 0.42, halfY: h * 0.42 }; }
+      return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.2, halfX: FLOOR_BOUNDS.halfX * 0.6, halfY: FLOOR_BOUNDS.halfY * 0.5 };
+    }
     return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * 0.78, halfY: FLOOR_BOUNDS.halfY * 0.75 };
   }, [route, step, s, d, floor, walkHere, startKnown, isMobile, sheet, selectedSlot, placeById, huntPts]);
 
@@ -549,6 +572,34 @@ function MallApp({ model }) {
     ? `${nextAfterWalk.type === 'lift' ? `Lift ${nextAfterWalk.coreId}` : nextAfterWalk.type === 'stairs' ? (nextAfterWalk.name || 'Stairs') : 'Escalator'} → ${nextAfterWalk.to}` : walkHere.toName) : null;
   // Walk to the lift is finished: the guide stands at the doors, floor buttons are shown.
   const nextStep = navigating && plan?.ok && step?.type === 'walk' ? plan.steps[stepIdx + 1] : null;
+  // Reaching a staircase on foot: the guide climbs the up flight (or goes down the well), then the
+  // walk carries on from the stairs on the next floor — no extra tap needed.
+  useEffect(() => {
+    if (!navigating || arrived || climb || step?.type !== 'walk' || nextStep?.type !== 'stairs' || walkPlaying || walkProgress < 0.999 || floor !== step.floor) return undefined;
+    const st = STAIRS.find((x) => x.floor === step.floor && (x.group || x.id) === nextStep.coreId);
+    if (!st) return undefined;
+    const up = floorIndex(nextStep.to) > floorIndex(nextStep.from);
+    const dx = st.x - st.at[0], dy = st.y - st.at[1], alongX = Math.abs(dx) > Math.abs(dy);
+    const len = alongX ? st.w : st.d, wid = alongX ? st.d : st.w, sgn = Math.sign(alongX ? dx : dy) || 1;
+    const half = (wid - 0.06) / 2, v = (up ? -1 : 1) * (0.03 + half / 2), landD = Math.min(len * 0.28, half * 1.1);
+    const u0 = -len / 2 + 0.04, uL = len / 2 - landD, zL = 0.56;
+    const P = (u) => (alongX ? [st.x + sgn * u, st.y + v] : [st.x + v, st.y + sgn * u]);
+    const pts = [[...st.at, 0], [...P(u0 - 0.3), 0], [...P(u0), 0], [...P(uL), up ? zL : -zL], [...P((uL + len / 2) / 2), up ? zL : -zL]];
+    const lens = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), total = lens.reduce((a, b) => a + b, 0) || 1;
+    const dur = Math.max(1800, (total * M / (WALK_SPEED_MPS * walkSpeed)) * 1000), t0 = performance.now();
+    let raf = 0;
+    const tick = (now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      let d = k * total, i = 0; while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; }
+      const a = pts[i], b = pts[i + 1], f = lens[i] ? Math.min(1, d / lens[i]) : 1;
+      setClimb({ pose: { point: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], heading: Math.atan2(b[1] - a[1], b[0] - a[0]), z: a[2] + (b[2] - a[2]) * f } });
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else { setClimb(null); if (stepIdx + 2 < plan.steps.length) goToStep(stepIdx + 2, 'walk'); else advance(); }
+    };
+    setWalkPlaying(false);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [navigating, arrived, step, nextStep, walkPlaying, walkProgress, floor]); // eslint-disable-line react-hooks/exhaustive-deps
   const liftDoor = nextStep?.type === 'lift' && walkProgress >= 0.995 && !walkPlaying && !overview && guidePhase === 'walk' ? nextStep : null;
   const destAt = walkHere && nextAfterWalk && nextAfterWalk.type !== 'walk' && nextAfterWalk.x != null ? [nextAfterWalk.x, nextAfterWalk.y] : null;   // the lift / escalator itself
   const storesList = model.unitsByFloor[floor] || [];
@@ -593,6 +644,7 @@ function MallApp({ model }) {
       youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView || walkingOutside} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
+      scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
       liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to } : null}
       hunt={hunt && huntBoard && floor === huntBoard.floor ? huntBoard : null}
       pin={navigating && arrived && d && floor === d.floor ? { x: d.x, y: d.y, label: d.name } : null}
@@ -708,10 +760,19 @@ function MallApp({ model }) {
           {shared.qrNote}
           {floorBar}
           {navHeaderCtl && <div className="deskNavHead"><span className="deskNavTo">Navigating to <b>{d?.name}</b></span>{navHeaderCtl}</div>}
-          {!roam && !navigating && <div className="legend">
-            <span className="lg lift">Lift</span><span className="lg stairs">Stairs</span><span className="lg wc">Restroom</span>
+          {!roam && !navigating && !outdoorOn && <div className="legend">
+            <span className="lg lift">Lift</span><span className="lg stairs">Stairs</span>
           </div>}
           {sceneElement}
+          {!roam && (
+            <div className="mapCtl" role="group" aria-label="Map controls">
+              <button type="button" onClick={() => sceneRef.current?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in">+</button>
+              <button type="button" onClick={() => sceneRef.current?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out">−</button>
+              <button type="button" onClick={() => sceneRef.current?.look(-Math.PI / 8, 0)} aria-label="Turn left" title="Turn left"><RotateCcw size={16} aria-hidden="true" /></button>
+              <button type="button" onClick={() => sceneRef.current?.look(Math.PI / 8, 0)} aria-label="Turn right" title="Turn right"><RotateCw size={16} aria-hidden="true" /></button>
+              <button type="button" onClick={() => sceneRef.current?.recenter()} aria-label="Reset view" title="Reset view"><Crosshair size={16} aria-hidden="true" /></button>
+            </div>
+          )}
           {roamBar}
           {huntHud}
           {!navigating && transport && floor === step.from && <div className="liftPanel">{transport}</div>}

@@ -85,7 +85,9 @@ function Balcony({ o }) {
       const t = -L / 2 + ((i + 0.5) * L) / n, pw = (L / n) * 0.92;
       parts.push(
         <mesh key={'g' + b.k + i} position={horiz ? [cx + t, cy - b.out[1] * 0.03, E + RH * 0.72] : [cx - b.out[0] * 0.03, cy + t, E + RH * 0.72]} rotation={rot} renderOrder={3}>
-          <planeGeometry args={[pw, pw * 0.25]} /><meshBasicMaterial map={tex} transparent opacity={0.85} side={THREE.DoubleSide} toneMapped={false} />
+          <planeGeometry args={[pw, pw * 0.25]} /><meshBasicMaterial map={tex} transparent opacity={0.85} toneMapped={false} />
+          {/* the back face reads the right way round too */}
+          <mesh rotation={[0, Math.PI, 0]}><planeGeometry args={[pw, pw * 0.25]} /><meshBasicMaterial map={tex} transparent opacity={0.85} toneMapped={false} /></mesh>
         </mesh>,
       );
     }

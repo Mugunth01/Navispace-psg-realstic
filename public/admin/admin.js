@@ -43,7 +43,7 @@
 
   const SQFT_PER_M2 = 10.7639, SQFT_PER_CENT = 435.6;
   const areaText = (w, d) => { const m2 = w * d * M * M, ft = m2 * SQFT_PER_M2; return `${Math.round(ft).toLocaleString("en-IN")} sq ft · ${(ft / SQFT_PER_CENT).toFixed(1)} cents · ${Math.round(m2).toLocaleString("en-IN")} m²`; };
-  const OUT_KINDS = { shaft: "Duct / shaft", road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (covered)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary", arch: "Entrance arch", wall: "Wall", balcony: "Balcony / upper gallery" };
+  const OUT_KINDS = { shaft: "Duct / shaft", road: "Road", driveway: "Drive (drop-off)", parking: "Parking", gate: "Gate", lawn: "Garden / lawn", portico: "Portico (paved)", courtyard: "Courtyard", ramp: "Outdoor ramp", path: "Paved area (not routed)", site: "Site boundary", arch: "Entrance arch", wall: "Wall", balcony: "Balcony / upper gallery" };
   const INSIDE_KINDS = new Set(["wall", "balcony"]);   // outdoor-table items that belong inside a block
   const floorOrder = (a, b) => a.level - b.level || String(a.block_id || "").localeCompare(String(b.block_id || ""));
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
@@ -106,7 +106,10 @@
     const res = await Promise.all(["settings", "floors", "rooms", "walkways", "start_points", "outdoor"].map(t => A.sb.from(T(t)).select("*")));
     const bad = res.find(r => r.error); if (bad) { toast("Could not load: " + bad.error.message, true); return; }
     const [s, f, r, w, p, o] = res.map(x => x.data);
-    const [ph, bl, bk] = await Promise.all([A.sb.from("nav_photo_points").select("*"), A.sb.from("nav_blocks").select("*"), A.sb.from("nav_backups").select("id").limit(1)]);
+    const [ph, bl, bk, ct] = await Promise.all([A.sb.from("nav_photo_points").select("*"), A.sb.from("nav_blocks").select("*"), A.sb.from("nav_backups").select("id").limit(1), A.sb.from("nav_categories").select("*").order("sort")]);
+    A.catsReady = !ct.error; A.customCats = A.catsReady ? (ct.data || []) : [];
+    for (const c of A.customCats) CATEGORIES[c.id] = { color: c.color, en: c.label, custom: true };
+    refreshCatSelect();
     A.backupsReady = !bk.error;
     A.photosReady = !ph.error && Array.isArray(ph.data);
     A.blocksReady = !bl.error && Array.isArray(bl.data);
@@ -114,6 +117,7 @@
       start_points: p.map(x => ({ direction: "both", is_main: false, photo_url: "", ...x })), outdoor: o, photo_points: A.photosReady ? ph.data : [] };
     A.data.walkways.forEach(x => { if (!x.kind) x.kind = "corridor"; });
     A.orig = JSON.parse(JSON.stringify(A.data));
+    A.hist = []; A.cur = JSON.stringify(A.data); syncUndo();
     if (!A.floor || !A.data.floors.some(x => x.id === A.floor)) A.floor = A.data.floors[0].id;
     A.sel = null; fitView(); renderTabs(); renderPlan(); renderInsp(); updateSave();
   }
@@ -153,7 +157,28 @@
     return out;
   }
   function allErrors() { const e = []; Object.keys(TABLES).forEach(t => A.data[t].forEach(o => { if (errorsOf(t, o).length) e.push([t, o]); })); return e; }
-  function updateSave() { if (!A.data) return; const c = changes(); const b = $("save"); b.disabled = !c.count; b.textContent = c.count ? `Save ${c.count} change${c.count > 1 ? "s" : ""}` : "Saved"; }
+  function updateSave() { if (!A.data) return; const c = changes(); const b = $("save"); b.disabled = !c.count; b.textContent = c.count ? `Save ${c.count} change${c.count > 1 ? "s" : ""}` : "Saved"; queueSnap(); }
+
+  /* ---------- undo ---------- */
+  // Every edit settles into a snapshot a moment after it stops (a drag is one step, not fifty).
+  let snapT = 0;
+  function commitSnap() { clearTimeout(snapT); snapT = 0; if (!A.data || A.cur == null) return; const now = JSON.stringify(A.data);
+    if (now !== A.cur) { A.hist.push(A.cur); if (A.hist.length > 60) A.hist.shift(); A.cur = now; syncUndo(); } }
+  function queueSnap() { clearTimeout(snapT); snapT = setTimeout(() => { if (A.drag) queueSnap(); else commitSnap(); }, 350); syncUndo(); }
+  function syncUndo() { const u = $("undo"); if (u) u.disabled = !(A.hist && A.hist.length) && !snapT; }
+  function undo() {
+    if (A.mode !== "layout" || !A.data) return;
+    commitSnap();
+    if (!A.hist.length) { toast("Nothing to undo."); return; }
+    A.cur = A.hist.pop(); A.data = JSON.parse(A.cur);
+    if (A.sel && !(A.data[A.sel.type] || []).some(x => x.id === A.sel.id)) A.sel = null;
+    if (A.block && !A.data.blocks.some(b => b.id === A.block)) { A.block = null; A.floor = GROUND(); }
+    if (!A.data.floors.some(f => f.id === A.floor)) A.floor = GROUND();
+    renderTabs(); renderPlan(); renderInsp(); updateSave(); clearTimeout(snapT); snapT = 0; syncUndo();
+  }
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); undo(); }
+  });
 
   $("save").addEventListener("click", async () => {
     const bad = allErrors();
@@ -272,26 +297,33 @@
   const curBlock = () => (A.block && A.data.blocks.find(b => b.id === A.block)) || null;
   function renderTabs() {
     const b = curBlock();
-    $("back-site").disabled = !b; $("crumb-sep").hidden = !b; $("crumb-block").hidden = !b; $("crumb-block").textContent = b ? b.name_en : "";
-    $("ftabs").hidden = !b; $("add-floor").hidden = !b; $("add-bldg").hidden = !!b || !A.blocksReady;
+    const out = !b && A.outside;
+    $("back-site").disabled = !b && !out; $("crumb-sep").hidden = !b && !out; $("crumb-block").hidden = !b && !out; $("crumb-block").textContent = b ? b.name_en : out ? "Outside" : "";
+    $("ftabs").hidden = !b; $("add-floor").hidden = !b; $("add-bldg").hidden = !!b || out || !A.blocksReady; $("edit-out").hidden = !!b || out;
     if (b) $("ftabs").innerHTML = floorsOfBlock(b).map(fid => { const f = A.data.floors.find(x => x.id === fid) || {}; const lab = fid === GROUND() ? "Ground" : ordinal(f.level) + " floor";
       return `<button data-f="${esc(fid)}" aria-pressed="${fid === A.floor}" title="${esc(f.name_en || lab)}">${esc(lab)}</button>`; }).join("");
     $("planhint").textContent = b ? "Inside the block: add, move, crop or delete rooms · drag the blue dot to a room's door · scroll to zoom · drag empty space to pan · 1 square = 2.5 m"
-      : "Site plan: click a block to select it, double-click (or Edit block) to work inside it · drag a block to move it with everything in it · roads: drag the round joints, + adds a bend";
+      : out ? "Outside: click any road, parking, gate, arch, garden or entrance to select it · drag to move · handles to crop · Delete removes · Ctrl+Z undoes"
+      : "Site plan: click a block to select it, double-click to edit inside it · drag a block to move it with everything in it · Edit outside for roads, parking and gates";
     renderMenu();
   }
   $("ftabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; A.floor = b.dataset.f; A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); });
   $("back-site").addEventListener("click", () => leaveBlock());
+  function enterOutside() { A.outside = true; A.block = null; A.floor = GROUND(); A.sel = null; A.confirmDel = false; renderTabs(); fitView(); renderPlan(); renderInsp(); }
+  $("edit-out").addEventListener("click", enterOutside);
+  $("undo").addEventListener("click", () => undo());
   function enterBlock(id) {
-    A.block = id; A.floor = GROUND(); A.sel = null; A.confirmDel = false; A.blockQ = "";
+    A.outside = false; A.block = id; A.floor = GROUND(); A.sel = null; A.confirmDel = false; A.blockQ = "";
     renderTabs(); fitView(); renderPlan(); renderInsp();
   }
-  function leaveBlock() { A.block = null; A.floor = GROUND(); A.sel = null; A.confirmDel = false; renderTabs(); fitView(); renderPlan(); renderInsp(); }
+  function leaveBlock() { A.outside = false; A.block = null; A.floor = GROUND(); A.sel = null; A.confirmDel = false; renderTabs(); fitView(); renderPlan(); renderInsp(); }
   // Is this item edited at the current level? (Everything else is drawn faded and can't be clicked.)
   function editable(type, o) {
     const b = curBlock(), G = GROUND();
-    if (!b) return type === "blocks" || (type === "outdoor" && o.kind !== "plate" && !INSIDE_KINDS.has(o.kind)) || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G)
-      || ((type === "start_points" || type === "photo_points") && o.floor_id === A.floor);   // single points are movable at every level
+    // Site plan: whole blocks only. Outside: every outdoor object plus the doors on the ground floor.
+    if (!b && !A.outside) return type === "blocks";
+    if (!b) return (type === "outdoor" && o.kind !== "plate" && !INSIDE_KINDS.has(o.kind)) || (type === "walkways" && o.kind === "outdoor" && o.floor_id === G)
+      || ((type === "start_points" || type === "photo_points") && o.floor_id === G);
     if (type === "outdoor" && INSIDE_KINDS.has(o.kind)) return o.floor_id === A.floor && (A.floor !== G || inBlock(b, o, 2));
     if (type === "blocks" || type === "outdoor") return false;
     if (type === "walkways" && o.kind === "outdoor") return false;
@@ -321,21 +353,47 @@
   // A sensible first facing for a gate (degrees, 0 = down the plan): away from the middle of its block.
   function autoGateRot(p) { const b = blockAt(p) || A.data.blocks[0]; if (!b) return 0; const dx = p.x - (b.x + b.w / 2), dz = p.z - (b.z + b.d / 2);
     return Math.abs(dx) / b.w > Math.abs(dz) / b.d ? (dx > 0 ? 270 : 90) : (dz > 0 ? 0 : 180); }
+  const gateRot = p => (p.rot != null ? p.rot : autoGateRot(p));
   const mainEntranceOf = b => A.data.start_points.find(p => p.kind === "entrance" && p.is_main && p.floor_id === GROUND() && inBlock(b, p, 4));
 
   // + Add menu
   const menu = $("add-menu");
-  const MENU_BLOCK = [["Inside this block", null], ["room", "🟦", "Room", "Consultation, ward, counter…"], ["lift", "🛗", "Lift", "Linked on every floor"], ["stairs", "🪜", "Staircase", "Two flights + landing · linked on every floor"],
-    ["restroom", "🚻", "Restroom", ""], ["waiting", "🪑", "Waiting area", "Open hall with seating"], ["stall", "🏪", "Stall / counter", "Booth: glass top, counter shelf"], ["wall", "🧱", "Wall", "Drag on the plan to draw"], ["path", "✏️", "Walking path", "Drag on the plan to draw"], ["ramp", "♿", "Ramp", ""],
-    ["Doors & points", null], ["entrance", "🚪", "Entrance", "In / Out · ★ main · photo"], ["exit", "🟥", "Fire / emergency exit", ""], ["kiosk", "▦", "QR / You-are-here point", ""],
-    ["Objects", null], ["balcony", "🏛️", "Balcony / upper gallery", "Steel railing at first-floor height"], ["photo", "🖼️", "Photo / image object", "Upload any picture"],
-    ["shrine", "🛕", "Selva Ganapathi shrine", "Glass cabinet with the photo"], ["busts", "🗿", "PSG founders' busts", "Above a doorway"]];
-  const MENU_SITE = [["Outside the blocks", null], ["road", "🛣️", "Road", "Drag joints, + to bend"], ["parking", "🅿️", "Parking area", "Size + cars, bikes, scooty, ambulance"],
-    ["arch", "⛩️", "Entrance arch", "PSG HOSPITALS · PSG IMSR"],
-    ["gate", "⛩️", "Gate", ""], ["lawn", "🌿", "Garden / lawn", ""], ["site", "⬚", "Site boundary", "Extend the campus"]];
+  // Line icons for the + Add menu and the tray (no emoji).
+  const SV = (d, extra = "") => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
+  const ICON = {
+    room: SV('<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M14 19v-4h4"/>'),
+    lift: SV('<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M12 3v18M8.5 9l1.5-2 1.5 2M12.5 15l1.5 2 1.5-2"/>'),
+    stairs: SV('<path d="M4 20h4v-4h4v-4h4V8h4"/>'),
+    restroom: SV('<circle cx="8" cy="5" r="1.6"/><circle cx="16" cy="5" r="1.6"/><path d="M8 8v12M5.5 9h5M16 8l-3 7h6l-3-7M16 15v5M12 3v18"/>'),
+    waiting: SV('<path d="M6 11V6h7v5M5 11h10v3H5zM6 14v5M14 14v5M17 9v10M17 13h3"/>'),
+    stall: SV('<path d="M4 10h16M5 10V6h14v4M5 10v9h14v-9M9 19v-5h6v5"/>'),
+    wall: SV('<path d="M3 10h18v4H3zM8 10v4M14 10v4"/>'),
+    path: SV('<path d="M4 18c4-1 6-4 8-7s4-5 8-6" stroke-dasharray="2.5 2.5"/>'),
+    ramp: SV('<path d="M3 19h18L3 11z"/>'),
+    entrance: SV('<path d="M5 20V5h3M5 20h14"/><path d="M8 20A12 12 0 0 1 20 8" stroke-dasharray="2 2"/><path d="M8 20V8"/>'),
+    exit: SV('<path d="M6 20V4h8v4M14 16v4H6"/><path d="M11 12h10M18 9l3 3-3 3"/>'),
+    kiosk: SV('<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18v2M18 14h2"/>'),
+    balcony: SV('<rect x="3" y="4" width="18" height="16"/><rect x="7" y="8" width="10" height="8" stroke-dasharray="2 1.5"/>'),
+    shrine: SV('<path d="M7 21h10M8 21V9h8v12M8 9a4 4 0 0 1 8 0M12 3v2"/>'),
+    busts: SV('<circle cx="7" cy="9" r="2.2"/><circle cx="17" cy="9" r="2.2"/><path d="M3.5 16c.6-2.5 2-3.5 3.5-3.5s2.9 1 3.5 3.5M13.5 16c.6-2.5 2-3.5 3.5-3.5s2.9 1 3.5 3.5M2 18h20"/>'),
+    road: SV('<path d="M7 21 9 3M17 21 15 3M12 5v2M12 11v2M12 17v2"/>'),
+    parking: SV('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M10 17V7h3a3 3 0 0 1 0 6h-3"/>'),
+    arch: SV('<path d="M3 21V9M7 21V9M17 21V9M21 21V9M2 9h20M5 9a7 5 0 0 1 14 0"/>'),
+    gate: SV('<path d="M4 20V6M20 20V6M4 9h16M8 9v11M12 9v11M16 9v11"/>'),
+    lawn: SV('<path d="M5 20c0-6 3-11 7-13 4 2 7 7 7 13zM12 7v13"/>'),
+    site: SV('<rect x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="3 2"/>'),
+    photo: SV('<rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/>'),
+  };
+  const MENU_BLOCK = [["Inside this block", null], ["room", 1, "Room", "Consultation, ward, counter…"], ["lift", 1, "Lift", "Linked on every floor"], ["stairs", 1, "Staircase", "Up and down flights · linked on every floor"],
+    ["restroom", 1, "Restroom", ""], ["waiting", 1, "Waiting area", "Open hall with seating"], ["stall", 1, "Stall / counter", "Booth with a counter"], ["wall", 1, "Wall", "Drag on the plan to draw"], ["path", 1, "Walking path", "Drag on the plan to draw"], ["ramp", 1, "Ramp", ""],
+    ["Doors & points", null], ["entrance", 1, "Entrance", "Door with its swing · turn it to face out"], ["exit", 1, "Fire / emergency exit", ""], ["kiosk", 1, "QR / You-are-here point", ""],
+    ["Objects", null], ["balcony", 1, "Balcony / upper gallery", "Railing at first-floor height"],
+    ["shrine", 1, "Selva Ganapathi shrine", "Glass cabinet with the photo"], ["busts", 1, "PSG founders' busts", "Above a doorway"]];
+  const MENU_SITE = [["Outside the blocks", null], ["road", 1, "Road", "Drag joints, + to bend"], ["parking", 1, "Parking area", "Car or bike parking"],
+    ["arch", 1, "Entrance arch", "Campus gateway"], ["gate", 1, "Gate", ""], ["lawn", 1, "Garden / lawn", ""], ["site", 1, "Site boundary", "Extend the campus"]];
   function renderMenu() {
     menu.innerHTML = (curBlock() ? MENU_BLOCK : MENU_SITE).map(([k, ic, l, sub]) => ic === null ? `<div class="amhead">${esc(k)}</div>`
-      : `<button role="menuitem" data-add="${k}"><span class="ami">${ic}</span><span>${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`).join("");
+      : `<button role="menuitem" data-add="${k}"><span class="ami">${ICON[k] || ""}</span><span>${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></button>`).join("");
   }
   $("add-btn").addEventListener("click", e => { e.stopPropagation(); menu.hidden = !menu.hidden; $("add-btn").setAttribute("aria-expanded", !menu.hidden); });
   document.addEventListener("click", e => { if (!e.target.closest(".addmenu")) { menu.hidden = true; $("add-btn").setAttribute("aria-expanded", "false"); } });
@@ -353,6 +411,7 @@
     if (k === "path" || k === "wall") { A.drawMode = k === "wall" ? "wall" : true; document.body.classList.add("drawing");
       toast(k === "wall" ? "Drag on the plan to draw the wall (Esc to cancel). It is made 30 cm thick along the direction you drag." : "Drag on the plan to draw the walking path (Esc to cancel). Overlap it with the corridor it joins."); return; }
     if (k === "balcony") { toTray("outdoor", { id: uid(), floor_id: A.floor, kind: "balcony", name: "Balcony", x: 0, z: 0, w: 8, d: 1.2, meta: { open: "S", elev: 1.35 } }); return; }
+    if (["parking", "road", "gate", "lawn", "site", "arch"].includes(k) && !curBlock() && !A.outside) enterOutside();
     if (k === "parking") { openParking(); return; }
     if (["road", "gate", "lawn", "site", "arch"].includes(k)) {
       goGround();
@@ -388,15 +447,14 @@
   /* ---------- placement tray ----------
      New things do not land at random: each waits in the tray (top-left of the plan) until it is
      dragged onto the plan (or ⊕ drops it in the middle of the view). Then it is selected for sizing. */
-  const TRAY_ICON = { rooms: "🟦", walkways: "♿", start_points: "🚪", photo_points: "🖼️", outdoor: "🌳" };
   function trayLabel(t, o) {
-    if (t === "rooms") return [(CATEGORIES[o.category] || {}).en || "Room", o.name_en, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, { lift: "🛗", stairs: "🪜", restroom: "🚻", stall: "🏪", opd: "🪑" }[o.category] || "🟦"];
-    if (t === "walkways") return ["Ramp", o.name, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, "♿"];
-    if (t === "start_points") return [START_KIND[o.kind], o.name_en, "", o.kind === "exit" ? "🟥" : o.kind === "kiosk" ? "▦" : "🚪"];
-    if (t === "photo_points") return ["Photo / image", o.title || "Untitled image", PHOTO_STYLES[o.style].split(" (")[0], o.style === "shrine" ? "🛕" : o.style === "ledge" ? "🗿" : "🖼️"];
+    if (t === "rooms") return [(CATEGORIES[o.category] || {}).en || "Room", o.name_en, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, ICON[{ lift: "lift", stairs: "stairs", restroom: "restroom", stall: "stall" }[o.category] || "room"]];
+    if (t === "walkways") return ["Ramp", o.name, `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`, ICON.ramp];
+    if (t === "start_points") return [START_KIND[o.kind], o.name_en, "", ICON[o.kind] || ICON.entrance];
+    if (t === "photo_points") return ["Object", o.title || "Untitled", PHOTO_STYLES[o.style].split(" (")[0], ICON[o.style === "shrine" ? "shrine" : o.style === "ledge" ? "busts" : "photo"]];
     const meta = o.meta || {};
-    return [OUT_KINDS[o.kind] || "Item", o.name, o.kind === "parking" ? `🚗 ${meta.car || 0} · 🏍️ ${meta.bike || 0} · 🛵 ${meta.scooty || 0} · 🚑 ${meta.ambulance || 0}` : o.points ? "road" : `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`,
-      { road: "🛣️", parking: "🅿️", gate: "⛩️", lawn: "🌿", arch: "⛩️", balcony: "🏛️", wall: "🧱" }[o.kind] || TRAY_ICON.outdoor];
+    return [OUT_KINDS[o.kind] || "Item", o.name, o.kind === "parking" ? `${meta.type === "bike" ? "Bike" : "Car"} parking · ${(o.w * M).toFixed(0)} × ${(o.d * M).toFixed(0)} m` : o.points ? "road" : `${(o.w * M).toFixed(1)} × ${(o.d * M).toFixed(1)} m`,
+      ICON[o.kind] || ICON.lawn];
   }
   A.tray = [];
   function toTray(t, o, extra = []) {
@@ -409,7 +467,7 @@
     box.hidden = !A.tray.length || A.mode !== "layout";
     box.classList.toggle("min", !!A.trayMin); $("traymin").textContent = A.trayMin ? `To place (${A.tray.length}) ▸` : "▾";
     $("traylist").innerHTML = A.tray.map(en => { const [kind, name, sub, ic] = trayLabel(en.t, en.o);
-      return `<li data-tk="${en.key}" title="Drag onto the plan"><span class="ti">${ic}</span><span class="tn">${esc(name || kind)}<small>${esc([name && name !== kind ? kind : "", sub].filter(Boolean).join(" · "))}</small></span><button type="button" data-tmid="${en.key}" title="Place in the middle of the view">⊕</button><button type="button" data-tdel="${en.key}" title="Remove from the tray">✕</button></li>`; }).join("");
+      return `<li data-tk="${en.key}" title="Drag onto the plan"><span class="ti">${ic}</span><span class="tn">${esc(name || kind)}<small>${esc([name && name !== kind ? kind : "", sub].filter(Boolean).join(" · "))}</small></span><button type="button" data-tmid="${en.key}" title="Place in the middle of the view" aria-label="Place in the middle">+</button><button type="button" data-tdel="${en.key}" title="Remove from the tray" aria-label="Remove">×</button></li>`; }).join("");
   }
   const SITE_KINDS = new Set(["road", "parking", "gate", "lawn", "arch", "site", "driveway", "portico", "courtyard", "path"]);
   function placeFromTray(key, p) {
@@ -418,6 +476,7 @@
     if (site && b) { toast("Outside items go on the site plan: press “Site plan”, then drag it from the tray.", true); return; }
     if (!site && b && !inBlock(b, { x: p.x, z: p.z, w: 0, d: 0 })) { toast(`Drop it inside ${b.name_en} (the dashed outline).`, true); return; }
     if (!site && !b && t !== "outdoor") { toast("Open the block first (double-click it, or Edit block →), then drag this inside it.", true); return; }
+    if (site && !A.outside) { A.outside = true; renderTabs(); }
     o.floor_id = site ? GROUND() : A.floor;
     if (o.points) { const cx = o.points.reduce((a, q) => a + q[0], 0) / o.points.length, cz = o.points.reduce((a, q) => a + q[1], 0) / o.points.length;
       o.points = o.points.map(([x, z]) => [r2(snap(x - cx + p.x)), r2(snap(z - cz + p.z))]); roadBox(o); }
@@ -459,30 +518,29 @@
     const a = parseFloat($("pk-area").value), m2 = mode === "cent" ? a * SQFT_PER_CENT / SQFT_PER_M2 : a / SQFT_PER_M2;
     const L = Math.sqrt(m2 * 1.6); return [r2(L), r2(m2 / L)];           // a 1.6 : 1 rectangle of that area
   }
-  // Rough capacity: car rows 5 m deep + 2.25 m aisle, bays 2.6 m wide; two-wheeler rows 2.1 m + 0.9 m, bays 1.05 m.
-  function parkFits(L, B, cars, two) {
-    const carRows = Math.ceil(cars / Math.max(1, Math.floor((L - 0.5) / 2.6))), twoRows = Math.ceil(two / Math.max(1, Math.floor((L - 0.5) / 1.05)));
-    return carRows * 7.25 + twoRows * 3 + 0.4 <= B;
-  }
-  function syncParking() {
+  const parkType = () => (document.querySelector('input[name="pk-type"]:checked') || {}).value || "car";
+  // Rough capacity: car bays 2.6 m wide in 7.25 m rows (with aisle); two-wheeler bays 1.05 m in 3 m rows.
+  const parkCap = (L, B, type) => type === "bike" ? Math.floor((L - 0.5) / 1.05) * Math.max(1, Math.floor((B - 0.4) / 3)) : Math.floor((L - 0.5) / 2.6) * Math.max(1, Math.floor((B - 0.4) / 7.25));
+  function syncParking(e) {
     const mode = $("pk-mode").value; $("pk-areawrap").hidden = mode === "lb"; $("pk-lbwrap").hidden = mode !== "lb";
-    const [L, B] = parkSize(), n = k => Math.max(0, parseInt($("pk-" + k).value) || 0);
-    const cars = n("car") + n("ambulance"), two = n("bike") + n("scooty");
-    $("pk-fit").textContent = !(L >= 4 && B >= 4) ? "Give a size of at least 4 m × 4 m." : `${L.toFixed(1)} m × ${B.toFixed(1)} m (${areaText(L / M, B / M)}). ` + (parkFits(L, B, cars, two) ? "Everything fits." : "Too many vehicles for this size — only the ones that fit are drawn.");
+    if (e && e.target.name === "pk-type") { const nm = $("pk-name"); if (/^(car|bike) parking$|^parking$/i.test(nm.value.trim())) nm.value = parkType() === "bike" ? "Bike parking" : "Car parking"; }
+    const [L, B] = parkSize();
+    $("pk-fit").textContent = !(L >= 4 && B >= 4) ? "Give a size of at least 4 m × 4 m." : `${L.toFixed(1)} m × ${B.toFixed(1)} m (${areaText(L / M, B / M)}) · about ${parkCap(L, B, parkType())} ${parkType() === "bike" ? "two-wheeler" : "car"} bays.`;
   }
   $("pkForm").addEventListener("input", syncParking);
+  $("pkForm").addEventListener("change", syncParking);
   $("pk-cancel").addEventListener("click", () => ($("parkModal").hidden = true));
   $("pkForm").addEventListener("submit", e => {
     e.preventDefault();
     const [L, B] = parkSize(); if (!(L >= 4 && B >= 4)) { toast("Give a size of at least 4 m × 4 m.", true); return; }
-    const n = k => Math.max(0, parseInt($("pk-" + k).value) || 0);
     goGround(); $("parkModal").hidden = true;
-    toTray("outdoor", { id: uid(), floor_id: GROUND(), kind: "parking", name: $("pk-name").value.trim() || "Parking", x: 0, z: 0, w: r2(L / M), d: r2(B / M), meta: { car: n("car"), bike: n("bike"), scooty: n("scooty"), ambulance: n("ambulance") } });
+    toTray("outdoor", { id: uid(), floor_id: GROUND(), kind: "parking", name: $("pk-name").value.trim() || "Parking", x: 0, z: 0, w: r2(L / M), d: r2(B / M), meta: { type: parkType() } });
   });
 
   function goGround() { if (A.floor !== GROUND()) { A.floor = GROUND(); A.sel = null; renderTabs(); fitView(); renderPlan(); renderInsp(); } }
   // New room / lift / stairs / restroom: label, category, length x breadth (metres); it appears in the middle of the view, selected, ready to drag.
-  $("nb-cat").innerHTML = Object.entries(CATEGORIES).map(([k, c]) => opt(k, "amenities", c.en)).join("");
+  function refreshCatSelect() { $("nb-cat").innerHTML = Object.entries(CATEGORIES).map(([k, c]) => opt(k, "amenities", c.en)).join(""); }
+  refreshCatSelect();
   $("nb-cat").addEventListener("change", () => { const v = $("nb-cat").value; $("nb-allwrap").hidden = !(v === "lift" || v === "stairs") || !blockForNew(centre()); });
   $("nb-cancel").addEventListener("click", () => ($("newBlock").hidden = true));
   $("nbForm").addEventListener("submit", e => {
@@ -605,14 +663,15 @@
       if (w.kind === "ramp" && w.w > 2) h += `<text class="p-text p-outtxt" x="${w.x + w.w / 2}" y="${w.z + w.d / 2}" font-size="0.5">RAMP</text>`;
     });
     A.data.outdoor.filter(o => o.floor_id === f && o.kind === "site").forEach(o => {
-      h += `<rect class="p-site" data-t="outdoor" data-id="${o.id}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/><text class="p-sitetag" data-t="outdoor" data-id="${o.id}" x="${o.x + 0.4}" y="${o.z + o.d + 1.2}">⬚ Site boundary — select and drag its edges to extend</text>`;
+      const at = A.outside && !curBlock() ? ` data-t="outdoor" data-id="${o.id}"` : "";
+      h += `<rect class="p-site${at ? "" : " p-dim"}"${at} x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"/>${at ? `<text class="p-sitetag"${at} x="${o.x + 0.4}" y="${o.z + o.d + 1.2}">Site boundary — select and drag its edges to extend</text>` : ""}`;
     });
     // Building blocks: dashed outline + name tag (click the tag to select the block).
     const fbk = floorBlock(f), cb = curBlock();
     A.data.blocks.filter(b => (!fbk || b.id === fbk) && (!cb || b.id === cb.id)).forEach(b => {
       const s = sel && sel.type === "blocks" && sel.id === b.id;
       h += `<rect class="p-bfoot${s ? " p-bsel" : ""}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"/>`;
-      h += `<text class="p-btag"${cb ? "" : ` data-t="blocks" data-id="${b.id}"`} x="${b.x + 0.3}" y="${b.z - 0.5}">▣ ${esc(b.name_en)}</text>`;
+      h += `<text class="p-btag${A.outside ? " p-dim" : ""}"${cb || A.outside ? "" : ` data-t="blocks" data-id="${b.id}"`} x="${b.x + 0.3}" y="${b.z - 0.5}">${esc(b.name_en)}</text>`;
     });
     const evAt = new Set(A.events.filter(e => e.active && new Date(e.ends_at) > new Date()).map(e => e.room_code));
     const letters = liftLetters();
@@ -641,22 +700,36 @@
       const ix = o.x + (sd.includes("W") ? D : 0), iz = o.z + (sd.includes("N") ? D : 0), ix1 = o.x + o.w - (sd.includes("E") ? D : 0), iz1 = o.z + o.d - (sd.includes("S") ? D : 0);
       const ring = `M${o.x} ${o.z}H${o.x + o.w}V${o.z + o.d}H${o.x}Z M${ix} ${iz}V${iz1}H${ix1}V${iz}Z`;
       h += `<path class="p-balcony${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${at} fill-rule="evenodd" d="${ring}"/>`;
-      if (ed) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + Math.min(D, o.d) / 2}" font-size="0.42">▭ ${esc(o.name || "Balcony")}</text>`;
+      if (ed) h += `<text class="p-text p-outtxt" x="${o.x + o.w / 2}" y="${o.z + Math.min(D, o.d) / 2}" font-size="0.42">${esc(o.name || "Balcony")}</text>`;
     });
     // Site level: a block is one click target over everything inside it.
-    if (!cb) A.data.blocks.filter(b => !fbk).forEach(b => { h += `<rect class="p-blockhit" data-t="blocks" data-id="${b.id}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"><title>${esc(b.name_en)} — double-click to edit inside</title></rect>`; });
+    if (!cb && !A.outside) A.data.blocks.filter(b => !fbk).forEach(b => { h += `<rect class="p-blockhit" data-t="blocks" data-id="${b.id}" x="${b.x}" y="${b.z}" width="${b.w}" height="${b.d}"><title>${esc(b.name_en)} — double-click to edit inside</title></rect>`; });
     // outside items that overlap a block outline (portico, lawns, the arch…) stay clickable on top of it
-    if (!cb) A.data.outdoor.filter(o => o.floor_id === f && editable("outdoor", o) && !o.points && o.kind !== "site" && A.data.blocks.some(b => o.x < b.x + b.w && o.x + o.w > b.x && o.z < b.z + b.d && o.z + o.d > b.z))
+    // Outside: every area object gets a hit box on top (smallest last, so a gate on a lawn stays reachable).
+    if (!cb && A.outside) A.data.outdoor.filter(o => o.floor_id === f && editable("outdoor", o) && !o.points && o.kind !== "site").sort((a2, b2) => b2.w * b2.d - a2.w * a2.d)
       .forEach(o => { h += `<rect class="p-outhit" data-t="outdoor" data-id="${o.id}" x="${o.x}" y="${o.z}" width="${o.w}" height="${o.d}"><title>${esc(OUT_KINDS[o.kind] || o.kind)}: ${esc(o.name || "")}</title></rect>`; });
+    // Entrances and exits are drawn as a door with its swing: the threshold across the doorway and the
+    // leaf opening outward, so the facing is obvious. Selected, a round handle turns it.
     A.data.start_points.filter(p => p.floor_id === f).forEach(p => {
-      const s = sel && sel.type === "start_points" && sel.id === p.id;
-      if (!editable("start_points", p)) { h += `<circle class="p-dim" cx="${p.x}" cy="${p.z}" r="0.5" fill="${p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF"}"/>`; return; }
+      const s = sel && sel.type === "start_points" && sel.id === p.id, ed = editable("start_points", p);
       const col = p.kind === "exit" ? "#e5484d" : p.kind === "entrance" ? "#0e9f4f" : "#2F80FF";
-      if (p.rot != null && p.kind !== "kiosk") { const a = p.rot * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a);   // which way is outside
-        h += `<line class="p-gatedir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 1.6}" y2="${p.z + fz * 1.6}"/><line class="p-gate" x1="${p.x - fz * 0.9}" y1="${p.z + fx * 0.9}" x2="${p.x + fz * 0.9}" y2="${p.z - fx * 0.9}"/>`; }
-      h += `<circle class="p-start${s ? " p-sel" : ""}" data-t="start_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="${p.is_main ? 0.85 : 0.6}" fill="${col}"${p.is_main ? ' stroke="#ffd23f" stroke-width=".18"' : ""}/>`;
+      if (p.kind === "kiosk") {
+        h += `<rect class="p-kiosk${s ? " p-sel" : ""}${ed ? "" : " p-dim"}"${ed ? ` data-t="start_points" data-id="${p.id}"` : ""} x="${p.x - 0.4}" y="${p.z - 0.4}" width=".8" height=".8" rx=".12" fill="${col}"/>`;
+      } else {
+        const a = gateRot(p) * Math.PI / 180, fx = Math.sin(a), fz = Math.cos(a), tx = fz, tz = -fx, hw = p.is_main ? 0.9 : 0.6;
+        const hx = p.x - tx * hw, hz = p.z - tz * hw, ox = hx + fx * 2 * hw, oz = hz + fz * 2 * hw, cx2 = p.x + tx * hw, cz2 = p.z + tz * hw;
+        const sweep = 1;   // the leaf swings from the threshold out to the facing side, around the hinge
+        h += `<g class="p-doorarc${s ? " p-sel" : ""}${ed ? "" : " p-dim"}" style="--c:${col}">
+          <line class="p-thr" x1="${hx}" y1="${hz}" x2="${cx2}" y2="${cz2}"/>
+          <path class="p-swing" d="M${cx2} ${cz2}A${2 * hw} ${2 * hw} 0 0 ${sweep} ${ox} ${oz}"/>
+          <line class="p-leaf" x1="${hx}" y1="${hz}" x2="${ox}" y2="${oz}"/>
+          ${ed ? `<path class="p-doorhit" data-t="start_points" data-id="${p.id}" d="M${hx} ${hz}L${cx2} ${cz2}A${2 * hw} ${2 * hw} 0 0 ${sweep} ${ox} ${oz}Z"><title>${esc(p.name_en || START_KIND[p.kind])} — drag to move</title></path>` : ""}</g>`;
+        if (s && ed) { const rx = p.x + fx * (2 * hw + 0.9), rz = p.z + fz * (2 * hw + 0.9);
+          h += `<line class="p-rotline" x1="${p.x}" y1="${p.z}" x2="${rx}" y2="${rz}"/><circle class="p-rot" data-h="rot" cx="${rx}" cy="${rz}" r="${Math.max(0.3, A.vb.w / 140)}"><title>Drag to turn the door</title></circle>`; }
+      }
+      if (!ed) return;
       const dir = p.kind === "entrance" && p.direction !== "both" ? (p.direction === "in" ? " (in)" : " (out)") : "";
-      h += `<text class="p-text" x="${p.x}" y="${p.z - 1}" font-size="0.5" font-weight="600">${p.is_main ? "★ " : ""}${esc(p.name_en || "Unnamed")}${dir}</text>`;
+      h += `<text class="p-text" x="${p.x}" y="${p.z - 1.2}" font-size="0.5" font-weight="${p.is_main ? 700 : 600}">${esc(p.name_en || "Unnamed")}${dir}</text>`;
     });
     A.data.photo_points.filter(p => p.floor_id === f && editable("photo_points", p)).forEach(p => {
       const s = sel && sel.type === "photo_points" && sel.id === p.id, r = (p.rot || 0) * Math.PI / 180, hw = Math.max(0.3, p.w / 2);
@@ -665,7 +738,7 @@
       h += `<line class="p-photoDir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 0.9}" y2="${p.z + fz * 0.9}"/>`;
       if (p.image_url) h += `<image class="p-photoimg" href="${esc(p.image_url)}" x="${p.x - 0.55}" y="${p.z - 0.55}" width="1.1" height="1.1" preserveAspectRatio="xMidYMid slice" clip-path="circle(50%)"/>`;
       h += `<circle class="p-photohit${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="0.62"><title>${esc(p.title || "Photo")} — drag to move</title></circle>`;
-      h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.85}" font-size="0.45">${p.style === "shrine" ? "🛕" : p.style === "ledge" ? "🗿" : "📷"} ${esc(p.title || "Photo")}</text>`;
+      h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.85}" font-size="0.45">${esc(p.title || "Photo")}</text>`;
     });
     const o = item();
     if (A.drag && A.drag.kind === "draw" && A.drag.r) { const r = A.drag.r; h += `<rect class="p-draw" x="${r.x}" y="${r.z}" width="${r.w}" height="${r.d}"/>`; }
@@ -694,6 +767,7 @@
     svg.setPointerCapture(e.pointerId);
     if (A.drawMode) { A.drag = { kind: "draw", p0: p, r: null }; return; }
     if (hEl && hEl.dataset.h === "door") { A.drag = { kind: "door", p }; return; }
+    if (hEl && hEl.dataset.h === "rot") { A.drag = { kind: "rot" }; return; }
     if (hEl && /^(pt|mid)-/.test(hEl.dataset.h)) {
       const o = item(), [k, n] = hEl.dataset.h.split("-"); let i = +n;
       if (k === "mid") { i = i + 1; o.points.splice(i, 0, [r2(snap(p.x)), r2(snap(p.z))]); }
@@ -722,6 +796,12 @@
     if (d.kind === "draw") {
       const q = toWorld(e), x0 = snap(Math.min(d.p0.x, q.x)), z0 = snap(Math.min(d.p0.z, q.z));
       d.r = { x: r2(x0), z: r2(z0), w: r2(Math.max(0, snap(Math.max(d.p0.x, q.x)) - x0)), d: r2(Math.max(0, snap(Math.max(d.p0.z, q.z)) - z0)) }; renderPlan(); return;
+    }
+    if (d.kind === "rot") {   // turn a door: facing snaps to 15°
+      const q = toWorld(e), o = item(); if (!o) return;
+      let deg = Math.atan2(q.x - o.x, q.z - o.z) * 180 / Math.PI; deg = ((Math.round(deg / 15) * 15) % 360 + 360) % 360;
+      if (o.rot !== deg) { o.rot = deg; renderPlan(); updateSave(); }
+      return;
     }
     const p = toWorld(e), dx = p.x - d.p.x, dz = p.z - d.p.z, o = item(); if (!o) return;
     if (d.kind === "door") {
@@ -776,10 +856,10 @@
       for (const pl of A.data.outdoor.filter(x => x.kind === "plate" && x.x === d.o0.x && x.z === d.o0.z && x.w === d.o0.w && x.d === d.o0.d)) Object.assign(pl, { x: o.x, z: o.z, w: o.w, d: o.d });
       updateSave();
     }
-    if (d && d.kind === "door") { A.drag = null; renderInsp(); return; }
+    if (d && (d.kind === "door" || d.kind === "rot")) { A.drag = null; commitSnap(); renderInsp(); return; }
     if (d && d.kind === "pan" && !d.moved) select(null);
     else if (d && d.kind === "move" && d.moved && o && A.sel.type === "rooms" && o._new) { autoDoor(o); renderPlan(); renderInsp(); }   // a new block faces the corridor it is dropped next to
-    A.drag = null;
+    A.drag = null; commitSnap();   // each drag is its own undo step
   };
   svg.addEventListener("dblclick", e => {
     const bone = e.target.closest('[data-h^="pt-"]'), o = item();
@@ -797,7 +877,14 @@
     const mv = { ArrowLeft: [-SNAP, 0], ArrowRight: [SNAP, 0], ArrowUp: [0, -SNAP], ArrowDown: [0, SNAP] }[e.key];
     if (mv) { e.preventDefault(); o.x = r2(o.x + mv[0]); o.z = r2(o.z + mv[1]); renderPlan(); syncGeomFields(); updateSave(); }
     if (e.key === "Escape") { if (A.drawMode) { A.drawMode = false; document.body.classList.remove("drawing"); toast("Drawing cancelled."); } select(null); }
+    if ((e.key === "Delete" || e.key === "Backspace") && A.sel) {   // undo brings it back
+      e.preventDefault();
+      if (A.sel.type === "blocks") { toast("To delete a whole block use the Delete button in the panel.", true); return; }
+      A.data[A.sel.type] = A.data[A.sel.type].filter(x => x.id !== A.sel.id); select(null); toast("Deleted. Ctrl+Z brings it back.");
+    }
   });
+  // Escape closes any open dialog.
+  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; const m = [...document.querySelectorAll(".modal")].find(x => !x.hidden); if (m) { m.hidden = true; e.stopPropagation(); } }, true);
 
   // Dragging a block's outline carries everything that belongs to it: its ground rooms, paths and points inside
   // the old outline, its ground plate, and every upper floor's contents.
@@ -855,6 +942,33 @@
   /* ---------- inspector ---------- */
   const num = (k, v, label, step = 0.1) => `<label class="field"><span class="lbl">${label}</span><input type="number" step="${step}" id="f-${k}" data-k="${k}" data-num="1" value="${v}"></label>`;
   const metres = (k, v, label) => `<label class="field"><span class="lbl">${label}</span><input type="number" step="0.1" min="1.5" id="f-${k}m" data-k="${k}" data-m="1" value="${(v * M).toFixed(1)}"></label>`;
+  // Room categories: the built-in ones and the ones added here, each with its own colour.
+  function catSect() {
+    const used = k => A.data.rooms.filter(r => r.category === k).length;
+    return `<div class="sect"><span class="kicker">Room categories (${Object.keys(CATEGORIES).length})</span>
+      <ul class="catlist">${Object.entries(CATEGORIES).map(([k, c]) => `<li><i class="sw" style="background:${c.color}"></i><span>${esc(c.en)}</span><small>${used(k) || ""}</small>${c.custom && !used(k) ? `<button type="button" class="xbtn" data-catdel="${esc(k)}" title="Delete this category" aria-label="Delete ${esc(c.en)}">×</button>` : ""}</li>`).join("")}</ul>
+      ${A.catsReady ? `<div class="catadd"><input id="cat-name" placeholder="New category, e.g. Physiotherapy" maxlength="40"><input id="cat-color" type="color" value="${freeColor()}" title="Colour (must be unique)"><button class="tbtn" id="cat-add" type="button">Add</button></div>`
+        : '<p class="hint">Run supabase/categories.sql to add your own categories.</p>'}</div>`;
+  }
+  const usedColors = () => new Set(Object.values(CATEGORIES).map(c => c.color.toLowerCase()));
+  function freeColor() { const u = usedColors(); for (let i = 0; i < 360; i += 23) { const h = (i * 7) % 360, c = hsl2hex(h, 0.55, 0.72); if (!u.has(c)) return c; } return "#a0b4c8"; }
+  function hsl2hex(h, s2, l) { const f = n => { const k = (n + h / 30) % 12, a = s2 * Math.min(l, 1 - l), c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(c * 255).toString(16).padStart(2, "0"); }; return `#${f(0)}${f(8)}${f(4)}`; }
+  async function addCategory() {
+    const label = $("cat-name").value.trim(), color = $("cat-color").value.toLowerCase();
+    if (!label) { toast("Give the category a name.", true); $("cat-name").focus(); return; }
+    if (Object.values(CATEGORIES).some(c => c.en.toLowerCase() === label.toLowerCase())) { toast(`“${label}” already exists.`, true); return; }
+    if (usedColors().has(color)) { toast("That colour is already used by another category — pick a different one.", true); return; }
+    let id = slug(label).replace(/-/g, "_").slice(0, 28) || "cat"; if (id.length < 2) id += "_x"; let n = 2; const base = id; while (CATEGORIES[id]) id = `${base}_${n++}`;
+    const row = { id, label, color, sort: 100 + A.customCats.length };
+    const { error } = await A.sb.from("nav_categories").insert(row);
+    if (error) { toast("Could not add the category: " + error.message, true); return; }
+    A.customCats.push(row); CATEGORIES[id] = { color, en: label, custom: true }; refreshCatSelect(); renderInsp(); toast(`Category “${label}” added.`);
+  }
+  async function deleteCategory(id) {
+    const { error } = await A.sb.from("nav_categories").delete().eq("id", id);
+    if (error) { toast("Could not delete: " + error.message, true); return; }
+    A.customCats = A.customCats.filter(c => c.id !== id); delete CATEGORIES[id]; refreshCatSelect(); renderInsp();
+  }
   const txt = (k, v, label, bad, lang) => `<label class="field"><span class="lbl">${label}</span><input type="text" id="f-${k}" data-k="${k}" value="${esc(v || "")}"${bad ? ' class="bad"' : ""}${lang ? ` lang="${lang}"` : ""}></label>`;
   const visitorUrl = () => new URL("../", location.href).href;
   function renderInsp() {
@@ -875,7 +989,17 @@
           <p class="hint"><b>+ New block</b> asks for the area (sq ft / cents) and floors. Drag a block to move it with everything inside; double-click it to edit inside.</p></div>
           <div class="sect"><span class="kicker">Outside</span>
           <p class="hint">${[["road", "roads"], ["parking", "parking areas"], ["gate", "gates"], ["lawn", "gardens"]].map(([k, l]) => `${cnt(k)} ${l}`).join(" · ")}${cnt("site") ? " · site boundary set" : ""}</p>
-          <p class="hint">Use <b>+ Add</b> for roads, parking, gates, gardens and the site boundary. Walking between blocks happens on the roads, so join each block's entrance to a road. Click any of them on the plan to move, resize or delete it.</p></div>`;
+          <button class="bigbtn" id="go-out" type="button">Edit outside →</button></div>
+          ${catSect()}`;
+        if (A.outside) {
+          const G = GROUND(), lab = o2 => o2.name || OUT_KINDS[o2.kind] || o2.kind;
+          el.innerHTML = `<div class="card2"><span class="kicker">Editing</span><b>Outside the blocks</b>
+              <span class="hint">Roads, parking, gates, the arch, gardens and the doors on the ground floor. Click one on the plan or in the lists.</span>
+              <div class="row"><button class="tbtn" id="blk-done" type="button">← Back to site</button></div></div>
+            ${listSect("Doors", "start_points", A.data.start_points.filter(p => p.floor_id === G && p.kind !== "kiosk"), p => p.name_en || "Unnamed", "#0e9f4f")}
+            ${["road", "parking", "arch", "gate", "lawn", "portico", "driveway", "courtyard", "path", "site"].map(k => listSect(OUT_KINDS[k] || k, "outdoor", outs.filter(x => x.kind === k), lab, OUTDOOR_FILL[k] || "#999")).join("")}
+            <p class="hint">Use <b>+ Add</b> for new roads, parking, gates and gardens. People walk between blocks on the roads, so join each block's entrance to a road.</p>`;
+        }
         return;
       }
       // INSIDE a block, on one floor
@@ -891,8 +1015,8 @@
         <input type="search" id="bq" class="bsearch" placeholder="Search rooms, e.g. Billing, MRI, Lift, 60" value="${esc(A.blockQ)}">
         <ul class="blist">${rooms.map(r => { const w = warnOf(r), bad = errorsOf("rooms", r).length, s2 = [r.name_en, r.keywords, r.code].join(" ").toLowerCase();
           return `<li data-s="${esc(s2)}"${!q || s2.includes(q) ? "" : " hidden"}><button data-pick="${r.id}"><i class="sw" style="background:${(CATEGORIES[r.category] || {}).color}"></i><span>${esc(r.name_en || "Unnamed room")}</span>${bad ? '<span class="warn-dot">fix name</span>' : w ? '<span class="warn-dot">check door</span>' : ""}</button></li>`; }).join("")}</ul></div>
-        ${listSect("Walking paths & ramps", "walkways", A.data.walkways.filter(w => w.floor_id === A.floor && (A.floor !== G || inBlock(cb, w, 2))), w => (w.kind === "ramp" ? "♿ " : "") + (w.name || (w.kind === "ramp" ? "Ramp" : "Walking path")), "#c9d6e6")}
-        ${listSect("Entrances, exits & points", "start_points", A.data.start_points.filter(sp => sp.floor_id === A.floor && (A.floor !== G || inBlock(cb, sp, 2))), sp => (sp.is_main ? "★ " : "") + (sp.name_en || sp.kind), "#e5484d")}`;
+        ${listSect("Walking paths & ramps", "walkways", A.data.walkways.filter(w => w.floor_id === A.floor && (A.floor !== G || inBlock(cb, w, 2))), w => (w.kind === "ramp" ? "Ramp · " : "") + (w.name || (w.kind === "ramp" ? "Ramp" : "Walking path")), "#c9d6e6")}
+        ${listSect("Entrances, exits & points", "start_points", A.data.start_points.filter(sp => sp.floor_id === A.floor && (A.floor !== G || inBlock(cb, sp, 2))), sp => (sp.is_main ? "Main · " : "") + (sp.name_en || sp.kind), "#e5484d")}`;
       return;
     }
     const t = A.sel.type, errs = errorsOf(t, o);
@@ -938,14 +1062,13 @@
         <details class="adv"><summary>Position</summary><div class="row">${num("x", o.x, "X (units)")}${num("z", o.z, "Y (units)")}</div></details>`;
     } else if (t === "outdoor") {
       const inside = INSIDE_KINDS.has(o.kind), m = o.meta || {}, wall = o.kind === "wall";
-      const cnt = (k, l) => `<label class="field"><span class="lbl">${l}</span><input type="number" min="0" max="1000" step="1" data-meta="${k}" data-num="1" value="${m[k] || 0}"></label>`;
       h = `<h3>${esc(OUT_KINDS[o.kind] || "Outdoor")}</h3>
         ${o.kind === "site" ? '<p class="hint">The campus edge. Drag its edges outward to make room for new blocks — the ring road moves out with it. It is not drawn itself.</p>' : txt("name", o.name, "Label")}
         ${o.kind === "site" || wall ? "" : `<label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(OUT_KINDS).filter(([k]) => k !== "site" && k !== "wall" && INSIDE_KINDS.has(k) === inside).map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>`}
         ${o.points ? `${metres("width", o.width || 2.6, "Road width (m)")}<p class="hint">${o.points.length} joints. Drag a white joint to bend the road, drag a blue + to add a joint, double-click a joint to remove it. Drag the road itself to move it.</p>`
           : wall ? `<div class="row"><label class="field"><span class="lbl">Length (m)</span><input type="number" step="0.1" min="0.3" data-wall="len" value="${(Math.max(o.w, o.d) * M).toFixed(1)}"></label><label class="field"><span class="lbl">Thickness (m)</span><input type="number" step="0.05" min="0.1" max="1.5" data-wall="thick" value="${(Math.min(o.w, o.d) * M).toFixed(2)}"></label></div>`
           : `<div class="row">${metres("w", o.w, "Length (m)")}${metres("d", o.d, "Breadth (m)")}</div>`}
-        ${o.kind === "parking" ? `<p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p><div class="row4">${cnt("car", "🚗 Cars")}${cnt("bike", "🏍️ Bikes")}${cnt("scooty", "🛵 Scooty")}${cnt("ambulance", "🚑 Ambulance")}</div><p class="hint">Vehicles are spread over the area in rows; crop the area with the handles and they re-fill.</p>` : ""}
+        ${o.kind === "parking" ? `<p class="hint" id="blk-area">Area: <b>${areaText(o.w, o.d)}</b></p><div class="seg" role="radiogroup" aria-label="Parking type">${[["car", "Car parking"], ["bike", "Bike parking"]].map(([k, l]) => `<label><input type="radio" name="park-type" data-parktype="${k}"${(m.type || (m.bike || m.scooty) > (m.car || 0) ? m.type || "bike" : "car") === k ? " checked" : ""}><span>${l}</span></label>`).join("")}</div><p class="hint">Crop the area with the handles; it re-fills with vehicles.</p>` : ""}
         ${o.kind === "balcony" ? `<p class="hint">The outline is the hall; the gallery runs along the ticked sides with the railing on its inner edge.</p>
           <div class="sidepick">${["N", "W", "E", "S"].map(k => `<button type="button" class="sidebtn${String(m.sides ?? m.open ?? "NSEW").includes(k) ? " on" : ""}" data-side="${k}">${{ N: "Top ↑", S: "Bottom ↓", E: "Right →", W: "← Left" }[k]}</button>`).join("")}</div>
           <label class="field"><span class="lbl">Gallery depth (m)</span><input type="number" step="0.5" min="0.8" max="15" data-meta="depth" data-mm="1" value="${((m.depth ?? 1) * M).toFixed(1)}"></label>
@@ -969,12 +1092,12 @@
       h = `<h3>${START_KIND[o.kind] || "Point"}</h3>${txt("name_en", o.name_en, "Name *", !o.name_en.trim())}
         <label class="field"><span class="lbl">Type</span><select data-k="kind">${Object.entries(START_KIND).map(([k, l]) => opt(k, o.kind, l)).join("")}</select></label>
         ${ent ? `<label class="field"><span class="lbl">Use</span><select data-k="direction">${opt("both", o.direction, "In & Out")}${opt("in", o.direction, "In only (entry)")}${opt("out", o.direction, "Out only (exit)")}</select></label>
-        <label class="chk"><input type="checkbox" data-k="is_main"${o.is_main ? " checked" : ""}> ★ Main entrance of this block (one per block, required)</label>` : ""}
+        <label class="chk"><input type="checkbox" data-k="is_main"${o.is_main ? " checked" : ""}> Main entrance of this block (one per block, required)</label>` : ""}
         ${ent || ex ? `<h3>Photo</h3>${o.photo_url ? `<img class="entPrev" src="${esc(o.photo_url)}" alt="">` : '<p class="hint">Visitors see this photo when they arrive here, so they recognise the doorway.</p>'}
         <label class="field"><span class="lbl">${o.photo_url ? "Replace photo" : "Upload photo"} — you crop it to 16 : 9</span><input type="file" id="ent-file" accept="image/jpeg,image/png,image/webp"></label><p class="hint" id="ent-up"></p>
         ${o.photo_url ? '<button class="linkbtn" id="ent-nophoto" type="button">Remove photo</button>' : ""}` : ""}
         ${ent || ex ? `<label class="chk"><input type="checkbox" id="gate-auto"${o.rot == null ? " checked" : ""}> Face the doorway automatically (outwards along its corridor)</label>
-        ${o.rot == null ? "" : `<label class="field"><span class="lbl">Gate faces (°) — the arrow on the plan points outside</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot}"></label><div class="row"><button class="tbtn" type="button" data-rotby="-90">⟲ 90°</button><button class="tbtn" type="button" data-rotby="90">⟳ 90°</button></div>`}` : ""}
+        ${o.rot == null ? "" : `<label class="field"><span class="lbl">Door faces (°) — the door swings outward; drag the round handle on the plan to turn it</span><input type="range" min="0" max="345" step="15" data-k="rot" data-num="1" value="${o.rot}"></label><div class="row"><button class="tbtn" type="button" data-rotby="-90">⟲ 90°</button><button class="tbtn" type="button" data-rotby="90">⟳ 90°</button></div>`}` : ""}
         ${txt("code", o.code, "Code")}<p class="hint">${o.kind === "kiosk" ? "QR" : "Link"}: <span class="mono">${esc(visitorUrl())}?at=${esc(o.code)}</span></p>`;
     }
     h += errs.length ? errs.map(x => `<p class="err">${esc(x)}</p>`).join("") : "";
@@ -989,7 +1112,8 @@
   }
   $("insp").addEventListener("input", e => {
     if (e.target.id === "bq") { A.blockQ = e.target.value; const q = A.blockQ.trim().toLowerCase(); $("insp").querySelectorAll(".blist li[data-s]").forEach(li => (li.hidden = !!q && !li.dataset.s.includes(q))); return; }
-    if (e.target.dataset.meta && item()) {      // parking counts, balcony side / height, arch text
+    if (e.target.dataset.parktype && item()) { const o = item(); o.meta = { type: e.target.dataset.parktype }; updateSave(); return; }
+    if (e.target.dataset.meta && item()) {      // balcony side / height, arch text
       const o = item(), mk = e.target.dataset.meta;
       let v = e.target.value;
       if (e.target.dataset.num) { v = Math.max(0, parseInt(v) || 0); }
@@ -1109,6 +1233,9 @@
     if (e.target.closest("#ev-here")) { const o = item(); setMode("events"); newEvent(o.code); return; }
     const ed = e.target.closest("[data-edit]"); if (ed) return enterBlock(ed.dataset.edit);
     if (e.target.closest("#blk-done")) return leaveBlock();
+    if (e.target.closest("#go-out")) return enterOutside();
+    if (e.target.closest("#cat-add")) return addCategory();
+    const cd = e.target.closest("[data-catdel]"); if (cd) return deleteCategory(cd.dataset.catdel);
     if (e.target.closest("#blk-settings")) return select("blocks", A.block);
     const bk = e.target.closest("[data-blk]"); if (bk) { const b = A.data.blocks.find(x => x.id === bk.dataset.blk); A.floor = GROUND(); renderTabs(); zoomTo(b); return select("blocks", b.id); }
     if (e.target.closest("#blk-floor")) return $("add-floor").click();

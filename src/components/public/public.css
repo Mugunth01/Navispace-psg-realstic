@@ -319,3 +319,12 @@ html .arrival.mobile{width:auto;bottom:auto}
 @media (pointer:coarse){.floorSel{height:40px}.navHdr select,.mNavHdr select{min-height:40px}}
 /* outside view (opened with ?outside): a clear way back to the indoor map */
 .indoorBtn{height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--text);font:700 13px Inter,system-ui,sans-serif;box-shadow:var(--shadow);cursor:pointer}
+/* walking speed stepper: − 1× +  (0.5× … 4×) */
+.mSpeed{display:inline-flex;align-items:center;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--glass);overflow:hidden;flex:0 0 auto}
+.mSpeed button{width:34px;height:100%;border:0;background:transparent;color:var(--text);font:700 18px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.mSpeed button:disabled{opacity:.35;cursor:default}
+.mSpeed output{min-width:38px;text-align:center;font:700 13px Inter,system-ui,sans-serif;color:var(--text)}
+/* desktop map controls: zoom, turn, reset (bottom-right of the map) */
+.mapCtl{position:absolute;right:14px;bottom:18px;z-index:6;display:flex;flex-direction:column;gap:6px}
+.mapCtl button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--text);font:700 18px/1 Inter,system-ui,sans-serif;display:grid;place-items:center;box-shadow:var(--shadow);cursor:pointer}
+.mapCtl button:hover{border-color:#2f80ff}

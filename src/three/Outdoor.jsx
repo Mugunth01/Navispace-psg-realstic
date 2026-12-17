@@ -14,7 +14,11 @@ import { tileTexture, floorText } from './textures.js';
 const noRay = () => null;
 const C = (h) => new THREE.Color(h);
 
+// Flat ground items that overlap (a lawn over a road edge, a parking area beside a drive) would
+// share the same height and flicker; each item is lifted by a hair (ZB) so the order is stable.
+let ZB = 0;
 function quad(b, x0, y0, x1, y1, z, c, uv) {
+  if (z < 0) z += ZB;
   for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) {
     b.pos.push(x, y, z); if (c) b.col.push(c.r, c.g, c.b); if (uv) b.uv.push(x / 2.2, y / 2.2);
   }
@@ -162,10 +166,20 @@ function parkVehicles(b, o, m) {
   const L = horiz ? w : d, D = horiz ? d : w, rnd = seeded(String(o.name || '') + L.toFixed(2) + D.toFixed(2));
   const at = (u, v) => (horiz ? [x0 + u, y1 - v] : [x0 + v, y1 - u]);   // u along the long side, v across
   const ang = horiz ? 0 : Math.PI / 2;
-  const big = [...Array(Math.round(m.car || 0)).fill('car'), ...Array(Math.round(m.ambulance || 0)).fill('amb')];
-  const small = [...Array(Math.round(m.bike || 0)).fill('bike'), ...Array(Math.round(m.scooty || 0)).fill('scooty')];
   // rows across the area: car rows 2.0 deep, two-wheeler rows 0.9 deep, 0.25 aisle lines between
   const carPerRow = Math.max(1, Math.floor((L - 0.2) / 1.05)), twoPerRow = Math.max(1, Math.floor((L - 0.2) / 0.42));
+  let big, small;
+  if (m.type === 'car' || m.type === 'bike') {
+    // Typed parking: fill about two thirds of the bays that fit, so it reads as a busy, real lot.
+    const bike = m.type === 'bike', per = bike ? twoPerRow : carPerRow, rows = Math.max(1, Math.floor((D - 0.15) / (bike ? 1.2 : 2.9)));
+    const n = Math.round(per * rows * 0.68);
+    const list = Array.from({ length: n }, (_, i) => (bike ? (i % 3 === 2 ? 'scooty' : 'bike') : 'car'));
+    big = bike ? [] : list; small = bike ? list : [];
+    while (list.length < per * rows) list.push(null);   // the empty bays are still painted
+  } else {
+    big = [...Array(Math.round(m.car || 0)).fill('car'), ...Array(Math.round(m.ambulance || 0)).fill('amb')];
+    small = [...Array(Math.round(m.bike || 0)).fill('bike'), ...Array(Math.round(m.scooty || 0)).fill('scooty')];
+  }
   let v = 0.15;
   const line = (vv) => { const [ax, ay] = at(0.05, vv), [bx, by] = at(L - 0.05, vv + 0.04); quad(b, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), -0.04, COL.line); };
   // bays first (all of them, so empty bays show as painted slots), then vehicles in shuffled bays
@@ -177,7 +191,7 @@ function parkVehicles(b, o, m) {
       line(v + depth + gap / 2 - 0.02);
     }
     for (let i = bays.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bays[i], bays[j]] = [bays[j], bays[i]]; }
-    list.forEach((k, i) => { if (!bays[i]) return; const [px, py] = at(...bays[i]); draw(k, px, py); });
+    list.forEach((k, i) => { if (!bays[i] || !k) return; const [px, py] = at(...bays[i]); draw(k, px, py); });
   };
   fill(big, carPerRow, 2.0, 0.9, (k, px, py) => car(b, px, py, ang, CAR_COL[Math.floor(rnd() * CAR_COL.length)], k === 'amb'));
   fill(small, twoPerRow, 0.85, 0.35, (k, px, py) => twoWheeler(b, px, py, ang, TWO_COL[Math.floor(rnd() * TWO_COL.length)], k === 'scooty'));
@@ -185,6 +199,7 @@ function parkVehicles(b, o, m) {
 
 export function buildOutdoor(floor, outside = false) {
   const b = buf(), roofs = buf(), labels = [], arrows = [];
+  ZB = 0;
   // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
   // ramps (lifted a little so they sit on a building's floor slab).
   const items = [...outdoor.filter((o) => o.floor === floor),
@@ -203,8 +218,10 @@ export function buildOutdoor(floor, outside = false) {
     quad(b, w.x0, w.y0, w.x1, w.y1, -0.047, COL.kerb);
     quad(b, w.x0 + 0.08, w.y0 + 0.08, w.x1 - 0.08, w.y1 - 0.08, -0.042, COL.asphalt);
   }
+  let zi = 0;
   for (const o of items) {
     const { x0, x1, y0, y1 } = o;
+    ZB = ((zi++ % 20) + 1) * 0.00025;
     if ((o.kind === 'road' || o.kind === 'driveway') && o.pts) { curvedRoad(b, o.pts, o.width || 2.6, arrows); continue; } const w = x1 - x0, d = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const horiz = w >= d;
     switch (o.kind) {
@@ -270,21 +287,16 @@ export function buildOutdoor(floor, outside = false) {
       }
       case 'portico': {
         toRoad(b, x0, y0, x1, y1);
-        // Paved drop-off under a canopy held on pillars; the canopy is translucent so routes stay visible.
+        // Paved drop-off (no canopy over it: the indoor map stays clean; the outside view draws the
+        // real double-height portico of the main entrance).
         quad(b, x0, y0, x1, y1, -0.045, COL.pave);
         quad(b, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, -0.04, C('#e9e4d9'));
-        if (outside && /main/i.test(o.name || '')) break;   // the outside view draws the real double-height portico (Exterior)
-        const nx = Math.max(2, Math.round(w / 3.2)), ny = Math.max(2, Math.round(d / 3.2));
-        for (let i = 0; i < nx; i++) for (const yy of [y0 + 0.3, y1 - 0.3]) { const x = x0 + 0.3 + (i * (w - 0.6)) / (nx - 1); box(b, x - 0.16, yy - 0.16, x + 0.16, yy + 0.16, -0.05, 1.35, COL.pillar); }
-        for (let j = 1; j < ny - 1; j++) for (const xx of [x0 + 0.3, x1 - 0.3]) { const y = y0 + 0.3 + (j * (d - 0.6)) / (ny - 1); box(b, xx - 0.16, y - 0.16, xx + 0.16, y + 0.16, -0.05, 1.35, COL.pillar); }
-        box(roofs, x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 1.35, 1.47, COL.canopy);
-        labels.push({ text: (o.name || 'PORTICO').toUpperCase(), color: '#1b2a3c', x: cx, y: cy, w: Math.min(5, w * 0.7), d: Math.min(0.7, d * 0.3), rot: horiz ? 0 : Math.PI / 2 });
         break;
       }
       case 'parking': {
         quad(b, x0, y0, x1, y1, -0.045, COL.asphalt);
         const m = o.meta || {};
-        if (['car', 'ambulance', 'bike', 'scooty'].some((k) => m[k] > 0)) { parkVehicles(b, o, m); break; }
+        if (m.type === 'car' || m.type === 'bike' || ['car', 'ambulance', 'bike', 'scooty'].some((k) => m[k] > 0)) { parkVehicles(b, o, m); break; }
         if (horiz) for (let x = x0 + 0.1; x < x1; x += 1.05) quad(b, x, y0 + 0.1, x + 0.05, y0 + d * 0.45, -0.04, COL.line);
         labels.push({ text: 'PARKING', color: '#ffffff', x: cx, y: cy, w: Math.min(4, w * 0.5), d: 0.7, rot: horiz ? 0 : Math.PI / 2 });
         break;
@@ -292,6 +304,7 @@ export function buildOutdoor(floor, outside = false) {
       default:
     }
   }
+  ZB = 0;
   return { ground: geo(b), roofs: geo(roofs), labels, arrows };
 }
 
@@ -305,6 +318,7 @@ const ARROW = (() => { const s = new THREE.Shape(); s.moveTo(0.45, 0); s.lineTo(
 function Instances({ items, geometry, material, at }) {
   const ref = useRef();
   useEffect(() => {
+    if (!ref.current || !items.length) return;   // nothing drawn on this floor
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), z = new THREE.Vector3(0, 0, 1);
     items.forEach((it, i) => { const [x, y, h, rot, k] = at(it); ref.current.setMatrixAt(i, m.compose(p.set(x, y, h), q.setFromAxisAngle(z, rot || 0), s.setScalar(k || 1))); });
     ref.current.instanceMatrix.needsUpdate = true;
