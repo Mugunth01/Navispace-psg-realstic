@@ -1,0 +1,10 @@
+# budget: person
+# origin: off   (knees reach forward of the seat)
+# Staff member seated at a counter or desk (no chair), facing -Y, in teal scrubs.
+thighs = scrub_teal(union([box(0.14, 0.42, 0.13, z0=0.42, at=(x, -0.12, 0)) for x in [-0.09, 0.09]]))
+shins = scrub_teal([box(0.12, 0.13, 0.42, z0=0.04, at=(x, -0.28, 0)) for x in [-0.09, 0.09]])
+shoes = rubber_black([box(0.11, 0.22, 0.06, z0=0, at=(x, -0.33, 0)) for x in [-0.09, 0.09]])
+torso = scrub_teal(box(0.38, 0.22, 0.58, z0=0.5, at=(0, 0.06, 0)) | bevel(vertical, 0.07, segs=2))
+arms = scrub_teal(union([box(0.09, 0.32, 0.1, z0=0.72, at=(x, -0.14, 0)) for x in [-0.24, 0.24]]) | add([box(0.09, 0.1, 0.3, z0=0.76, at=(x, 0.04, 0)) for x in [-0.24, 0.24]]))
+head = skin(cyl(0.05, 0.08, segs=8, z0=1.08) | add(sphere(0.105, segs=12, rings=8, at=(0, 0.04, 1.23))))
+hairs = hair(sphere(0.11, segs=12, rings=8, at=(0, 0.055, 1.255)) | cut(box(0.3, 0.3, 0.3, at=(0, -0.09, 1.18))))

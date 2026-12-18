@@ -1,0 +1,10 @@
+# budget: vehicle
+# Sedan, 4.45 x 1.78 x 1.45 m, nose at -Y. White paint (the app tints copies), grey glass cabin.
+# The cabin is a side profile extruded across the car: profile x -> car length (Y), profile y -> height (Z).
+body = car_paint(box(1.78, 4.45, 0.55, z0=0.32) | bevel(vertical, 0.3, segs=3))
+cabin = glass_dark(extrude2d([(-0.95, 0.86), (-0.3, 1.42), (0.75, 1.42), (1.3, 0.86)], -0.7, 0.7) | rot(90, 0, 0) | rot(0, 0, 90))
+roof = car_paint(box(1.36, 1.0, 0.05, z0=1.4, at=(0, 0.22, 0)) | add([box(0.07, 0.12, 0.56, z0=0.86, at=(x, 0.2, 0)) for x in [-0.69, 0.69]]))
+wheels = rubber_black([cyl(0.32, 0.22, segs=14, axis="x", at=(x, y, 0.32)) for (x, y) in [(-0.78, -1.38), (0.78, -1.38), (-0.78, 1.38), (0.78, 1.38)]])
+bumpers = rubber_black([box(1.76, 0.14, 0.18, z0=0.3, at=(0, y, 0)) for y in [-2.2, 2.2]])
+lights = lamp_warm([box(0.32, 0.04, 0.1, z0=0.66, at=(x, -2.215, 0)) for x in [-0.6, 0.6]])
+tail = red_cross([box(0.34, 0.04, 0.1, z0=0.68, at=(x, 2.215, 0)) for x in [-0.6, 0.6]])

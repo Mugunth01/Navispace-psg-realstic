@@ -1,0 +1,9 @@
+# budget: person
+# Doctor in a white coat over teal scrubs, 1.74 m, facing -Y.
+legs = scrub_teal(union([box(0.13, 0.15, 0.82, z0=0.06, at=(x, 0, 0)) | bevel(vertical, 0.04) for x in [-0.085, 0.085]]))
+shoes = rubber_black([box(0.12, 0.25, 0.07, z0=0, at=(x, -0.04, 0)) for x in [-0.085, 0.085]])
+coat = coat_white(box(0.4, 0.24, 0.92, z0=0.56) | bevel(vertical, 0.07, segs=2) | add([box(0.095, 0.115, 0.58, z0=0.86, at=(x, 0, 0)) | bevel(vertical, 0.03) for x in [-0.25, 0.25]]))
+steth = rubber_black(tube([(-0.08, -0.125, 1.42), (-0.06, -0.13, 1.2), (0.06, -0.13, 1.2), (0.08, -0.125, 1.42)], r=0.012))
+hands = skin([box(0.07, 0.08, 0.11, z0=0.76, at=(x, 0, 0)) for x in [-0.25, 0.25]])
+head = skin(cyl(0.05, 0.08, segs=8, z0=1.47) | add(sphere(0.105, segs=12, rings=8, at=(0, 0, 1.62))))
+hairs = hair(sphere(0.11, segs=12, rings=8, at=(0, 0.015, 1.645)) | cut(box(0.3, 0.3, 0.3, at=(0, -0.13, 1.57))))

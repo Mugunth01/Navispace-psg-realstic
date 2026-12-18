@@ -1,0 +1,4 @@
+# budget: small
+# Garden bench: wooden slats on cast-iron legs, back at +Y.
+slats = wood_light(union([box(1.6, 0.09, 0.03, z0=0.43, at=(0, -0.18 + 0.12 * i, 0)) for i in range(4)]) | add([box(1.6, 0.09, 0.025) | rot(-75, 0, 0) | move(0, 0.24, 0.55 + 0.12 * i) for i in range(3)]))
+legs = rubber_black(union([box(0.05, 0.5, 0.05, z0=0.38, at=(x, 0, 0)) | add(box(0.05, 0.05, 0.43, z0=0, at=(x, -0.2, 0))) | add(box(0.05, 0.05, 0.85, z0=0, at=(x, 0.2, 0))) for x in [-0.7, 0.7]]))

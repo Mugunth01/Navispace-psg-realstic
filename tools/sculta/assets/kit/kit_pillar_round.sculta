@@ -1,0 +1,4 @@
+# budget: kit
+# Round pillar, 0.5 m across, 3.5 m storey height, with base and capital.
+shaft = marble_white(cyl(0.25, 3.3, segs=16, z0=0.1))
+ends = plaster_white(box(0.62, 0.62, 0.1, z0=0) | add(box(0.62, 0.62, 0.1, z0=3.4)))

@@ -1,0 +1,5 @@
+# budget: small
+# Lobby plant in a terracotta pot.
+pot = terracotta(cone(0.16, 0.22, 0.42, segs=12, z0=0))
+soil_top = soil(cyl(0.2, 0.02, segs=12, z0=0.4))
+leaves = leaf_green(union([icosphere(0.26, subdiv=1) | scale(1, 1, 1.25) | move(0, 0, 0.84), icosphere(0.2, subdiv=1, at=(0.15, 0.08, 0.62)), icosphere(0.2, subdiv=1, at=(-0.14, -0.1, 0.66))]))

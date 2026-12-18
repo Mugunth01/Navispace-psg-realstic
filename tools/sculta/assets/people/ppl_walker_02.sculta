@@ -1,0 +1,10 @@
+# budget: person
+# Visitor, woman in a saree, 1.6 m, facing -Y. The skirt is one piece, so the walk sway is gentle.
+skirt = saree_maroon(cone(0.24, 0.17, 0.86, segs=12, z0=0.02))
+border = gold_trim(cone(0.245, 0.235, 0.06, segs=12, z0=0.02))
+feet = skin([box(0.08, 0.18, 0.04, z0=0, at=(x, -0.06, 0)) for x in [-0.07, 0.07]])
+blouse = cloth_trouser(box(0.32, 0.2, 0.5, z0=0.86) | bevel(vertical, 0.07, segs=2))
+pallu = saree_maroon(box(0.2, 0.23, 0.55, z0=0.84, at=(0.07, 0.005, 0)) | bevel(vertical, 0.04))
+arms = skin([box(0.075, 0.09, 0.52, z0=0.78, at=(x, 0, 0)) | bevel(vertical, 0.03) for x in [-0.21, 0.21]])
+head = skin(cyl(0.045, 0.07, segs=8, z0=1.36) | add(sphere(0.1, segs=12, rings=8, at=(0, 0, 1.5))))
+hairs = hair(sphere(0.105, segs=12, rings=8, at=(0, 0.015, 1.52)) | cut(box(0.3, 0.3, 0.3, at=(0, -0.13, 1.45))) | add(sphere(0.06, segs=8, rings=6, at=(0, 0.1, 1.47))))

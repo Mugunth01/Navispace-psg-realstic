@@ -3,3 +3,6 @@ dist
 .DS_Store
 .netlify
 dist-singlefile
+tools/sculta/.build
+test-results
+shots

@@ -1,0 +1,8 @@
+# budget: large
+# CT scanner: square gantry with a round bore, patient table running into it along Y.
+gantry = plastic_white(box(1.9, 0.8, 1.95, z0=0, at=(0, 0.9, 0)) | bevel(vertical, 0.25, segs=3) | cut(cyl(0.36, 1.2, segs=32, axis="y", at=(0, 0.9, 1.05))))
+bore = slate_dark(pipe(0.37, 0.34, 0.78, segs=32) | rot(90, 0, 0) | move(0, 0.9, 1.05))
+panel = screen_black(box(0.5, 0.02, 0.3, z0=1.5, at=(0, 0.49, 0)))
+table_base = plastic_white(box(0.45, 1.1, 0.8, z0=0, at=(0, -0.65, 0)) | bevel(vertical, 0.08, segs=2))
+table_top = plastic_white(box(0.5, 2.0, 0.07, z0=0.85, at=(0, -0.3, 0)) | bevel(vertical, 0.04, segs=2))
+pad = fabric_teal(box(0.44, 1.8, 0.04, z0=0.92, at=(0, -0.35, 0)))

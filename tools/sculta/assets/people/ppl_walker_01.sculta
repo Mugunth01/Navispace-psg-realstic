@@ -1,0 +1,9 @@
+# budget: person
+# Visitor, man in shirt and trousers, 1.72 m, facing -Y, standing straight (the app swings legs and arms
+# in the vertex shader: legs are everything below z=0.86, arms everything with |x| > 0.19 above z=0.74).
+legs = cloth_trouser(union([box(0.13, 0.15, 0.82, z0=0.06, at=(x, 0, 0)) | bevel(vertical, 0.04) for x in [-0.085, 0.085]]))
+shoes = rubber_black([box(0.12, 0.25, 0.07, z0=0, at=(x, -0.04, 0)) for x in [-0.085, 0.085]])
+torso = cloth_shirt(box(0.38, 0.22, 0.6, z0=0.86) | bevel(vertical, 0.07, segs=2) | add([box(0.09, 0.11, 0.56, z0=0.86, at=(x, 0, 0)) | bevel(vertical, 0.03) for x in [-0.24, 0.24]]))
+hands = skin([box(0.07, 0.08, 0.11, z0=0.76, at=(x, 0, 0)) for x in [-0.24, 0.24]])
+head = skin(cyl(0.05, 0.08, segs=8, z0=1.45) | add(sphere(0.105, segs=12, rings=8, at=(0, 0, 1.6))))
+hairs = hair(sphere(0.11, segs=12, rings=8, at=(0, 0.015, 1.625)) | cut(box(0.3, 0.3, 0.3, at=(0, -0.13, 1.55))))

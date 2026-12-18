@@ -1,0 +1,7 @@
+# budget: kit
+# origin: off   (origin is the foot of the wall; the window starts at sill height)
+# Facade window module, 1.5 m wide x 1.6 m high, set on a 0.9 m sill: white frame, grey glass, white sill.
+# The app places it along outside walls, one per 2.5 m bay, on every storey.
+frame = plaster_white(box(1.5, 0.12, 0.08, z0=2.42) | add(box(1.5, 0.12, 0.08, z0=0.9)) | add([box(0.08, 0.12, 1.6, z0=0.9, at=(x, 0, 0)) for x in [-0.71, 0, 0.71]]))
+glass = glass_grey(box(1.36, 0.03, 1.44, z0=0.98, at=(0, 0.02, 0)))
+sill = plaster_white(box(1.7, 0.2, 0.06, z0=0.84, at=(0, -0.06, 0)))

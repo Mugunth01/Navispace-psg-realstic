@@ -1,0 +1,4 @@
+# budget: small
+# Desk monitor, screen facing -Y.
+screen = screen_black(box(0.56, 0.03, 0.34, z0=0.12, at=(0, 0.0, 0)))
+stand = rubber_black(box(0.05, 0.04, 0.13, z0=0, at=(0, 0.03, 0)) | add(box(0.22, 0.16, 0.015, z0=0, at=(0, 0.0, 0))))

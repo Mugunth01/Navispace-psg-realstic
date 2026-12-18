@@ -1,0 +1,7 @@
+# budget: small
+# One moulded waiting-room chair on a steel frame. Pieces are built at the origin, turned, then moved
+# (rot() turns about the world origin, not the part's centre).
+seat_h = 0.45
+frame = steel(union([cyl(0.018, seat_h - 0.03, segs=8, z0=0, at=(x, y, 0)) for (x, y) in [(-0.21, -0.19), (0.21, -0.19), (-0.21, 0.19), (0.21, 0.19)]]) | add(box(0.46, 0.42, 0.03, z0=seat_h - 0.03)))
+seat = fabric_blue(box(0.5, 0.48, 0.05, z0=seat_h) | bevel(vertical, 0.03, segs=2))
+back = fabric_blue(box(0.5, 0.04, 0.42) | bevel(vertical, 0.015) | rot(-8, 0, 0) | move(0, 0.23, seat_h + 0.26))

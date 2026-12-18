@@ -1,0 +1,6 @@
+# budget: kit
+# Single door set for a 1.0 m opening, 2.1 m high, in a 0.22 m wall. Steel frame, wood leaf, glass vision panel.
+frame = steel(box(1.1, 0.24, 0.06, z0=2.1) | add([box(0.05, 0.24, 2.1, z0=0, at=(x, 0, 0)) for x in [-0.525, 0.525]]))
+leaf = wood_door(box(0.98, 0.045, 2.08, z0=0.01) | cut(box(0.16, 0.2, 0.7, z0=1.0, at=(0.2, 0, 0))))
+vision = glass_grey(box(0.16, 0.02, 0.7, z0=1.0, at=(0.2, 0, 0)))
+handle = steel(box(0.03, 0.12, 0.2, z0=0.95, at=(-0.38, 0, 0)))

@@ -1,0 +1,6 @@
+# budget: large
+# Wheelchair facing -Y: two big rear wheels, front casters, sling seat and back.
+wheels = rubber_black(union([torus(0.29, 0.022, segs=20, rings=6) | rot(0, 90, 0) | move(x, 0.1, 0.31) for x in [-0.31, 0.31]]))
+rims = steel(union([torus(0.25, 0.008, segs=16, rings=4) | rot(0, 90, 0) | move(x, 0.1, 0.31) for x in [-0.34, 0.34]]) | add([tube([(x, -0.36, 0.14), (x, -0.22, 0.48), (x, 0.22, 0.48), (x, 0.26, 0.95)], r=0.012) for x in [-0.24, 0.24]]) | add([cyl(0.012, 0.2, segs=6, z0=0.12, at=(x, -0.3, 0)) for x in [-0.2, 0.2]]))
+casters = rubber_black([cyl(0.06, 0.03, segs=10, axis="x", at=(x, -0.3, 0.06)) for x in [-0.2, 0.2]])
+seat = cloth_trouser(box(0.46, 0.44, 0.03, z0=0.47) | add(box(0.46, 0.025, 0.4, z0=0.52, at=(0, 0.23, 0))) | add(box(0.4, 0.14, 0.015, z0=0.12, at=(0, -0.38, 0))))

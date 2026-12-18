@@ -1,0 +1,6 @@
+# budget: small
+# Medical trolley: two white trays on a steel frame with castors.
+posts = steel(union([cyl(0.012, 0.85, segs=6, z0=0.08, at=(x, y, 0)) for (x, y) in [(-0.3, -0.2), (0.3, -0.2), (-0.3, 0.2), (0.3, 0.2)]]) | add(box(0.03, 0.42, 0.02, z0=0.9, at=(0.34, 0, 0))))
+trays = plastic_white(union([box(0.66, 0.46, 0.03, z0=z) | add(box(0.66, 0.02, 0.05, z0=z, at=(0, 0.22, 0))) | add(box(0.66, 0.02, 0.05, z0=z, at=(0, -0.22, 0))) for z in [0.3, 0.85]]))
+castors = rubber_black([cyl(0.04, 0.03, segs=8, axis="x", at=(x, y, 0.04)) for (x, y) in [(-0.3, -0.2), (0.3, -0.2), (-0.3, 0.2), (0.3, 0.2)]])
+kit = signal_blue([box(0.12, 0.1, 0.08, z0=0.88, at=(x, 0, 0)) for x in [-0.15, 0.05]])

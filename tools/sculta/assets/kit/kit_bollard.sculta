@@ -1,0 +1,4 @@
+# budget: kit
+# Footpath bollard with a reflective band, 0.9 m.
+post = slate_dark(cyl(0.08, 0.9, segs=10, z0=0))
+band = plaster_white(cyl(0.085, 0.08, segs=10, z0=0.7))

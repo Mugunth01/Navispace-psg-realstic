@@ -1,0 +1,17 @@
+# budget: landmark
+# Main reception, A Block entrance hall: a 4.6 m white fluted desk with a warm marble top, monitors,
+# and the marble back wall with RECEPTION in brass and the red cross. Visitors stand on the -Y side.
+# Footprint about 5.4 x 3.4 m, origin at the centre of that footprint on the floor.
+L = 4.6
+desk_y = -0.55
+desk = plastic_white(box(L, 0.7, 1.02, z0=0, at=(0, desk_y, 0)) | bevel(vertical, 0.08, segs=2))
+flutes = plastic_white([cyl(0.028, 0.92, segs=8, z0=0.05, at=(-L / 2 + 0.1 + 0.09 * i, desk_y - 0.36, 0)) for i in range(50)])
+top = marble_warm(box(L + 0.1, 0.84, 0.05, z0=1.02, at=(0, desk_y, 0)) | bevel(vertical, 0.06, segs=2))
+work = wood_light(box(L - 0.2, 0.5, 0.04, z0=0.74, at=(0, desk_y + 0.55, 0)))
+kick = slate_dark(box(L, 0.72, 0.06, z0=0, at=(0, desk_y, 0)))
+monitors = screen_black([box(0.52, 0.03, 0.32, z0=1.2, at=(x, desk_y + 0.05, 0)) for x in [-1.4, 0, 1.4]])
+stands = rubber_black([box(0.05, 0.05, 0.16, z0=1.07, at=(x, desk_y + 0.08, 0)) for x in [-1.4, 0, 1.4]])
+wall = marble_warm(box(5.4, 0.18, 2.9, z0=0, at=(0, 1.6, 0)))
+band = wood_dark(box(5.4, 0.2, 0.2, z0=2.9, at=(0, 1.6, 0)) | add(box(5.4, 0.2, 0.1, z0=0, at=(0, 1.6, 0))))
+sign = gold_trim(text3d("RECEPTION", height=0.32, depth=0.03) | rot(90, 0, 0) | move(0.35, 1.49, 2.25))
+cross = red_cross(box(0.36, 0.04, 0.12, z0=2.35, at=(-1.75, 1.49, 0)) | add(box(0.12, 0.04, 0.36, z0=2.23, at=(-1.75, 1.49, 0))))

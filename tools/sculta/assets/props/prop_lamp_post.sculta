@@ -1,0 +1,6 @@
+# budget: small
+# origin: off   (origin is the foot of the pole; the arm reaches over the road)
+# Campus street lamp, 4.6 m. The arm reaches towards -Y (the road side).
+pole = steel(cyl(0.07, 4.5, segs=10, z0=0) | add(cyl(0.14, 0.5, segs=10, z0=0)) | add(box(0.06, 0.9, 0.06, z0=4.4, at=(0, -0.42, 0))))
+head = steel(box(0.32, 0.5, 0.1, z0=4.36, at=(0, -0.85, 0)) | bevel(vertical, 0.05))
+lamp = lamp_warm(box(0.26, 0.42, 0.03, z0=4.34, at=(0, -0.85, 0)))

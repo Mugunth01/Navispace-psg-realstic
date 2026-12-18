@@ -1,0 +1,6 @@
+# budget: small
+# Swivel office chair: five-star base, gas lift, padded seat and back (back at +Y).
+base = steel(union([box(0.3, 0.05, 0.035, z0=0.04) | move(0.15, 0, 0) | rot(0, 0, 72 * i) for i in range(5)]) | add(cyl(0.025, 0.4, segs=8, z0=0.06)))
+casters = rubber_black([sphere(0.03, segs=6, rings=4, at=(0.29 * cos(2 * pi * i / 5), 0.29 * sin(2 * pi * i / 5), 0.03)) for i in range(5)])
+seat = cloth_trouser(box(0.48, 0.46, 0.08, z0=0.44) | bevel(vertical, 0.05, segs=2))
+back = cloth_trouser(box(0.44, 0.05, 0.5) | bevel(vertical, 0.05, segs=2) | rot(-6, 0, 0) | move(0, 0.24, 0.82))

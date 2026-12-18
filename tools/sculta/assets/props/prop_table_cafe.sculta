@@ -1,0 +1,4 @@
+# budget: small
+# Round cafeteria table on a pedestal.
+top = wood_light(cyl(0.4, 0.03, segs=20, z0=0.72))
+leg = steel(cyl(0.035, 0.7, segs=8, z0=0.02) | add(cyl(0.24, 0.02, segs=16, z0=0)))
