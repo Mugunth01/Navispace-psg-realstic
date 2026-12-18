@@ -16,6 +16,9 @@ import { Plates, Outdoor, EventPins } from './Outdoor.jsx';
 import Exterior from './Exterior.jsx';
 import { kindOf } from '../components/hospital/EventsPanel.jsx';
 import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.js';
+import PerfProbe from './realistic/PerfProbe.jsx';
+import { PERF, REALISTIC } from './realistic/look.js';
+import MergeStatic from './realistic/MergeStatic.jsx';
 
 // Look: dark navy surroundings, polished light floor, cream store blocks
 // with screen-space labels, green wayfinding signs, realistic lifts and
@@ -1986,16 +1989,19 @@ const Scene = forwardRef(function Scene({
       {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
       <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
+      {PERF && <PerfProbe />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
+      <MergeStatic enabled={REALISTIC}>
       {late && grounds && <Outdoor floor={floor} outside={outdoor} />}
       {late && grounds && <Fixtures floor={floor} kinds={['arch']} />}
-
       {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} />}
+      </MergeStatic>
       {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
       <group visible={!outdoor}>
+      <MergeStatic enabled={REALISTIC}>
       {plates.some((p) => p.floor === floor) ? <Plates floor={floor} pal={pal} /> : <Slab floor={floor} pal={pal} />}
       {!outdoor && !walking && <PorticoGlass floor={floor} />}
       <Walkways floor={floor} stores={storesList} pal={pal} />
@@ -2003,26 +2009,29 @@ const Scene = forwardRef(function Scene({
       {!streetClear && <Decor floor={floor} route={route} />}
       <Props floor={floor} clear={streetClear} />
       <Gardens floor={floor} />
+      </MergeStatic>
       {parkingFloor && <LiftLobby />}
       {parkingFloor && parking && <ParkingLayer floor={floor} parking={parking} selectedSlotId={selectedSlotId} savedSlotId={savedSlotId} onPickSlot={onPickSlot} />}
 
-      <Fixtures floor={floor} kinds={walking ? ['wall'] : ['wall', 'balcony']} />{/* the gallery overhead would block an eye-level view */}
+      <MergeStatic enabled={REALISTIC}><Fixtures floor={floor} kinds={walking ? ['wall'] : ['wall', 'balcony']} /></MergeStatic>{/* the gallery overhead would block an eye-level view */}
       <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} noPick={outdoor} />
-      <LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} />
+      <MergeStatic enabled={REALISTIC}><LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} /></MergeStatic>
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>
       ))}
+      <MergeStatic enabled={REALISTIC}>
       {late && photoPoints.filter((p) => p.floor === floor).map((p) => <PhotoPoint key={p.id} p={p} fp={fp || outdoor} />)}
       {stairs.filter((st) => st.floor === floor).map((st) => (
         <Stairs key={st.id} s={st} highlight={highlightType === 'stairs'} active={activeCore === st.id} onClick={(id) => onCore?.('stairs', id)} />
       ))}
+      </MergeStatic>
       {/* restrooms are drawn as rooms (walls, door, Male / Female name on top) by HospitalRooms */}
       </group>
 
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
           on a floor switch throws a React 19 removeChild error. */}
       {/* Entrances are shown by their gate and its sign only — no floating name chips. */}
-      {entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking} />)}
+      <MergeStatic enabled={REALISTIC}>{entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking} />)}</MergeStatic>
 
       {events?.length > 0 && !navigating && !outdoor && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
       <YouAreHere point={fp || outdoor ? null : youAreHere} label={youLabel} />

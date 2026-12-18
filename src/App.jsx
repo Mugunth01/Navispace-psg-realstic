@@ -149,7 +149,7 @@ function MallApp({ model }) {
     setHuntBoard(b);
     if (b?.floor && !huntMovedRef.current) { huntMovedRef.current = true; setFloor(b.floor); }   // go to the game's floor once
   }, []);
-  const [viewMode, setViewMode] = useState('3d');
+  const [viewMode, setViewMode] = useState(() => (params().get('view') === 'top' ? '2d' : '3d'));   // ?view=top opens on the top plan
   // The outside view comes on by itself while walking between blocks; ?outside opens it directly (for demos).
   const [outdoorOn, setOutdoorOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside'));
   const [theme, setTheme] = useState(() => loadTheme());

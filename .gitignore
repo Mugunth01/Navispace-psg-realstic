@@ -6,3 +6,4 @@ dist-singlefile
 tools/sculta/.build
 test-results
 shots
+dist-demo
