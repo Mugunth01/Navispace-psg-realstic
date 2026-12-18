@@ -1,7 +1,7 @@
 # budget: vehicle
-# Parked scooter, 1.8 x 0.7 x 1.15 m, front wheel at -Y.
+# Parked scooter, 1.8 x 0.7 x 1.15 m, front wheel at -Y. White body: the app tints each copy.
 wheels = rubber_black(union([torus(0.2, 0.055, segs=16, rings=6) | rot(0, 90, 0) | move(0, y, 0.255) for y in [-0.62, 0.62]]))
-body = signal_blue(box(0.36, 0.55, 0.08, z0=0.3, at=(0, -0.05, 0)) | add(box(0.4, 0.75, 0.42, z0=0.3, at=(0, 0.42, 0)) | bevel(vertical, 0.12, segs=2)) | add(box(0.42, 0.14, 0.72, z0=0.3, at=(0, -0.5, 0)) | bevel(vertical, 0.05)))
+body = car_paint(box(0.36, 0.55, 0.08, z0=0.3, at=(0, -0.05, 0)) | add(box(0.4, 0.75, 0.42, z0=0.3, at=(0, 0.42, 0)) | bevel(vertical, 0.12, segs=2)) | add(box(0.42, 0.14, 0.72, z0=0.3, at=(0, -0.5, 0)) | bevel(vertical, 0.05)))
 seat = rubber_black(box(0.3, 0.7, 0.1, z0=0.72, at=(0, 0.4, 0)) | bevel(vertical, 0.1, segs=2))
 bars = steel(cyl(0.02, 0.62, segs=6, axis="x", at=(0, -0.55, 1.08)) | add(cyl(0.025, 0.3, segs=6, z0=0.8, at=(0, -0.55, 0))))
 lamp = lamp_warm(box(0.14, 0.04, 0.1, z0=0.88, at=(0, -0.58, 0)))

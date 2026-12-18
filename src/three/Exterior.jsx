@@ -6,6 +6,8 @@ import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { REALISTIC } from './realistic/look.js';
 import { tex } from './realistic/surfaces.js';
+import { useTier } from './realistic/tier.js';
+import FacadeWindows from './realistic/FacadeWindows.jsx';
 import { plates, BOUNDS, blocks, outdoor } from '../data/floors.js';
 
 export const STOREY_H = 1.4;     // 3.5 m
@@ -53,7 +55,7 @@ function buildShell(floor) {
   const G = 0.12;
   const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4)
     .map((p) => ({ ...p, x0: p.x0 - G, x1: p.x1 + G, y0: p.y0 - G, y1: p.y1 + G }));
-  const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] };
+  const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] }, runs = [];
   const BAY = 1.6;
   const H = (p) => (blockOf(p)?.storeys || STOREYS) * STOREY_H;
   const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
@@ -74,6 +76,7 @@ function buildShell(floor) {
         const A = at(run), Cc = at(t1), u0 = (run * L) / BAY, u1 = (t1 * L) / BAY;
         const P = [[A[0], A[1], 0], [Cc[0], Cc[1], 0], [Cc[0], Cc[1], h], [A[0], A[1], h]], U = [[u0, 0], [u1, 0], [u1, v1], [u0, v1]];
         for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.uv.push(...U[k]); b.nor.push(n[0], n[1], 0); }
+        if (b === brick) runs.push({ a: A, c: Cc, n, h });   // brick walls get kit windows on the High tier
         run = null;
       };
       for (let i = 0; i < steps; i++) {
@@ -116,7 +119,7 @@ function buildShell(floor) {
     return { id: b.id, name: b.name, x: (face.x0 + face.x1) / 2, y: face.y0, h: H(face), w: face.x1 - face.x0, front: isFrontBlock(face),
       cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, top };
   }).filter(Boolean);
-  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, names, H: front ? H(front) : STOREYS * STOREY_H };
+  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, names, runs, H: front ? H(front) : STOREYS * STOREY_H };
 }
 
 function boardTex(text) {
@@ -258,9 +261,11 @@ function treePoints() {
 
 export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
   const shell = useMemo(() => buildShell(floor), [floor]);
+  const tier = useTier();
+  const real = REALISTIC && tier === 'high';
   const mats = useMemo(() => {
     // Realistic look: real brick (the windows are kit models placed along the walls); else the painted texture.
-    const b = REALISTIC ? (() => { const t = tex('brick').clone(); t.repeat.set(4 / 6, 1); t.needsUpdate = true; return t; })() : brickTex(), c = cladTex();
+    const b = real ? (() => { const t = tex('brick').clone(); t.repeat.set(4 / 6, 1); t.needsUpdate = true; return t; })() : brickTex(), c = cladTex();
     return {
       brick: new THREE.MeshStandardMaterial({ map: b, roughness: 0.85 }),
       clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.12, metalness: 0.55 }),
@@ -269,7 +274,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
       tank: new THREE.MeshStandardMaterial({ color: '#7fb6d9', roughness: 0.5 }),
       solar: new THREE.MeshStandardMaterial({ color: '#23314a', roughness: 0.3, metalness: 0.4 }),
     };
-  }, []);
+  }, [real]);
   useEffect(() => () => { for (const m of Object.values(mats)) { m.map?.dispose(); m.dispose(); } }, [mats]);
   useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); }, [shell]);
   const brand = (hospitalName.split(/\s[–-]\s/)[0] || hospitalName).toUpperCase();
@@ -299,7 +304,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
       )}
       {shell.names.map((n) => <BlockName key={n.id} n={n} />)}
       {outdoor.filter((o) => o.floor === floor && o.kind === 'portico' && /main/i.test(o.name || '')).map((o, i) => <MainPortico key={i} o={o} H={shell.H} mats={mats} />)}
-      <Trees pts={trees} />
+      {real ? <FacadeWindows runs={shell.runs} storeyH={STOREY_H} /> : <Trees pts={trees} />}{/* High tier: real trees come with the outdoor models */}
     </group>
   );
 }

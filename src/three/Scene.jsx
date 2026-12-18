@@ -17,9 +17,16 @@ import Exterior from './Exterior.jsx';
 import { kindOf } from '../components/hospital/EventsPanel.jsx';
 import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.js';
 import PerfProbe from './realistic/PerfProbe.jsx';
-import { PERF, REALISTIC } from './realistic/look.js';
+import { PERF, REALISTIC, FORCED_TIER } from './realistic/look.js';
 import MergeStatic from './realistic/MergeStatic.jsx';
 import RealisticEnvironment from './realistic/Environment.jsx';
+import TierGovernor from './realistic/TierGovernor.jsx';
+import Walkers from './realistic/Walkers.jsx';
+import Landmark from './realistic/Landmark.jsx';
+import DestBeam from './realistic/DestBeam.jsx';
+import { useTier, getTier } from './realistic/tier.js';
+import { preloadModels } from './realistic/models.js';
+if (REALISTIC && getTier() === 'high') preloadModels();
 import { floorWallSurface } from './realistic/surfaces.js';
 
 // Look: dark navy surroundings, polished light floor, cream store blocks
@@ -1199,6 +1206,8 @@ function usePhotoTexture(url) {
   return tex;
 }
 function PhotoPoint({ p, fp }) {
+  const tierNow = useTier();
+  const realLm = REALISTIC && tierNow === 'high';
   const tex = usePhotoTexture(p.image);
   const [open, setOpen] = useState(false);
   const [hov, setHov] = useState(false);       // name shown on hover / tap only, so it never piles onto other labels
@@ -1215,6 +1224,21 @@ function PhotoPoint({ p, fp }) {
     </Html>
   );
   const toggle = (e) => { e.stopPropagation(); setOpen((o) => !o); };
+  // High tier: the modelled landmark stands where the photo point is (the photo still opens on a tap).
+  if (realLm && (p.style === 'shrine' || p.style === 'ledge')) {
+    const shrine = p.style === 'shrine';
+    const s = shrine ? Math.max(0.6, (p.w * 2.5) / 1.32) : Math.max(0.5, (p.w * 2.5) / 4.3);
+    const z = shrine ? 0 : Math.max(0.6, p.elev || 0.95) - 0.64 * s;
+    const H = shrine ? 2.72 * 0.4 * s : 0.4 * s;
+    return (
+      <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={toggle} {...hp}>
+        <Landmark name={shrine ? 'lm_shrine' : 'lm_founders_busts'} rot={Math.PI} scale={s} z={z} />
+        <mesh position={[0, 0, (shrine ? 0 : z + 0.64 * s) + H / 2]} visible={false}><boxGeometry args={[shrine ? 0.6 * s : p.w, 0.5, H]} /></mesh>
+        {!fp && hov && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, (shrine ? 0 : z + 0.64 * s) + H + 0.35]} style={tag('#6d3fbf')}>{p.title}</Html>}
+        {pop}
+      </group>
+    );
+  }
   if (p.style === 'shrine') {
     // Glass shrine cabinet (like the Selva Ganapathi shrine in the entrance hall): a rounded
     // dark-bronze base and crown with a curved glass case between them; the photo is inside.
@@ -1392,6 +1416,7 @@ function DestPin({ x, y, label, small = false }) {
         <mesh position={[0, 0, 1.77]}><sphereGeometry args={[0.14, 16, 12]} /><meshBasicMaterial color="#fff" /></mesh>
         <mesh castShadow position={[0, 0, 1.22]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.31, 0.9, 24]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
       </group>
+      {REALISTIC && <DestBeam />}
       {label && <Html center position={[0, 0, small ? 1.2 : 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
     </group>
   );
@@ -1967,6 +1992,8 @@ const Scene = forwardRef(function Scene({
     return segHitsRect([px, py], [px + Math.cos(h) * 18, py + Math.sin(h) * 18], r, 0.6);
   };                       // street / front view: no props between the eye and the shopfronts
   const pal = PALETTE[theme] || PALETTE.dark;
+  const tier = useTier();
+  const hi = REALISTIC && tier === 'high';
   const [late, setLate] = useState(false);
   const grounds = entrances.some((e) => e.floor === floor);
   useEffect(() => () => { document.body.style.cursor = 'auto'; }, [floor]);
@@ -1993,13 +2020,14 @@ const Scene = forwardRef(function Scene({
   return (
     <Canvas flat={!REALISTIC} dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[outdoor ? '#a9c4dc' : pal.bg]} />
-      {REALISTIC ? <RealisticEnvironment outdoor={outdoor} /> : (<>
+      {REALISTIC ? <RealisticEnvironment outdoor={outdoor} low={tier !== 'high'} /> : (<>
         <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
         {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
         <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       </>)}
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
-      {PERF && <PerfProbe />}
+      {PERF && <PerfProbe tier={REALISTIC ? tier : 'standard'} />}
+      {REALISTIC && !FORCED_TIER && <TierGovernor />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
@@ -2020,6 +2048,7 @@ const Scene = forwardRef(function Scene({
       <Props floor={floor} clear={streetClear} />
       <Gardens floor={floor} />
       </MergeStatic>
+      {hi && late && !parkingFloor && !inCabin && <Walkers floor={floor} count={isMobile ? 10 : 16} avoid={guidePose?.point || null} />}
       {parkingFloor && <LiftLobby />}
       {parkingFloor && parking && <ParkingLayer floor={floor} parking={parking} selectedSlotId={selectedSlotId} savedSlotId={savedSlotId} onPickSlot={onPickSlot} />}
 

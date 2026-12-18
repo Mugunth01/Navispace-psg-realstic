@@ -33,6 +33,9 @@ function boundsOf(points, pad = 1.5, minHalf = 6.5) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, halfX: Math.max(minHalf, (x1 - x0) / 2 + pad), halfY: Math.max(minHalf, (y1 - y0) / 2 + pad) };
 }
 const M = METRES_PER_UNIT;
+import { REALISTIC } from './three/realistic/look.js';
+import { getTier } from './three/realistic/tier.js';
+import MiniMap from './three/realistic/MiniMap.jsx';
 const params = () => { try { return new URLSearchParams(window.location.search); } catch { return new URLSearchParams(); } };
 
 // Loads the mall data (Supabase, or the demo snapshot), then hands a model
@@ -149,7 +152,9 @@ function MallApp({ model }) {
     setHuntBoard(b);
     if (b?.floor && !huntMovedRef.current) { huntMovedRef.current = true; setFloor(b.floor); }   // go to the game's floor once
   }, []);
-  const [viewMode, setViewMode] = useState(() => (params().get('view') === 'top' ? '2d' : '3d'));   // ?view=top opens on the top plan
+  const [viewMode, setViewMode] = useState(() => (params().get('view') === 'top' || (REALISTIC && getTier() === 'plan') ? '2d' : '3d'));   // ?view=top / the Plan tier open on the top plan
+  // Quality tier stepped down to Plan (slow device) or picked by the visitor: switch to the light 2D plan.
+  useEffect(() => { const on = (e) => { if (e.detail === 'plan') setViewMode('2d'); }; window.addEventListener('navispace:tier', on); return () => window.removeEventListener('navispace:tier', on); }, []);
   // The outside view comes on by itself while walking between blocks; ?outside opens it directly (for demos).
   const [outdoorOn, setOutdoorOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside'));
   const [theme, setTheme] = useState(() => loadTheme());
@@ -633,7 +638,11 @@ function MallApp({ model }) {
     const M = 1.5;          // a few steps clear of every block (the follow camera trails just behind the panda)
     return !!p && blocks.length > 0 && !blocks.some((b) => p[0] >= b.x0 - M && p[0] <= b.x1 + M && p[1] >= b.y0 - M && p[1] <= b.y1 + M);
   }, [navigating, step, floor, walkPose]);
-  const sceneElement = (
+  const miniMap = REALISTIC && navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor
+    ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile} />
+    : null;
+  const sceneElement = (<>
+    {miniMap}
     <Scene
       ref={sceneRef}
       floor={floor} storesList={storesList} parking={parkingHere} route={arrived ? null : route} destId={shownDestId} onPick={pickOnMap}
@@ -650,7 +659,7 @@ function MallApp({ model }) {
       pin={navigating && arrived && d && floor === d.floor ? { x: d.x, y: d.y, label: d.name } : null}
       startLabel={walkHere && walkHere.length > 3 && (navigating || walkHere.fromName !== s?.name) && !(navigating && (guidePhase === 'exit' || guidePhase === 'ready')) ? walkHere.fromName : null}
     />
-  );
+  </>);
   const transport = step && step.type !== 'walk' ? (
     <TransportStep step={step} floor={floor} onContinue={advance} onChooseFloor={chooseLiftFloor} onShow={() => goToStep(stepIdx)}
       riding={navigating && guidePhase === 'ride'} rideTo={rideTo}

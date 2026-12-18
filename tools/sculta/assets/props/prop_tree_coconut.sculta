@@ -1,7 +1,10 @@
 # budget: large
 # origin: off   (origin is the foot of the trunk)
-# Coconut palm, about 8 m, common on the Coimbatore campus. Fronds droop from the crown.
-trunk = bark(tube([(0, 0, 0), (0.08, 0, 2.5), (0.12, 0, 5.0), (0.1, 0, 7.6)], r=0.15))
-crown = leaf_dark(icosphere(0.3, subdiv=1, at=(0.1, 0, 7.7)))
-fronds = leaf_green(union([box(2.6, 0.42, 0.03) | move(1.3, 0, 0) | rot(0, 28 + 10 * (i % 2), 0) | rot(0, 0, 30 * i) | move(0.1, 0, 7.75) for i in range(12)]))
-nuts = soil([sphere(0.11, segs=8, rings=5, at=(0.1 + 0.22 * cos(2 * pi * i / 5), 0.22 * sin(2 * pi * i / 5), 7.45)) for i in range(5)])
+# Coconut palm, about 8 m, common on the Coimbatore campus. Slightly leaning trunk of three tapered
+# sections, twelve drooping fronds, a cluster of nuts. Kept light: the campus has dozens of them.
+trunk = bark(cone(0.17, 0.15, 2.7, segs=7, z0=0) | add(cone(0.15, 0.13, 2.6, segs=7, z0=2.65, at=(0.05, 0, 0))) | add(cone(0.13, 0.12, 2.5, segs=7, z0=5.2, at=(0.1, 0, 0))))
+crown = leaf_dark(icosphere(0.3, subdiv=0, at=(0.1, 0, 7.75)))
+# Fronds are copies of one drooping frond (inst), not a boolean union: unions of crossing fronds cost 3x the triangles.
+_frond = leaf_green(box(2.6, 0.42, 0.03) | move(1.3, 0, 0) | rot(0, 32, 0))
+fronds = inst(_frond, at=[(0.1, 0, 7.75) for i in range(12)], rot=[(0, 0, 30 * i) for i in range(12)])
+nuts = soil([icosphere(0.11, subdiv=0, at=(0.1 + 0.22 * cos(2 * pi * i / 5), 0.22 * sin(2 * pi * i / 5), 7.45)) for i in range(5)])

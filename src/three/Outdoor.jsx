@@ -9,6 +9,8 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { REALISTIC } from './realistic/look.js';
 import { groundSurface, floorWallSurface } from './realistic/surfaces.js';
+import { useTier } from './realistic/tier.js';
+import OutdoorModels from './realistic/OutdoorModels.jsx';
 import { plates, outdoor, BOUNDS, walkRects, smoothLine, blocks } from '../data/floors.js';
 export { smoothLine };
 import { tileTexture, floorText } from './textures.js';
@@ -165,7 +167,7 @@ function twoWheeler(b, x, y, ang, colour, scooty) {
   else { B(-0.06, -0.22, 0.06, 0.24, 0.1, 0.22, C(colour)); B(-0.05, -0.24, 0.05, 0.02, 0.22, 0.27, C('#1b1d22')); }
   B(-0.14, 0.24, 0.14, 0.27, 0.32, 0.35, C('#2a2d33'));                                                        // handlebar
 }
-function parkVehicles(b, o, m) {
+function parkVehicles(b, o, m, veh = null) {
   const { x0, x1, y0, y1 } = o, w = x1 - x0, d = y1 - y0, horiz = w >= d;
   const L = horiz ? w : d, D = horiz ? d : w, rnd = seeded(String(o.name || '') + L.toFixed(2) + D.toFixed(2));
   const at = (u, v) => (horiz ? [x0 + u, y1 - v] : [x0 + v, y1 - u]);   // u along the long side, v across
@@ -197,12 +199,14 @@ function parkVehicles(b, o, m) {
     for (let i = bays.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bays[i], bays[j]] = [bays[j], bays[i]]; }
     list.forEach((k, i) => { if (!bays[i] || !k) return; const [px, py] = at(...bays[i]); draw(k, px, py); });
   };
-  fill(big, carPerRow, 2.0, 0.9, (k, px, py) => car(b, px, py, ang, CAR_COL[Math.floor(rnd() * CAR_COL.length)], k === 'amb'));
-  fill(small, twoPerRow, 0.85, 0.35, (k, px, py) => twoWheeler(b, px, py, ang, TWO_COL[Math.floor(rnd() * TWO_COL.length)], k === 'scooty'));
+  // Realistic look: the vehicles are collected for the instanced models instead of being drawn as boxes.
+  const flip = () => (rnd() < 0.5 ? 0 : Math.PI);
+  fill(big, carPerRow, 2.0, 0.9, (k, px, py) => { const c = CAR_COL[Math.floor(rnd() * CAR_COL.length)]; if (veh) veh.push(k === 'amb' ? ['veh_ambulance', px, py, ang + flip(), '#ffffff'] : ['veh_car_sedan', px, py, ang + flip(), c]); else car(b, px, py, ang, c, k === 'amb'); });
+  fill(small, twoPerRow, 0.85, 0.35, (k, px, py) => { const c = TWO_COL[Math.floor(rnd() * TWO_COL.length)]; if (veh) veh.push(['veh_scooter', px, py, ang + flip(), c]); else twoWheeler(b, px, py, ang, c, k === 'scooty'); });
 }
 
-export function buildOutdoor(floor, outside = false) {
-  const b = buf(), roofs = buf(), labels = [], arrows = [];
+export function buildOutdoor(floor, outside = false, realVehicles = false) {
+  const b = buf(), roofs = buf(), labels = [], arrows = [], vehicles = realVehicles ? [] : null;
   ZB = 0;
   // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
   // ramps (lifted a little so they sit on a building's floor slab).
@@ -314,7 +318,7 @@ export function buildOutdoor(floor, outside = false) {
       case 'parking': {
         quad(b, x0, y0, x1, y1, -0.045, COL.asphalt);
         const m = o.meta || {};
-        if (m.type === 'car' || m.type === 'bike' || ['car', 'ambulance', 'bike', 'scooty'].some((k) => m[k] > 0)) { parkVehicles(b, o, m); break; }
+        if (m.type === 'car' || m.type === 'bike' || ['car', 'ambulance', 'bike', 'scooty'].some((k) => m[k] > 0)) { parkVehicles(b, o, m, vehicles); break; }
         if (horiz) for (let x = x0 + 0.1; x < x1; x += 1.05) quad(b, x, y0 + 0.1, x + 0.05, y0 + d * 0.45, -0.04, COL.line);
         labels.push({ text: 'PARKING', color: '#ffffff', x: cx, y: cy, w: Math.min(4, w * 0.5), d: 0.7, rot: horiz ? 0 : Math.PI / 2 });
         break;
@@ -323,7 +327,7 @@ export function buildOutdoor(floor, outside = false) {
     }
   }
   ZB = 0;
-  return { ground: geo(b), roofs: geo(roofs), labels, arrows };
+  return { ground: geo(b), roofs: geo(roofs), labels, arrows, vehicles: vehicles || [] };
 }
 
 const MAT = {
@@ -349,13 +353,16 @@ function Instances({ items, geometry, material, at }) {
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 
 export function Outdoor({ floor, outside = false }) {
-  const o = useMemo(() => buildOutdoor(floor, outside), [floor, outside]);
+  const tier = useTier();
+  const real = REALISTIC && tier === 'high';
+  const o = useMemo(() => buildOutdoor(floor, outside, real), [floor, outside, real]);
   useEffect(() => () => { o.ground.dispose(); o.roofs.dispose(); }, [o]);
   return (
     <group raycast={noRay}>
       <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} renderOrder={-4} />
       <mesh geometry={o.roofs} material={MAT.roof} raycast={noRay} renderOrder={4} />
       <Instances items={o.arrows} geometry={ARROW} material={MAT.arrow} at={arrowAt} />
+      {real && <OutdoorModels floor={floor} vehicles={o.vehicles} />}
       {o.labels.map((l, i) => (
         <mesh key={i} position={[l.x, l.y, l.z ?? -0.025]} rotation={[0, 0, l.rot]} raycast={noRay}>
           <planeGeometry args={[l.w, l.d]} />

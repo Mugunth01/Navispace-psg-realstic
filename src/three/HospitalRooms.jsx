@@ -9,6 +9,8 @@ import { labelAtlas } from './textures.js';
 import { walkwayGraph } from '../utils/routing.js';
 import { REALISTIC } from './realistic/look.js';
 import { floorWallSurface } from './realistic/surfaces.js';
+import { useTier } from './realistic/tier.js';
+import RealFurniture from './realistic/RealFurniture.jsx';
 
 export const ROOM_WALL_H = 0.9;
 const WALL_T = 0.09;          // wall thickness
@@ -16,7 +18,7 @@ const INSET = 0.05;           // gap to the neighbour's wall
 const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
 const noRay = () => null;
-const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
+export const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
 
 const col = new THREE.Color();
 const tint = (hex, k) => col.set(hex).lerp(new THREE.Color('#ffffff'), k).clone();
@@ -56,7 +58,7 @@ function toGeo(b) {
 }
 
 // Which wall has the door, and where along it.
-function doorSide(r) {
+export function doorSide(r) {
   if (!r.door) return null;
   const [dx, dy] = r.door;
   const d = [['S', Math.abs(dy - r.y0)], ['N', Math.abs(dy - r.y1)], ['W', Math.abs(dx - r.x0)], ['E', Math.abs(dx - r.x1)]].sort((a, b) => a[1] - b[1])[0][0];
@@ -275,7 +277,7 @@ export function buildDoorSigns(signs) {
 // beds in emergency and wards, a desk and couch in consulting rooms, a scanner in
 // imaging, benches in labs. Every piece is a box, so the whole floor's furniture
 // is ONE instanced mesh.
-const FURN = [
+export const FURN = [
   ['mainrec', /^main reception$|^reception$/i],
   ['pharmacy', /^pharmacy$|pharmacy counter|optical store|gift|shop/i],
   ['counter', /registration|counter|billing|insurance|help you|admission|reception|enquiry|help desk|records|mrd|wheelchair desk|nurse station|ambulance desk|mlc desk|relations|collection|it help|security|social worker/i],
@@ -298,13 +300,13 @@ const FC = {
 
 // Clear lines through open halls: every corridor centre line, plus the short link from each
 // door to its nearest centre line, keeps an aisle so the route never runs over a chair.
-const AISLE = 0.36;
-const segDist = (p, [a, b]) => {
+export const AISLE = 0.36;
+export const segDist = (p, [a, b]) => {
   const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2)) : 0;
   return Math.hypot(a[0] + t * (b[0] - a[0]) - p[0], a[1] + t * (b[1] - a[1]) - p[1]);
 };
-function aisleLines(rooms, segs) {
+export function aisleLines(rooms, segs) {
   const lines = [...segs];
   for (const r of rooms) {
     const dr = r.d.door; if (!dr) continue;
@@ -491,6 +493,7 @@ function Furniture({ rooms, floor }) {
 }
 
 export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true, noPick = false }) {
+  const tier = useTier();
   const wallColor = theme === 'light' ? '#fbfaf7' : '#f4f1ea';
   const built = useMemo(() => buildRooms(stores, wallColor), [stores, wallColor]);
   useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick, built.doors]) g.dispose(); }, [built]);
@@ -519,7 +522,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
           <meshBasicMaterial map={signs.texture} toneMapped={false} side={THREE.FrontSide} />
         </mesh>
       )}
-      {late && <Furniture rooms={built.rooms} floor={stores[0]?.floor} />}
+      {late && (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />)}
       <mesh geometry={built.pick} material={mats.pick} raycast={noPick ? noRay : THREE.Mesh.prototype.raycast}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}
         onPointerMove={(e) => { e.stopPropagation(); document.body.style.cursor = roomAt(e) ? 'pointer' : 'auto'; }}
