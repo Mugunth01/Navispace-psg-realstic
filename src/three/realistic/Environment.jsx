@@ -69,8 +69,8 @@ export default function RealisticEnvironment({ outdoor = false, low = false }) {
   return (
     <>
       <SkyDome />
-      <hemisphereLight args={['#e6eef7', '#8f8878', low ? 1.9 : 1.35]} />
-      <directionalLight position={sunPos} intensity={low ? 1.6 : 2.1} color="#fff2df" />
+      <hemisphereLight args={['#e6eef7', '#8f8878', low ? 2.7 : 1.35]} />
+      <directionalLight position={sunPos} intensity={low ? 2.2 : 2.1} color="#fff2df" />
     </>
   );
 }

@@ -95,25 +95,40 @@ primitive**, so every extra material that cannot be merged costs a draw call for
 - Use `_name` for helpers; only named parts are exported.
 - Keep cylinders at 6–12 segments for small parts, 16–24 for hero round shapes. `text3d` is expensive:
   use it only on landmarks.
+- **Many crossing copies of one piece (palm fronds, railings, spokes): use `inst(_piece, at=[...], rot=[...])`,
+  not a list/`union`.** A list is a boolean union, and unions of crossing parts cut every face where they meet:
+  the palm went from 1,302 to 360 triangles with `inst`.
 - Materials with transparency (`glass_grey`, `glass_clear`) or emission cannot join the palette: each adds a
   draw call. Vehicles use opaque `glass_dark` for that reason.
-- Props, vehicles and people are paletted (all opaque colours become one small texture, so one draw call).
-  Kit and landmarks keep their named library materials so the app can swap in textured marble, plaster
-  and glass by name.
+- Every group is paletted: all opaque colours of an asset become one tiny texture, so most assets are ONE
+  draw call (landmarks too). The marble, plaster, grass and brick the visitor sees on the building itself
+  are not in the models: the app textures the generated floors and walls in the shader
+  (`src/three/realistic/surfaces.js`).
+- Vehicles are white (`car_paint`) so the app can tint each copy (`AssetInstances tint`). Keep any part that
+  must not be tinted dark or black (tyres, glass).
 - Sculta's strict mode refuses non-watertight results; do not switch to `--no-strict` to get past an error,
   fix the geometry.
 
-## App side (Phase 4+)
+## App side
 
-- Groups load once through `src/three/realistic/models.js` (`useModels()`), with the **local** Meshopt
-  decoder from `three/examples/jsm/libs/meshopt_decoder.module.js`: no CDN, works offline.
-- Each asset node becomes merged geometry per material (`assetGeometry(name)`), then one
-  `InstancedMesh` per asset and material for the whole scene. Instances are refilled from the 80 m cells
-  round the camera (`src/three/realistic/Instances.jsx`), so draw calls stay at the number of asset types.
-- People get a walk cycle in the vertex shader: legs are vertices below z=0.86 m, arms are vertices with
-  |x| > 0.19 m above z=0.74 m. Keep new walkers inside those bands or update `Walkers.jsx`.
-- Placing rules live in code, not in the model: auto-furnishing by room category in
-  `src/three/realistic/furnish.js`, windows along outside walls, trees and lamps outdoors.
+- Groups load through `src/three/realistic/models.js` (`useAsset(name)`, `preloadModels()`), with the
+  **local** Meshopt decoder from `three/examples/jsm/libs/meshopt_decoder.module.js`: no CDN, works offline
+  (the service worker precaches `public/models/*.glb`).
+- `assetParts()` turns an asset node into float geometry per material, rotated to Z-up and scaled to map
+  units. `<AssetInstances name items ring tint>` (`Instances.jsx`) draws ONE `InstancedMesh` per part for
+  the whole scene, refilled from the 80 m cells round the camera only when the camera's focus changes cell
+  (`ring={Infinity}` for things seen from everywhere: trees, windows, landmarks).
+  Items are `[x, y, z, rotZ, scale, colour?]` in map units; a model's front (-Y) turns towards (dx, dy)
+  with `rot = Math.atan2(dx, -dy)`.
+- Where things go is code, not model: rooms by type in `furnish.js` (same room types and route aisles as the
+  old box furniture), outdoors in `OutdoorModels.jsx` (parking from the admin's parking areas, lamps along
+  roads, benches at lawns, trees round the campus), windows in `FacadeWindows.jsx` (every bay and storey of
+  the brick walls), landmarks at the admin's photo points (`Landmark.jsx` in `Scene.jsx` → `PhotoPoint`).
+- People get a walk cycle in the vertex shader (`Walkers.jsx`): legs are vertices below z=0.86 m, arms are
+  vertices with |x| > 0.19 m between z=0.74 and 1.45 m. Keep new walkers inside those bands.
+- Only the **High** tier shows models (`useTier()`); Low and Plan keep the light primitive look.
+- Check the result in the app: `npm run build:demo && npm run shots` (add `--query "tier=high"`), and
+  `?perf` on screen. The budget is about 150 draw calls in the top view of the whole campus.
 
 ## Never
 

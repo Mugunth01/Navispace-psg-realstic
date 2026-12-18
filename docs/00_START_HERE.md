@@ -8,6 +8,7 @@ Read this first. Then give the other two files to the Claude that will do the bu
 | `01_STATUS_WHAT_WE_BUILT.md` | Everything built so far, how the code is laid out, how to run and test it, known problems |
 | `02_REALISTIC_BUILD_PLAN.md` | How to build the realistic (game-style) version with Blender, step by step, plus the prompts to give Claude |
 | `03_OFFLINE_FIRST_PLAN_REFERENCE.md` | The offline-first plan you supplied. Use only the sections named in `02` §3.7 |
+| `04_REALISTIC_BUILD_REPORT.md` | What the realistic build (branch `realistic`) did, the numbers, how to run and test it, and what is still untested |
 | `realistic-draft.zip` | The unfinished realistic-look code from this session (a patch plus two new files). Not pushed anywhere. |
 | `reference/` | The PSG aerial photo (`psg-aerial.jpg`) and five screenshots from another hospital's app (`style-*.jpg`, style guide only) |
 
