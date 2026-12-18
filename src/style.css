@@ -330,3 +330,7 @@ body,aside,header,.liftPanel,.lg,.title,.facBtn{transition:background-color .2s,
 /* Realistic look: round minimap with compass while navigating (src/three/realistic/MiniMap.jsx) */
 .miniMap{position:absolute;left:14px;bottom:14px;z-index:5;border-radius:50%;box-shadow:0 4px 18px rgba(0,0,0,.35),0 0 0 3px rgba(15,27,51,.55);pointer-events:none}
 .miniMap.small{left:10px;bottom:auto;top:10px}
+.offlineNotes{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:6;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;max-width:calc(100% - 24px)}
+.offPill{pointer-events:auto;background:rgba(15,27,51,.9);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.offPill.hint{background:rgba(30,108,255,.95)}
+.offPill button{background:none;border:0;color:#fff;font-size:15px;margin-left:8px;cursor:pointer;line-height:1}

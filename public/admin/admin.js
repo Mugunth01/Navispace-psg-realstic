@@ -180,6 +180,21 @@
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); undo(); }
   });
 
+  // Publish: stamp the saved map as a new version (nav_settings.updated_at, bumped by its trigger). The visitor
+  // app stores each version it loads on the phone (IndexedDB) and opens from that copy when offline.
+  $("publish")?.addEventListener("click", async () => {
+    if (!A.user) { toast("Sign in first.", true); return; }
+    if (changes().count) { toast("Save your changes first, then Publish.", true); return; }
+    const b = $("publish"); b.disabled = true; b.textContent = "Publishing…";
+    try {
+      const { data: st, error: e1 } = await A.sb.from("nav_settings").select("hospital_name").eq("id", 1).single();
+      if (e1) throw e1;
+      const { data, error } = await A.sb.from("nav_settings").update({ hospital_name: st.hospital_name }).eq("id", 1).select("updated_at").single();
+      if (error) throw error;
+      toast(`Published version ${new Date(data.updated_at).toLocaleString()}. Phones get it the next time they open the map and keep it for offline use.`);
+    } catch (e) { toast("Publish failed: " + (e.message || e), true); }
+    b.disabled = false; b.textContent = "Publish";
+  });
   $("save").addEventListener("click", async () => {
     const bad = allErrors();
     if (bad.length) { const [t, o] = bad[0];
@@ -218,7 +233,7 @@
   function setMode(m) {
     A.mode = m;
     for (const k of ["layout", "events", "qr", "backups"]) { $("m-" + k).setAttribute("aria-pressed", m === k); $(k + "View").hidden = m !== k; }
-    $("layoutTools").hidden = m !== "layout"; $("save").hidden = m !== "layout";
+    $("layoutTools").hidden = m !== "layout"; $("save").hidden = m !== "layout"; if ($("publish")) $("publish").hidden = m !== "layout";
     if (m === "events") renderEvents();
     if (m === "qr") renderQr();
     if (m === "backups") renderBackups();

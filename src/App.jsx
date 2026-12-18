@@ -17,7 +17,7 @@ const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
 import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
-import { api, DATA_MODE } from './data/api/index.js';
+import { api, DATA_MODE, OFFLINE_COPY } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
 import { planJourney, stepFloor, walkOnFloor } from './utils/journey.js';
 import { WALK_SPEED_MPS, RIDE_MS, EXIT_MS } from './utils/guide.js';
@@ -57,6 +57,30 @@ export default function App() {
   return <MallApp model={model} />;
 }
 
+
+// Offline notes: "offline copy" when the map opened from the phone's saved data, and on an iPhone that is
+// not running from the home screen, a one-off hint (iOS may clear a website's storage after weeks unused).
+function OfflineNotes() {
+  const [hint, setHint] = useState(() => {
+    try {
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.navigator.standalone;
+      const last = +localStorage.getItem('navispace_a2hs') || 0;
+      return ios && Date.now() - last > 7 * 864e5;
+    } catch { return false; }
+  });
+  const off = DATA_MODE === 'offline' && OFFLINE_COPY;
+  if (!off && !hint) return null;
+  return (
+    <div className="offlineNotes" role="status">
+      {off && <span className="offPill">Offline · map saved {new Date(OFFLINE_COPY.savedAt).toLocaleDateString()}</span>}
+      {hint && (
+        <span className="offPill hint">Tip: Share → <b>Add to Home Screen</b> keeps the map for offline use
+          <button type="button" aria-label="Dismiss" onClick={() => { try { localStorage.setItem('navispace_a2hs', String(Date.now())); } catch { /* ignore */ } setHint(false); }}>×</button>
+        </span>
+      )}
+    </div>
+  );
+}
 
 function pointAlongPath(path, progress) {
   if (!path?.length) return { point: null, heading: 0, distance: 0 };
@@ -643,6 +667,7 @@ function MallApp({ model }) {
     : null;
   const sceneElement = (<>
     {miniMap}
+    <OfflineNotes />
     <Scene
       ref={sceneRef}
       floor={floor} storesList={storesList} parking={parkingHere} route={arrived ? null : route} destId={shownDestId} onPick={pickOnMap}

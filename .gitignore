@@ -7,3 +7,4 @@ tools/sculta/.build
 test-results
 shots
 dist-demo
+dist-offline

@@ -7,15 +7,17 @@
 // If Supabase can't be reached, the bundled sample layout is used and the app
 // shows a "Sample data" badge.
 import { configureLayout, doorOfRoom, rectOf, CATEGORIES } from '../floors.js';
+import { loadSnapshot, saveSnapshot } from './snapshot.js';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export let DATA_MODE = 'sample';
+export let OFFLINE_COPY = null;      // { version, savedAt } when the app opened from the phone's saved copy
 
-async function fetchLive() {
+async function fetchLive(timeoutMs = 6000) {
   if (!URL_ || !KEY || import.meta.env.VITE_DATA_MODE === 'demo') throw new Error('not configured');
   const get = async (t, q = 'select=*') => {
-    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 6000);
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
     try {
       const r = await fetch(`${URL_}/rest/v1/${t}?${q}`, { headers: { apikey: KEY }, signal: ctl.signal });
       if (!r.ok) throw new Error(`${t}: ${r.status}`);
@@ -55,7 +57,7 @@ export function toBundle(db, source) {
     entities.push({ id: `e-${r.code}`, floor_id: r.floor_id, kind: 'UNIT', code: r.code, store_id: r.code, geometry: { poly }, door: doorOfRoom(r), data_source: 'SCHEMATIC' });
   }
   return {
-    source, settings: db.settings, mall: { name: db.settings?.hospital_name || 'Hospital', metadata: {} }, demo: source !== 'live',
+    source, settings: db.settings, mall: { name: db.settings?.hospital_name || 'Hospital', metadata: {} }, demo: source === 'sample',
     floors, categories, stores, store_categories, entities, map_version: null,
     parking_zones: [], parking_slots: [], qr_anchors: [], facilities: [], offers: [], promotions: [],
     events: (db.events || []).filter((e) => new Date(e.ends_at) > new Date()),
@@ -66,9 +68,20 @@ let bundle = null;
 // Load once, install the geometry, keep the bundle for App.
 export async function boot() {
   let db, source = 'live';
-  try { db = await fetchLive(); } catch (e) {
-    if (import.meta.env.MODE !== 'test') console.warn('NaviSpace Hospital: using the bundled sample layout –', e.message || e);
-    db = (await import('../hospitalSeed.json')).default; source = 'sample';
+  // Online first (visitors always get the latest map), with the phone's saved copy as the offline fallback.
+  const snap = import.meta.env.MODE === 'test' ? null : await loadSnapshot();
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  try {
+    if (offline && snap) throw new Error('offline');
+    db = await fetchLive(snap ? 3500 : 6000);       // with a saved copy, don't keep a visitor waiting on a weak signal
+    saveSnapshot(db);
+  } catch (e) {
+    if (snap?.data && import.meta.env.VITE_DATA_MODE !== 'demo') {
+      db = snap.data; source = 'offline'; OFFLINE_COPY = { version: snap.version, savedAt: snap.savedAt };
+    } else {
+      if (import.meta.env.MODE !== 'test') console.warn('NaviSpace Hospital: using the bundled sample layout –', e.message || e);
+      db = (await import('../hospitalSeed.json')).default; source = 'sample';
+    }
   }
   DATA_MODE = source;
   configureLayout(db);
