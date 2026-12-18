@@ -60,7 +60,7 @@ for (const [sizeName, vp] of Object.entries(sizes)) {
     if (sc.start) {
       const btn = page.locator(vp.isMobile ? '.mStartBtn' : '.route.startNav').first();
       await btn.waitFor({ timeout: 15000 }).catch(() => {});
-      await btn.click({ timeout: 5000 }).catch((e) => errors.push('start button: ' + e.message));
+      await btn.click({ timeout: 30000, noWaitAfter: true }).catch((e) => errors.push('start button: ' + e.message));
       await page.waitForTimeout(9000);
     } else await page.waitForTimeout(12000);
     const perf = await page.evaluate(() => window.__navispacePerf || null);

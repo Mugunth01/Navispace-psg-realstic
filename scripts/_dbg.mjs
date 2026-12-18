@@ -6,13 +6,14 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const p = await b.newPage({ viewport: { width: 1366, height: 768 } });
 p.on('console', (m) => console.log('console:', m.type(), m.text().slice(0, 200)));
 p.on('pageerror', (e) => console.log('pageerror:', e.message));
-await p.goto('http://localhost:4175/?perf&tier=high' + (process.argv[2] || ''), { waitUntil: 'load' }); await p.waitForTimeout(9000);
-const before = await p.evaluate(() => window.__navispacePerf);
-await p.screenshot({ path: '/home/claude/scratch/dbg1.png' });
-await p.evaluate(() => { window.__navispaceScene.traverse((o) => { if (o.isInstancedMesh) o.frustumCulled = false; }); });
-await p.waitForTimeout(3000);
-const after = await p.evaluate(() => window.__navispacePerf);
-await p.screenshot({ path: '/home/claude/scratch/dbg2.png' });
-const r = [JSON.stringify(before), JSON.stringify(after)];
+await p.goto('http://localhost:4175/?perf&tier=high' + (process.argv[2] || ''), { waitUntil: 'load' }); await p.waitForTimeout(7000);
+const snap = async (tag) => {
+  const v = await p.evaluate(() => { const out = []; window.__navispaceScene.traverse((o) => { if (o.isInstancedMesh && o.geometry.attributes.position.count > 600) { let v = true, q = o; while (q) { if (!q.visible) v = false; q = q.parent; } out.push(o.count + (v ? 'v' : 'H') + ':' + o.geometry.boundingBox?.max.z.toFixed(1)); } }); return { perf: window.__navispacePerf, inst: out.join(' ') }; });
+  await p.screenshot({ path: '/home/claude/scratch/dbg_' + tag + '.png' });
+  return tag + ' ' + JSON.stringify(v);
+};
+const r = [await snap('a')];
+await p.waitForTimeout(5000); r.push(await snap('b'));
+await p.waitForTimeout(6000); r.push(await snap('c'));
 console.log(r.join('\n'));
 await b.close(); server.kill();

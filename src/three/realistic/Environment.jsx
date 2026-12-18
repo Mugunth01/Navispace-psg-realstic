@@ -53,10 +53,18 @@ export default function RealisticEnvironment({ outdoor = false, low = false }) {
     };
   }, [gl, scene, low]);
   useEffect(() => {
-    // Haze: far things soften into the sky colour; tighter outdoors where the views are long.
+    // Haze: far things soften into the sky colour. The distances follow the camera (below), so a phone's
+    // longer overview distance doesn't wash the whole campus out.
     scene.fog = new THREE.Fog(SKY.haze, outdoor ? 120 : 150, outdoor ? 420 : 440);
     return () => { scene.fog = null; };
   }, [scene, outdoor]);
+  const controls = useThree((s) => s.controls);
+  useFrame(({ camera }) => {
+    const f = scene.fog; if (!f) return;
+    const d = controls?.target ? camera.position.distanceTo(controls.target) : 60;
+    f.near = Math.max(outdoor ? 110 : 140, d * 1.3);
+    f.far = Math.max(outdoor ? 400 : 430, d * 3.4);
+  });
   const sunPos = useMemo(() => SUN_DIR.clone().multiplyScalar(60), []);
   return (
     <>

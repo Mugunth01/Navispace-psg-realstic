@@ -93,8 +93,10 @@ uniform vec3 uPal[${N}]; uniform int uKind[${N}];`)
     for (int i = 0; i < ${N}; i++) { if (distance(vColor.rgb, uPal[i]) < 0.004) kind = uKind[i]; }
     vec2 w = vWPos.xy;
     if (kind == 1) {
-      vec3 g = texture2D(uGrass, w / 4.0).rgb * texture2D(uGrass, w / 19.0 + 0.37).rgb * 2.1;
-      diffuseColor.rgb = g;
+      vec2 r = vec2(w.x * 0.8 - w.y * 0.6, w.x * 0.6 + w.y * 0.8);              // second sample turned 37 deg
+      vec3 g = texture2D(uGrass, w / 4.0).rgb * texture2D(uGrass, r / 23.0 + 0.37).rgb * 2.05;
+      g *= mix(0.82, 1.12, texture2D(uGrass, w / 137.0 + 0.71).g * 2.2);         // very large patches break the repeat
+      diffuseColor.rgb = mix(g, vec3(dot(g, vec3(0.3, 0.59, 0.11))), 0.12);
     } else if (kind == 2) {
       diffuseColor.rgb = texture2D(uAsphalt, w / 1.6).rgb * 1.1;
     } else if (kind == 3) {
