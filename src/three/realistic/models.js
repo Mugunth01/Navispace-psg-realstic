@@ -14,6 +14,8 @@ export const UNIT = 1 / 2.5;                  // metres -> map units
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const groups = new Map();                     // group -> Promise<gltf>
+// Models are .glb; a hosted preview that can't serve .glb gets embedded glTF JSON instead (VITE_MODEL_EXT=json).
+const EXT = import.meta.env.VITE_MODEL_EXT || 'glb';
 const parts = new Map();                      // asset name -> [{ geometry, material }]
 // glTF is Y-up; Sculta modelled Z-up: rotate +90 deg about X, then metres -> units.
 const FIX = new THREE.Matrix4().makeScale(UNIT, UNIT, UNIT).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
@@ -28,8 +30,8 @@ export function groupOf(name) {
 
 export function loadGroup(group) {
   if (!groups.has(group)) {
-    const p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${group}.glb`);
-    p.catch((e) => console.warn('NaviSpace: could not load models/' + group + '.glb', e?.message || e));
+    const p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${group}.${EXT}`);
+    p.catch((e) => console.warn('NaviSpace: could not load models/' + group + '.' + EXT, e?.message || e));
     groups.set(group, p);
   }
   return groups.get(group);

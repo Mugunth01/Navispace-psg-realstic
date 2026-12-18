@@ -4,9 +4,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 // Offline (docs/02 §3.7): the service worker precaches the app shell, the 3D models, textures, fonts and
 // photos, so the app opens in airplane mode after one visit. The map DATA is not cached here: the app keeps
 // a versioned copy in IndexedDB (src/data/api/snapshot.js). The admin panel is never cached.
+// NO_PWA=1 and BASE=./ make a self-contained demo copy (e.g. for a hosted preview where service workers are not allowed).
 export default defineConfig({
+  base: process.env.BASE || '/',
   plugins: [
     VitePWA({
+      disable: process.env.NO_PWA === '1',
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       includeAssets: ['icons/*.png'],

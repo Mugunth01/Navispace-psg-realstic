@@ -31,10 +31,14 @@ Draw calls / triangles, desktop 1366×768:
 | Top view of the whole campus | 1,036 / 39k | 118 / 231k | 97 / 40k | — |
 | Outside view | 189 / 14k | 58 / 245k | 51 / 15k | 189 / 14k |
 | Route | 741 / 36k | 127 / 231k | — | — |
-| Walking (follow view) | 321 / 37k | 111 / 229k | 95 / 42k | 330 / 37k |
+| Walking (follow view) | 321 / 37k | 86–111 / 32k–229k (depends on what the camera faces) | 91 / 42k | 330 / 37k |
 
 All High numbers are inside the targets (≤ 150 draw calls, ≤ 400k triangles). Mobile numbers are similar
-(`shots/final/perf.json`).
+(`npm run shots` writes them to `shots/<label>/perf.json`). Screenshots: `docs/screenshots/` (before / after,
+overview, outside, walking, route, mobile, Low tier).
+
+A private preview of this build (sample data, no service worker) was made as a Claude artifact; it is not
+the live site.
 
 Download: app JS + CSS 455 KB gzipped; models 377 KB; textures 142 KB; whole build 2.8 MB (first screen
 target 4 MB, High package target 20 MB).
