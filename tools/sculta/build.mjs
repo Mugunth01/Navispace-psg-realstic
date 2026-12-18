@@ -40,7 +40,7 @@ const DEFAULT_CLASS = { kit: 'kit', props: 'small', vehicles: 'vehicle', people:
 // Groups whose materials are merged into one palette texture per asset: fewer draw calls per
 // instanced prop. Kit and landmarks keep their named library materials so the app can swap in
 // its own textured marble, plaster and glass by name.
-const PALETTE_GROUPS = new Set(['props', 'vehicles', 'people']);
+const PALETTE_GROUPS = new Set(['kit', 'props', 'vehicles', 'people', 'landmarks']);
 const SIZE_BUDGET_KIT_PROPS = 6 * 1024 * 1024;   // docs/02 section 5: kit + props at most 6 MB
 
 const args = process.argv.slice(2);

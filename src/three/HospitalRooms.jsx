@@ -7,6 +7,8 @@ import React, { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { labelAtlas } from './textures.js';
 import { walkwayGraph } from '../utils/routing.js';
+import { REALISTIC } from './realistic/look.js';
+import { floorWallSurface } from './realistic/surfaces.js';
 
 export const ROOM_WALL_H = 0.9;
 const WALL_T = 0.09;          // wall thickness
@@ -497,7 +499,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
   const signs = useMemo(() => buildDoorSigns(built.signs), [built]);
   useEffect(() => () => { if (signs) { signs.geo.dispose(); signs.texture.dispose(); } }, [signs]);
   const mats = useMemo(() => ({
-    solid: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+    solid: REALISTIC ? floorWallSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { floorTint: 0.42 }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe2f2', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1, depthWrite: false }),
     pick: new THREE.MeshBasicMaterial({ visible: false }),
     door: new THREE.MeshStandardMaterial({ map: woodDoorTexture(), roughness: 0.6 }),

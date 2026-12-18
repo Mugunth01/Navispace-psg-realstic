@@ -1,13 +1,13 @@
 # NaviSpace 3D assets — build report
 
-Built 2026-12-18T21:01:17.572Z with sculta-3d, gltf-transform (meshopt), gltf-validator.
+Built 2026-12-18T21:13:57.598Z with sculta-3d, gltf-transform (meshopt), gltf-validator.
 
 | Asset | Group | Triangles | Budget | Draw calls | Size W×D×H (m) | Status |
 |---|---|---:|---:|---:|---|---|
-| kit_bollard | kit | 72 | 200 | 2 | 0.17 × 0.16 × 0.90 | ok |
-| kit_door_double | kit | 108 | 200 | 3 | 1.90 × 0.24 × 2.16 | ok |
-| kit_door_single | kit | 124 | 200 | 3 | 1.10 × 0.24 × 2.16 | ok |
-| kit_pillar_round | kit | 84 | 200 | 2 | 0.62 × 0.62 × 3.50 | ok |
+| kit_bollard | kit | 72 | 200 | 1 | 0.17 × 0.16 × 0.90 | ok |
+| kit_door_double | kit | 108 | 200 | 2 | 1.90 × 0.24 × 2.16 | ok |
+| kit_door_single | kit | 124 | 200 | 2 | 1.10 × 0.24 × 2.16 | ok |
+| kit_pillar_round | kit | 84 | 200 | 1 | 0.62 × 0.62 × 3.50 | ok |
 | kit_window_facade | kit | 124 | 200 | 2 | 1.70 × 0.22 × 1.66 | ok |
 | prop_bed_hospital | props | 480 | 3,000 | 1 | 0.97 × 2.11 × 1.04 | ok |
 | prop_bench_park | props | 228 | 800 | 1 | 1.60 × 0.51 × 0.85 | ok |
@@ -35,19 +35,19 @@ Built 2026-12-18T21:01:17.572Z with sculta-3d, gltf-transform (meshopt), gltf-va
 | ppl_walker_01 | people | 538 | 3,000 | 1 | 0.57 × 0.29 × 1.74 | ok |
 | ppl_walker_02 | people | 652 | 3,000 | 1 | 0.50 × 0.49 × 1.63 | ok |
 | ppl_walker_03 | people | 630 | 3,000 | 1 | 0.60 × 0.29 × 1.75 | ok |
-| lm_founders_busts | landmarks | 2,264 | 60,000 | 4 | 4.30 × 0.51 × 1.00 | ok |
-| lm_founders_busts_low | landmarks | 1,176 | 15,000 | 4 | 4.30 × 0.51 × 1.00 | ok |
-| lm_reception_desk | landmarks | 2,660 | 60,000 | 9 | 5.40 × 2.67 × 3.10 | ok |
-| lm_reception_desk_low | landmarks | 2,600 | 15,000 | 9 | 5.40 × 2.67 × 3.10 | ok |
-| lm_shrine | landmarks | 2,584 | 60,000 | 5 | 1.32 × 1.32 × 2.72 | ok |
-| lm_shrine_low | landmarks | 1,470 | 15,000 | 5 | 1.32 × 1.32 × 2.72 | ok |
+| lm_founders_busts | landmarks | 2,264 | 60,000 | 1 | 4.30 × 0.51 × 1.00 | ok |
+| lm_founders_busts_low | landmarks | 1,132 | 15,000 | 1 | 4.30 × 0.51 × 1.00 | ok |
+| lm_reception_desk | landmarks | 2,660 | 60,000 | 1 | 5.40 × 2.67 × 3.10 | ok |
+| lm_reception_desk_low | landmarks | 2,596 | 15,000 | 1 | 5.40 × 2.67 × 3.10 | ok |
+| lm_shrine | landmarks | 2,584 | 60,000 | 2 | 1.32 × 1.32 × 2.72 | ok |
+| lm_shrine_low | landmarks | 1,292 | 15,000 | 2 | 1.32 × 1.32 × 2.72 | ok |
 
 | File | Size | Validator errors | Warnings |
 |---|---:|---:|---:|
-| public/models/kit.glb | 19 KB | 0 | 0 |
+| public/models/kit.glb | 21 KB | 0 | 0 |
 | public/models/props.glb | 156 KB | 0 | 0 |
 | public/models/vehicles.glb | 29 KB | 0 | 0 |
 | public/models/people.glb | 40 KB | 0 | 0 |
-| public/models/landmarks.glb | 159 KB | 0 | 0 |
+| public/models/landmarks.glb | 149 KB | 0 | 0 |
 
 Kit + props: 0.17 MB of the 6 MB budget — ok.

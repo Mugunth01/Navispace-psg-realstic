@@ -4,6 +4,8 @@
 // water tanks and solar panels, and trees round the site (outside the building only).
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { REALISTIC } from './realistic/look.js';
+import { tex } from './realistic/surfaces.js';
 import { plates, BOUNDS, blocks, outdoor } from '../data/floors.js';
 
 export const STOREY_H = 1.4;     // 3.5 m
@@ -257,7 +259,8 @@ function treePoints() {
 export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
   const shell = useMemo(() => buildShell(floor), [floor]);
   const mats = useMemo(() => {
-    const b = brickTex(), c = cladTex();
+    // Realistic look: real brick (the windows are kit models placed along the walls); else the painted texture.
+    const b = REALISTIC ? (() => { const t = tex('brick').clone(); t.repeat.set(4 / 6, 1); t.needsUpdate = true; return t; })() : brickTex(), c = cladTex();
     return {
       brick: new THREE.MeshStandardMaterial({ map: b, roughness: 0.85 }),
       clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.12, metalness: 0.55 }),

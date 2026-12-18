@@ -5,7 +5,7 @@
 // Why: the scene used to issue ~1,000 draw calls (one per corridor strip, balcony post, stair step ...).
 // A phone needs about 150. Merging turns hundreds of identical small meshes into a handful.
 //
-// The subtree is watched (cheap signature every 20 frames): when children mount, unmount, move, change
+// The subtree is watched (cheap signature four times a second): when children mount, unmount, move, change
 // colour or visibility, the merge is rebuilt. Instanced meshes, sprites, lines, skinned meshes, meshes
 // with several materials and anything marked userData.noMerge are left alone.
 import React, { useRef, useState, useEffect } from 'react';
@@ -41,13 +41,22 @@ function signature(list) {
   return h;
 }
 
+// Materials that look the same are batched together even when they are different objects (JSX creates a
+// new material per mesh). Anything that changes how a surface looks is part of the key.
+function matKey(m) {
+  const c = (x) => (x && x.isColor ? x.getHexString() : '');
+  return [m.type, c(m.color), c(m.emissive), m.emissiveIntensity, m.roughness, m.metalness, m.map ? m.map.id : '', m.alphaMap ? m.alphaMap.id : '',
+    m.transparent ? 1 : 0, m.opacity, m.side, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0, m.vertexColors ? 1 : 0, m.flatShading ? 1 : 0, m.polygonOffset ? `${m.polygonOffsetFactor}/${m.polygonOffsetUnits}` : '',
+    m.toneMapped ? 1 : 0, m.fog ? 1 : 0, m.visible ? 1 : 0, m.wireframe ? 1 : 0, m.alphaTest, m.blending, m.onBeforeCompile && m.onBeforeCompile.toString().length].join('|');
+}
+
 function buildBatches(root, list) {
   root.updateWorldMatrix(true, true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups = new Map();
   for (const o of list) {
     const m = o.material;
-    const key = m.id + ':' + (o.renderOrder || 0);
+    const key = (m.isShaderMaterial || m.userData.noBatchByLook ? 'id' + m.id : matKey(m)) + ':' + (o.renderOrder || 0);
     if (!groups.has(key)) groups.set(key, { material: m, renderOrder: o.renderOrder || 0, items: [] });
     groups.get(key).items.push(o);
   }
@@ -82,14 +91,16 @@ function buildBatches(root, list) {
 
 export default function MergeStatic({ children, enabled = true }) {
   const ref = useRef();
-  const state = useRef({ sig: null, hidden: new Set(), frame: 0 });
+  const state = useRef({ sig: null, hidden: new Set(), last: 0 });
   const [batches, setBatches] = useState([]);
 
   const restore = () => { for (const o of state.current.hidden) o.visible = true; state.current.hidden.clear(); };
 
   useFrame(() => {
     const s = state.current, root = ref.current;
-    if (!enabled || !root || (s.frame++ % 20) !== 0) return;
+    const now = performance.now();
+    if (!enabled || !root || now - s.last < 250) return;   // a few checks a second, whatever the frame rate
+    s.last = now;
     root.updateWorldMatrix(true, true);
     const list = collect(root, s.hidden, []);
     const sig = signature(list);

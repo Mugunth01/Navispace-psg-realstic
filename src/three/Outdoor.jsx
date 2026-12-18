@@ -7,6 +7,8 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { REALISTIC } from './realistic/look.js';
+import { groundSurface, floorWallSurface } from './realistic/surfaces.js';
 import { plates, outdoor, BOUNDS, walkRects, smoothLine, blocks } from '../data/floors.js';
 export { smoothLine };
 import { tileTexture, floorText } from './textures.js';
@@ -66,6 +68,8 @@ function curvedRoad(b, pts, width, arrows) {
 }
 
 // ---- Floor plates -----------------------------------------------------------
+let plateMatR = null;
+const realFloorMat = () => plateMatR || (plateMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
 export function Plates({ floor, pal }) {
   const { top, side } = useMemo(() => {
     const t = buf(), s = buf(), edge = C(pal.slabEdge);
@@ -80,7 +84,7 @@ export function Plates({ floor, pal }) {
   return (
     <group>
       <mesh geometry={side} raycast={noRay} renderOrder={-3}><meshStandardMaterial vertexColors roughness={0.9} /></mesh>
-      <mesh geometry={top} receiveShadow raycast={noRay} renderOrder={-2}><meshStandardMaterial map={tile} roughness={0.35} metalness={0.05} /></mesh>
+      <mesh geometry={top} receiveShadow raycast={noRay} renderOrder={-2}>{REALISTIC ? <primitive object={realFloorMat()} attach="material" /> : <meshStandardMaterial map={tile} roughness={0.35} metalness={0.05} />}</mesh>
     </group>
   );
 }
@@ -327,6 +331,8 @@ const MAT = {
   roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false }),
   arrow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
 };
+// Realistic look: the ground's vertex colours pick grass, asphalt or paver textures in the shader.
+if (REALISTIC) groundSurface(MAT.ground, [[COL.ground, 1], [COL.lawn, 1], [COL.court, 3], [COL.asphalt, 2], [COL.pave, 3], [COL.path, 3], [COL.ramp, 3]]);
 const ARROW = (() => { const s = new THREE.Shape(); s.moveTo(0.45, 0); s.lineTo(-0.15, 0.28); s.lineTo(-0.05, 0); s.lineTo(-0.15, -0.28); s.closePath(); return new THREE.ShapeGeometry(s); })();
 
 function Instances({ items, geometry, material, at }) {

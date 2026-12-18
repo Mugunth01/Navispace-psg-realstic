@@ -19,6 +19,8 @@ import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.
 import PerfProbe from './realistic/PerfProbe.jsx';
 import { PERF, REALISTIC } from './realistic/look.js';
 import MergeStatic from './realistic/MergeStatic.jsx';
+import RealisticEnvironment from './realistic/Environment.jsx';
+import { floorWallSurface } from './realistic/surfaces.js';
 
 // Look: dark navy surroundings, polished light floor, cream store blocks
 // with screen-space labels, green wayfinding signs, realistic lifts and
@@ -585,6 +587,12 @@ function wallPieces(floor) {
 }
 
 
+// Realistic look: one shared marble floor for plates, the slab and the corridors (corridors a shade brighter).
+let floorMatR = null, walkMatR = null;
+const realFloorMat = () => floorMatR || (floorMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
+const realWalkMat = () => walkMatR || (walkMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
+export { realFloorMat };
+
 const FACADE_H = ROOM_WALL_H;
 const facadeGlass = new THREE.MeshStandardMaterial({ color: '#9fcbe3', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.3, depthWrite: false });
 
@@ -604,7 +612,7 @@ function Slab({ floor, pal }) {
       </mesh>
       <mesh receiveShadow renderOrder={-2}>
         <shapeGeometry args={[shape]} />
-        <meshStandardMaterial map={tile} roughness={parking ? 0.9 : 0.35} metalness={0.05}  />
+        {REALISTIC && !parking ? <primitive object={realFloorMat()} attach="material" /> : <meshStandardMaterial map={tile} roughness={parking ? 0.9 : 0.35} metalness={0.05}  />}
       </mesh>
       {walls.map(([a, b], i) => {
         const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -638,7 +646,7 @@ function Walkways({ floor, stores, pal }) {
   }, [segs]);
   const parking = isParking(floor);
   const W = parking ? 1.76 : WALK_W;
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: parking ? pal.aisle : pal.walk, roughness: parking ? 0.9 : 0.3 }), [parking, pal]);
+  const mat = useMemo(() => (REALISTIC && !parking ? realWalkMat() : new THREE.MeshStandardMaterial({ color: parking ? pal.aisle : pal.walk, roughness: parking ? 0.9 : 0.3 })), [parking, pal]);
   // Painted lane arrows on the drive aisles (both ways: the real traffic
   // direction isn't published, so no one-way is implied).
   const arrows = useMemo(() => {
@@ -1983,11 +1991,13 @@ const Scene = forwardRef(function Scene({
   const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
   return (
-    <Canvas flat dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
+    <Canvas flat={!REALISTIC} dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[outdoor ? '#a9c4dc' : pal.bg]} />
-      <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
-      {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
-      <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
+      {REALISTIC ? <RealisticEnvironment outdoor={outdoor} /> : (<>
+        <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
+        {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
+        <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
+      </>)}
       <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} />
       {PERF && <PerfProbe />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
