@@ -18,6 +18,7 @@ export const CINE_SKY = { zenith: '#2c5ea6', mid: '#86a8d4', horizon: '#ffc79b',
 const SUN_DIR = new THREE.Vector3(-0.8, -0.35, 0.42).normalize();   // low in the west-south-west, ~26 deg up
 const TOP_DIR = new THREE.Vector3(0.18, 0.1, 1).normalize();        // indoors: from the ceiling
 const OUT = { col: new THREE.Color('#ffc287'), int: 3.6, sky: new THREE.Color('#9db9e4'), gnd: new THREE.Color('#5c4f40'), hemi: 0.5, env: 0.32 };
+const WHITE = new THREE.Color('#ffffff');
 const IN = { col: new THREE.Color('#fff1de'), int: 1.5, sky: new THREE.Color('#fff6ea'), gnd: new THREE.Color('#b3a690'), hemi: 1.25, env: 0.8 };
 
 function SkyDome() {
@@ -120,7 +121,7 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
   const blend = useRef(0);                          // 0 outside .. 1 inside under the ceiling
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;    // used when there is no post-processing (Low tier)
-    gl.toneMappingExposure = 1.0;
+    gl.toneMappingExposure = low ? 1.1 : 1.0;
     let env = null, pmrem = null;
     if (!low) {
       pmrem = new THREE.PMREMGenerator(gl);
@@ -131,7 +132,7 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
   }, [gl, scene, low]);
   useEffect(() => {
     gl.shadowMap.enabled = !low;
-    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    gl.shadowMap.type = THREE.PCFShadowMap;           // three r186 filters PCF softly (PCFSoft was folded into it)
   }, [gl, low]);
   useEffect(() => {
     scene.fog = new THREE.Fog(CINE_SKY.haze, 140, 430);
@@ -150,7 +151,9 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     if (!L || !H) return;
     dir.copy(SUN_DIR).lerp(TOP_DIR, k).normalize();
     L.color.copy(OUT.col).lerp(IN.col, k); L.intensity = THREE.MathUtils.lerp(OUT.int, IN.int, k);
-    H.color.copy(OUT.sky).lerp(IN.sky, k); H.groundColor.copy(OUT.gnd).lerp(IN.gnd, k); H.intensity = THREE.MathUtils.lerp(OUT.hemi, IN.hemi, k) * (low ? 1.6 : 1);
+    H.color.copy(OUT.sky).lerp(IN.sky, k); H.groundColor.copy(OUT.gnd).lerp(IN.gnd, k); H.intensity = THREE.MathUtils.lerp(OUT.hemi, IN.hemi, k);
+    // Low tier: no image-based light, so the sky fill carries more and the sun is less orange
+    if (low) { H.intensity *= THREE.MathUtils.lerp(2.8, 1.7, k); L.color.lerp(WHITE, 0.3); }
     scene.environmentIntensity = THREE.MathUtils.lerp(OUT.env, IN.env, k);
     if (low) { L.position.copy(t).addScaledVector(dir, 60); L.target.position.copy(t); L.target.updateMatrixWorld(); return; }
     // The shadow box sits round the point you look at, sized to the view, snapped to its texels so

@@ -127,6 +127,11 @@ primitive**, so every extra material that cannot be merged costs a draw call for
 - People get a walk cycle in the vertex shader (`Walkers.jsx`): legs are vertices below z=0.86 m, arms are
   vertices with |x| > 0.19 m between z=0.74 and 1.45 m. Keep new walkers inside those bands.
 - Only the **High** tier shows models (`useTier()`); Low and Plan keep the light primitive look.
+- The `cinematic-game` branch (default look there) draws architecture and gardens only: no people,
+  vehicles, furniture or landmark models (`CINEMATIC` in `look.js`; `?look=realistic` brings them back).
+  Its guide is a skinned human, `public/models/hero.glb`, built with Blender `bpy` from MakeHuman CC0 data by
+  `tools/character/make_hero.py` (not Sculta: Sculta has no skeletons or skinning), then
+  `node tools/character/optimize.mjs public/models/hero.glb`. See `docs/05_CINEMATIC_BUILD_REPORT.md`.
 - Check the result in the app: `npm run build:demo && npm run shots` (add `--query "tier=high"`), and
   `?perf` on screen. The budget is about 150 draw calls in the top view of the whole campus.
 

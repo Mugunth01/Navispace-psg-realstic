@@ -1,0 +1,104 @@
+# NaviSpace PSG — Cinematic (game-style) build report (19 Dec 2026)
+
+Branch `cinematic-game`, started from the `realistic` branch at `11341dd`. Pushed to
+`Mugunth01/Navispace-psg-realstic` as the branch `cinematic-game` (that repo's `main` is the realistic build).
+Nothing was deployed; `navispace-psg` `main` was not touched. Everything below was checked in this build
+environment (headless Chrome with software WebGL on a server CPU, the bundled one-floor demo data).
+**Nothing has been measured on a real phone.**
+
+![Before and after](screenshots/cine-before-after.jpg)
+
+## The brief
+
+A realistic, game-like look in the style of a modern open-world game's third-person view (genre style only:
+no logos, names, fonts or assets from any game). The world holds only the building and its grounds: walls,
+ceilings, rooms, corridors, lifts, stairs, ramps, photo points and the outer garden. No people, no furniture,
+no vehicles. The panda guide is replaced by one realistic human, followed from behind and over his shoulder.
+
+## Switching looks
+
+| Address | Look |
+|---|---|
+| (nothing) | **Cinematic** (this branch's default) |
+| `?look=realistic` | The realistic build exactly as before (panda, furniture, walkers, cars, landmark models) |
+| `?look=standard` | The original app |
+
+`?tier=high|low|plan` and `?perf` work as before. The flag is `CINEMATIC` in `src/three/realistic/look.js`.
+
+## What changed
+
+| Area | What was done | Files |
+|---|---|---|
+| Guide | One realistic man (1.745 m, South Indian skin tone, light-blue half-sleeve shirt, charcoal trousers, belt, black shoes, short black hair), 27,036 triangles, 53-bone game rig, **Walk** and **Idle** clips, 287 KB (Meshopt). Built by a script from **MakeHuman / MPFB2 data (CC0)** with Blender's `bpy` module, so it can be rebuilt and changed in code. Walk and Idle blend; the walk plays at the guide's pace; he follows stairs and ramps; soft contact shadow under his feet; also stands in the lift cabin. The panda stays in `?look=realistic` / `?look=standard`. | `tools/character/make_hero.py`, `tools/character/optimize.mjs`, `public/models/hero.glb`, `src/three/cinematic/Human.jsx` |
+| Pace | The guide walks at a calm 1.45 m/s in this look (was 1.9) so his steps match his stride. The ETA uses the same figure. | `src/utils/guide.js` |
+| Camera | Game third-person: ~3.3 m behind, a little above his head, off his right shoulder, looking just past him (52° lens; 70° on a portrait phone). The line from the guide to the camera is tested against the floor's walls (the same rectangles HospitalRooms draws): the camera comes in at once when a wall is in the way and eases back out, keeps off walls beside it, ducks under door heads, and stays under the ceiling unless you zoom far out (then it rises through and the ceiling hides). Drag to look round, wheel / pinch to zoom; no panning while walking. If the camera is ever inside him, he hides for that moment. | `src/three/Scene.jsx` (`CameraRig`, `goalFor`), `src/three/cinematic/walls.js` |
+| Inside | While the camera is below ceiling height (walking, first person, street view): a white coffered ceiling with recessed downlights over every floor plate; every room wall carried up to it (doorway heads included); the entrance hall stays double height under its gallery (higher coffered ceiling, gallery soffit, the walls round it) and the gallery railing now shows while walking. Room names lying on wall tops hide inside (the door signs name the rooms there). Every map view from above is unchanged. | `src/three/cinematic/Interior.jsx`, `walls.js`, `HospitalRooms.jsx` |
+| Light | Golden-hour sky (low warm sun, peach horizon), one shadow-casting light that follows the camera (texel-snapped so edges don't crawl). Inside, the same light swings overhead and becomes soft ceiling light (no sun through the roof); one light is moved rather than switched, so no shader recompiles. | `src/three/cinematic/CineEnvironment.jsx` |
+| Post-processing (High tier only) | Bloom on lamps, the sun and bright reflections only (threshold above white), filmic tone mapping, a warm-highlight / cool-shadow grade, vignette; MSAA on a desktop, SMAA on a phone. The Low tier has none of it (and no shadow maps) but keeps the light and colours. | same file; adds `postprocessing@6.39.6` |
+| Surfaces | Polished beige granite floors with a black granite inlay framing every 6 m square of the corridors and halls (as in the lobby photos); the inlay fades out at map distance so it is never a grid on the map. Floors are glossy, walls stay matt. Facades: sandstone-peach panel cladding on the wings, blue glass with silver floor bands on the front block (as in the campus photos). | `src/three/realistic/surfaces.js`, `src/three/Exterior.jsx`, `tools/textures/make_textures.py` (`granite_floor`, `sandstone`) |
+| Removed (this look only) | Walkers and staff, room furniture, café tables, potted plants, parked cars / scooters / ambulances (bays stay painted), wheelchairs, the busts / shrine / reception 3D models (photo points show their photos). Pillars, lifts, stairs, escalators, ramps, gates, lawns, trees, benches and lamps stay. Unused model groups are no longer preloaded. | `Scene.jsx`, `HospitalRooms.jsx`, `Outdoor.jsx`, `realistic/OutdoorModels.jsx`, `realistic/models.js` |
+| HUD | Condensed bold type (Barlow Condensed, SIL OFL, bundled), dark glass panels with a sunset accent, a magenta GPS route (3D line and radar), a dark rounded-square radar with a yellow destination marker and a journey bar under it, an "Objective: follow the guide to …" line (desktop), letterbox bars while the lift sequence plays, and an "arrived" title card. All scoped to `body.cine`, so the other looks keep their styling. | `src/cinematic.css`, `src/components/GameHud.jsx`, `realistic/MiniMap.jsx`, `src/main.jsx`, `src/App.jsx` |
+
+## Checks
+
+| Check | Result |
+|---|---|
+| `npm test` | 23/23 (19 before + 4 new in `src/__tests__/cinematic.test.js`: default look, no vehicles, the camera's wall test and doorways, upper walls and the hall cut-out). The old vehicle test now runs in `?look=realistic`, where vehicles still exist. |
+| `npm run build` | Passes. Precache 42 files, 3.2 MB (was 36 / 2.6 MB: guide model, granite texture, post-processing code, fonts). App JS 450 KB gzipped. |
+| `npm run test:offline` | 11/11 (service worker, IndexedDB copy, opens offline after a restart, routes and models offline, no API calls). |
+| glTF validator (hero.glb) | 0 errors. |
+| `?look=realistic`, `?look=standard` | Both open and walk without errors (screenshots checked). |
+
+Draw calls / triangles, desktop 1366×768, software WebGL (compare builds with these; never quote them as phone numbers):
+
+| View | Cinematic High | Cinematic Low | Realistic High (before) |
+|---|---|---|---|
+| Overview | 173 / 220k | 99 / 30k | 118 / 231k |
+| Outside | 97 / 467k | — | 58 / 245k |
+| Route | 187 / 221k | — | 127 / 231k |
+| Walking | 133–167 / 56k–279k | 82–93 / 59k | 86–111 / 32k–229k |
+
+The High tier is now **above the 150 draw-call target** in the overview and route views: the shadow pass draws
+the shadow casters a second time and bloom adds a dozen small full-screen passes. Phones that can't keep up
+drop to Low automatically (no shadows, no post-processing); measure on real phones before deciding whether
+High needs a lighter "cinematic" setting (e.g. shadows only while walking).
+
+Screenshots: `docs/screenshots/cine-*.jpg` (walk desktop and phone, overview, outside, route, Low tier,
+before/after).
+
+A private Claude artifact preview of this build (demo data, no service worker) was made the same way as the
+realistic one. The artifact host refuses `.glb` files and blocks fetching `data:` and `blob:` URLs, so for that
+copy (`VITE_MODEL_EXT=json`) the models are glTF JSON that the app turns back into a GLB in memory, and model
+images are decoded through an `<img>`: `loadModelFile()` and `previewSafe()` in `src/three/realistic/models.js`.
+The normal build still loads `.glb` files exactly as before. Checked under a strict content policy
+(`connect-src 'self'`): the guide and all models load with no errors.
+
+## Not tested / known issues
+
+- **Real phones**: nothing measured. Post-processing at phone resolution is the main risk; the tier governor
+  should step down, but check frame rate and battery on a mid-range Android and an iPhone.
+- **Lifts**: the demo data has one floor, so the lift cabin with the person in it, the cabin camera and the
+  letterbox bars were built but not seen running. Check with the live multi-floor data.
+- **The founders' photo point** is set 0.68 units (1.7 m) above the floor, right over the walking line into the
+  north corridor, so the guide's head brushes its lower edge. The photo now hides while the camera passes
+  under it, but its height is admin data and was not changed: raising it in the admin (e.g. to 0.95) fixes it.
+- Building outer walls are not carried up inside: where a corridor runs along the edge of a floor plate the side
+  is open under the ceiling (it reads as an open verandah).
+- The guide's hair is a modelled cap (no hair cards), and his clothes are vertex-coloured (no fabric texture):
+  fine at game-camera distance, plain in close-ups.
+- The walk clip has one stride; at much faster guide speeds (the 2×–4× buttons) his cadence looks hurried.
+- Camera feel (lag on corners, collision easing) was judged from code and still frames only.
+
+## Rebuilding the guide
+
+```bash
+# one-off: Blender as a Python module, and the MakeHuman data (CC0 assets; MPFB2's code is GPL and is not shipped)
+python3.13 -m venv ~/.venv-blender && ~/.venv-blender/bin/pip install bpy==5.3.1
+git clone --depth 1 https://github.com/makehumancommunity/mpfb2 ~/ext/mpfb2
+# build (about 5 minutes on 2 CPU cores, previews included), then compress and validate
+~/.venv-blender/bin/python -I tools/character/make_hero.py -- --data ~/ext/mpfb2/src/mpfb/data \
+  --out public/models/hero.glb --previews tools/character/previews --samples 16
+node tools/character/optimize.mjs public/models/hero.glb
+```
+
+In `make_hero.py`: body shape is `TARGETS` (section 1), skin and clothing colours are `COL`, clothing thickness is `OFFSET`, and the walk and idle cycles are in the animation section (`ARM_DOWN` and the functions after it).

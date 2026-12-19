@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { loadModelFile, previewSafe } from '../realistic/models.js';
 
 export const UNIT = 1 / 2.5;                         // metres -> map units
 // The Walk clip covers ~1.14 m per cycle in 1.07 s, i.e. its natural pace is ~1.07 m/s.
@@ -19,9 +20,9 @@ const EXT = import.meta.env.VITE_MODEL_EXT || 'glb';
 let heroP = null;
 export function loadHero() {
   if (!heroP) {
-    const loader = new GLTFLoader();
+    const loader = previewSafe(new GLTFLoader());
     loader.setMeshoptDecoder(MeshoptDecoder);
-    heroP = loader.loadAsync(`${import.meta.env.BASE_URL}models/hero.${EXT}`);
+    heroP = loadModelFile(loader, `${import.meta.env.BASE_URL}models/hero.${EXT}`);
     heroP.catch((e) => console.warn('NaviSpace: could not load the guide model', e?.message || e));
   }
   return heroP;

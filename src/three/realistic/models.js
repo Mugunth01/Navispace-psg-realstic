@@ -14,9 +14,16 @@ import { CINEMATIC } from './look.js';
 export const UNIT = 1 / 2.5;                  // metres -> map units
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
+// Hosted preview (models as .json): decode embedded images with an <img> (allowed for blob: URLs) rather
+// than fetch(), which a host's content policy may refuse for blob: URLs.
+export function previewSafe(gltfLoader) {
+  if (EXT === 'json') gltfLoader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'navispace_img_element' }; });
+  return gltfLoader;
+}
 const groups = new Map();                     // group -> Promise<gltf>
 // Models are .glb; a hosted preview that can't serve .glb gets embedded glTF JSON instead (VITE_MODEL_EXT=json).
 const EXT = import.meta.env.VITE_MODEL_EXT || 'glb';
+previewSafe(loader);
 const parts = new Map();                      // asset name -> [{ geometry, material }]
 // glTF is Y-up; Sculta modelled Z-up: rotate +90 deg about X, then metres -> units.
 const FIX = new THREE.Matrix4().makeScale(UNIT, UNIT, UNIT).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
@@ -29,9 +36,32 @@ export function groupOf(name) {
   return 'landmarks';
 }
 
+// A hosted preview gets each model as glTF JSON with its binary inlined as base64. Some hosts' content
+// policy blocks fetching data: URIs, so the JSON is turned back into a GLB in memory and parsed from there.
+export async function loadModelFile(gltfLoader, url) {
+  if (!url.endsWith('.json')) return gltfLoader.loadAsync(url);
+  const json = await (await fetch(url)).json();
+  let bin = new Uint8Array(0);
+  const b0 = json.buffers?.[0];
+  if (b0 && typeof b0.uri === 'string' && b0.uri.startsWith('data:')) {
+    const raw = atob(b0.uri.slice(b0.uri.indexOf(',') + 1));
+    bin = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    delete b0.uri;
+  }
+  const js = new TextEncoder().encode(JSON.stringify(json)), pad = (n) => (4 - (n % 4)) % 4;
+  const jp = pad(js.length), bp = pad(bin.length), total = 20 + js.length + jp + (bin.length ? 8 + bin.length + bp : 0);
+  const out = new ArrayBuffer(total), dv = new DataView(out), u8 = new Uint8Array(out);
+  dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, js.length + jp, true); dv.setUint32(16, 0x4e4f534a, true);
+  u8.set(js, 20); u8.fill(0x20, 20 + js.length, 20 + js.length + jp);
+  if (bin.length) { const o = 20 + js.length + jp; dv.setUint32(o, bin.length + bp, true); dv.setUint32(o + 4, 0x004e4942, true); u8.set(bin, o + 8); }
+  return gltfLoader.parseAsync(out, '');
+}
+
 export function loadGroup(group) {
   if (!groups.has(group)) {
-    const p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${group}.${EXT}`);
+    const p = loadModelFile(loader, `${import.meta.env.BASE_URL}models/${group}.${EXT}`);
     p.catch((e) => console.warn('NaviSpace: could not load models/' + group + '.' + EXT, e?.message || e));
     groups.set(group, p);
   }

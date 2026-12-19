@@ -1,7 +1,8 @@
 # NaviSpace PSG — rules for every Claude session
 
 Read `docs/01_STATUS_WHAT_WE_BUILT.md` and `docs/02_REALISTIC_BUILD_PLAN.md` first; `docs/04_REALISTIC_BUILD_REPORT.md`
-says what the realistic build added and what is still open.
+says what the realistic build added and what is still open. On the `cinematic-game` branch,
+`docs/05_CINEMATIC_BUILD_REPORT.md` covers the game-style look (human guide, game camera, ceilings, post-processing, HUD).
 
 - Work on a branch, never on `main`. A push to `main` auto-deploys to both Netlify sites: ask the owner first.
 - Inspect before editing; make surgical changes, no rewrites of working files. Don't add features beyond the task.
@@ -10,5 +11,8 @@ says what the realistic build added and what is still open.
 - Never put the admin email or password anywhere. The Supabase publishable key may be in the browser; the
   service-role key must never be.
 - 3D models: use the `navispace-3d` skill (`.claude/skills/navispace-3d/`), build with `npm run assets`.
-- `?look=standard` must keep working (the old look); `?perf` shows FPS and draw calls; `?tier=high|low|plan` forces a tier.
+- `?look=standard` must keep working (the old look), and on `cinematic-game` so must `?look=realistic` (the realistic
+  look); `?perf` shows FPS and draw calls; `?tier=high|low|plan` forces a tier.
+- The guide character (`public/models/hero.glb`) is not a Sculta model: it is built by `tools/character/make_hero.py`
+  (Blender `bpy` + MakeHuman CC0 data), see docs/05.
 - Say plainly what you could not test (real phones above all).
