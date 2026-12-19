@@ -153,3 +153,39 @@ through the doors and not through the glass, parked vehicles); `npm run build`; 
 High tier on the live map (SwiftShader, for comparison only): walking 196 to 210 draw calls and about 744,000
 triangles (was about 176 and 399,000 inside: the shell, its windows, the trees and the parked cars are now drawn
 while walking); campus view 106 calls, about 910,000 triangles (the parked cars). Not tested on a real phone.
+
+## Update, 20 Dec: reception and billing counters, doors on every room, camera, admin add-ons, GitHub Pages
+
+Asked for: the reception and billing counter were empty (make them like the realistic look); the billing
+counters as proper rooms with a realistic front instead of a door; a door on every room (the Restricted Room
+had none); the camera going below the ground; every admin edit and add-on checked in 3D; the database
+connection for all NaviSpace PSG repos; then the repo hosted on GitHub itself.
+
+| # | Found | Fix |
+|---|---|---|
+| 1 | Reception and billing were bare in the cinematic look: its furniture pass skipped them. | The reception desk model (RECEPTION wall, monitors, fluted counter) on High, the box desk on Low, and the billing counters' monitors and chairs, without staff figures (the brief: one guide only). |
+| 2 | Billing Counters was one open room. | Each counter is a room: walls on three sides, and on the hall's door side a plinth, fluted panel, rust top, glass with mullions, lintel and name sign. The hall is split where a corridor runs through it, so the passage the routes use stays open. |
+| 3 | Staff and service rooms (Restricted Room, Power Room, stores) were drawn as low blocks with no door. | Walled rooms with a door and sign like any other room; nobody is routed there (no route goes in, the door is drawn). |
+| 4 | The camera could be dragged under the floor while walking (the walk controls allowed looking from below). | Held at least 0.24 units (60 cm) above the floor in every view but first person. Dragging up and down hard, zoomed in and out, the camera stayed 0.4 or more above the floor. |
+| 5 | Climbing a staircase, the camera rose with the guide through the ceiling: the ceiling and upper walls vanished and the outside showed over the walls (seen with an admin-made upper floor). | The camera stays under the ceiling; the ceiling opens over each staircase into a short shaft, so the guide climbs into a stairwell. |
+| 6 | The lift display counted through other blocks' floors (G → B1 → D1) and showed every floor's button. | Only the floors that lift serves; the 3D lift exit shot is at eye level (the app still shows the top plan after a lift, as before). |
+| 7 | An admin event on the map: starting a walk or changing floor threw a React removeChild error. | Event pins stay mounted and are hidden instead. |
+| 8 | A new admin balcony (`{open: "S"}` until a side is ticked) got its gallery ceiling on all four sides. | The 3D reads the same sides the admin shows. |
+| 9 | The arch's "Second line" in the admin no longer showed (last round's MAIN ENTRANCE replaced it); its letters were stretched about 2.7 times wide. | PSG HOSPITALS / the second line / MAIN ENTRANCE, on a sign drawn in its own proportions. |
+
+Admin check: a copy of the live map with a new D Block (two floors) holding one of each thing the admin can add
+(rooms of every preset, a billing counter, a store, stairs and a lift to the upper floor, corridor, ramp, main,
+entry-only and exit doors, QR point, photo frame, wall, balcony, road, parking, gate, garden, an event) was served
+from a local stand-in for the database and walked through in 3D. Everything shows; the fixes above came from it.
+Nothing was written to the live database. Supabase: the app (`.env`) and the admin (`public/admin/config.js`) in
+this repo and in navispace-psg use the same project and its active publishable key; the map tables are readable
+by anyone and writable only by signed-in admins (row-level security); the bundled snapshot matches the live rooms.
+
+GitHub Pages: `.github/workflows/pages.yml` builds `cinematic-game` for the repository's folder (`BASE`) on each
+push and replaces the `gh-pages` branch, which Pages serves. The manifest, the offline fallback and the admin's
+photos follow the folder (photos are saved as `/assets/...` site paths). main and the Netlify sites are untouched.
+
+Checked: 32/32 tests (new: balcony sides, staff-room doors, billing counter rooms, stairwell opening);
+`npm run build`; screenshots desktop and phone (`shots/room-doors`, High tier); offline test 11/11;
+`?look=standard` and `?look=realistic` still render; the Pages build served under its folder loads with no failed
+requests. Not tested on a real phone.

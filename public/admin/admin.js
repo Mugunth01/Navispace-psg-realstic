@@ -5,6 +5,8 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Photos saved as site paths ("/assets/…") are shown from the visitor app's folder (the site root, or a sub-folder on GitHub Pages).
+  const siteImg = u => (u && u.startsWith("/") && !u.startsWith("//") ? new URL(".." + u, location.href).href : u);
   const M = 2.5;                                   // metres per unit
   const SNAP = 0.1, snap = v => Math.round(v / SNAP) * SNAP;
   const r2 = v => Math.round(v * 100) / 100;
@@ -751,7 +753,7 @@
       const fx = Math.sin(r), fz = Math.cos(r), ax = fz, az = -fx;     // facing, and along the picture
       h += `<line class="p-photo${s ? " p-sel" : ""}" x1="${p.x - ax * hw}" y1="${p.z - az * hw}" x2="${p.x + ax * hw}" y2="${p.z + az * hw}"/>`;
       h += `<line class="p-photoDir" x1="${p.x}" y1="${p.z}" x2="${p.x + fx * 0.9}" y2="${p.z + fz * 0.9}"/>`;
-      if (p.image_url) h += `<image class="p-photoimg" href="${esc(p.image_url)}" x="${p.x - 0.55}" y="${p.z - 0.55}" width="1.1" height="1.1" preserveAspectRatio="xMidYMid slice" clip-path="circle(50%)"/>`;
+      if (p.image_url) h += `<image class="p-photoimg" href="${esc(siteImg(p.image_url))}" x="${p.x - 0.55}" y="${p.z - 0.55}" width="1.1" height="1.1" preserveAspectRatio="xMidYMid slice" clip-path="circle(50%)"/>`;
       h += `<circle class="p-photohit${s ? " p-sel" : ""}" data-t="photo_points" data-id="${p.id}" cx="${p.x}" cy="${p.z}" r="0.62"><title>${esc(p.title || "Photo")} — drag to move</title></circle>`;
       h += `<text class="p-text p-phototxt" x="${p.x}" y="${p.z - 0.85}" font-size="0.45">${esc(p.title || "Photo")}</text>`;
     });

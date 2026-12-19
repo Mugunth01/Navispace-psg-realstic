@@ -173,6 +173,10 @@ export function doorOfRoom(r, out = 0.3) {
  * Install a hospital layout. `db` = rows as stored in Supabase:
  * { floors, rooms, walkways, start_points }.
  */
+// The admin saves the app's own photos as site paths ("/assets/founders-busts.jpg"). In a copy hosted in a
+// sub-folder (GitHub Pages) they live under that folder.
+const siteUrl = (u) => (u && u.startsWith('/') && !u.startsWith('//') ? (import.meta.env.BASE_URL || '/').replace(/\/$/, '') + u : u);
+
 export function configureLayout(db) {
   layoutVersion++;
   const floors = [...db.floors].sort((a, b) => a.level - b.level || String(a.block_id || '').localeCompare(String(b.block_id || '')));
@@ -318,6 +322,6 @@ export function configureLayout(db) {
     }
   }
   photoPoints.length = 0;
-  for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '', elev: p.elev || 0 });
+  for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: siteUrl(p.image_url || ''), elev: p.elev || 0 });
   DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;
 }

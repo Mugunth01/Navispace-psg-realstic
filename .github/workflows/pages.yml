@@ -1,0 +1,46 @@
+# Publishes the cinematic-game branch to GitHub Pages: https://<owner>.github.io/<repository>/
+# Each push to cinematic-game runs the tests, builds the app for the repository's folder (BASE) with the
+# live Supabase settings committed in .env (publishable key only), and replaces the gh-pages branch with
+# the build. GitHub Pages serves gh-pages (Settings → Pages → Deploy from a branch → gh-pages, / (root)).
+# main is never touched, so the Netlify sites are not affected.
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches: [cinematic-game]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build for the repository's folder
+        run: npm run build
+        env:
+          BASE: /${{ github.event.repository.name }}/
+      - name: Replace the gh-pages branch with the build
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+          cd dist
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Publish ${GITHUB_SHA::7} from cinematic-game"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
