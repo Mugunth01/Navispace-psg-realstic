@@ -4,7 +4,7 @@
 // water tanks and solar panels, and trees round the site (outside the building only).
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { REALISTIC } from './realistic/look.js';
+import { REALISTIC, CINEMATIC } from './realistic/look.js';
 import { tex } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import FacadeWindows from './realistic/FacadeWindows.jsx';
@@ -21,7 +21,20 @@ function canvasTex(w, h, draw) {
   return t;
 }
 // One repeat = one bay (1.6 units wide) by one storey.
-const brickTex = () => canvasTex(256, 224, (g, W, H) => {
+// Cinematic look: sandstone-peach panels with a dark window in a silver frame (the long PSG wings).
+const sandTex = () => canvasTex(256, 224, (g, W, H) => {
+  g.fillStyle = '#e0b58a'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(110,70,40,.35)'; g.lineWidth = 2;
+  for (const y of [0, 112]) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (const x of [0, 128]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  const wx = 70, wy = 50, ww = 116, wh = 112;
+  g.fillStyle = '#c9ced4'; g.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
+  const grd = g.createLinearGradient(wx, wy, wx + ww, wy + wh); grd.addColorStop(0, '#30465e'); grd.addColorStop(1, '#1d2a38');
+  g.fillStyle = grd; g.fillRect(wx, wy, ww, wh);
+  g.fillStyle = 'rgba(255,220,180,.16)'; g.fillRect(wx, wy, ww * 0.4, wh);
+  g.fillStyle = '#c9ced4'; g.fillRect(wx + ww / 2 - 2, wy, 4, wh); g.fillRect(wx, wy + wh * 0.42, ww, 4);
+});
+const brickTex = () => (CINEMATIC ? sandTex() : canvasTex(256, 224, (g, W, H) => {
   g.fillStyle = '#d8a27a'; g.fillRect(0, 0, W, H);
   g.strokeStyle = 'rgba(120,70,40,.18)'; g.lineWidth = 2;
   for (let y = 0; y < H; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); for (let x = (y / 14) % 2 ? 0 : 20; x < W; x += 40) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 14); g.stroke(); } }
@@ -32,16 +45,26 @@ const brickTex = () => canvasTex(256, 224, (g, W, H) => {
   g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(wx, wy, ww * 0.45, wh);
   g.fillStyle = '#f2efe8'; g.fillRect(wx + ww / 2 - 3, wy, 6, wh); g.fillRect(wx, wy + wh * 0.4, ww, 5);
   g.fillStyle = '#e9e4da'; g.fillRect(wx - 14, wy + wh + 8, ww + 28, 8);
-});
+}));
 // The front (portico) block: a dark grey glass curtain wall with slim mullions and floor bands.
-const cladTex = () => canvasTex(256, 224, (g, W, H) => {
+// Cinematic look: the Super Speciality front as in the photos: blue glass with silver floor bands.
+const blueCladTex = () => canvasTex(256, 224, (g, W, H) => {
+  const grd = g.createLinearGradient(0, 0, W * 0.6, H); grd.addColorStop(0, '#4f86c4'); grd.addColorStop(0.55, '#2f5f9a'); grd.addColorStop(1, '#3d74b3');
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,214,170,.16)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W * 0.45, 0); g.lineTo(W * 0.15, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = '#dfe4ea';
+  for (let x = 0; x <= W; x += 64) g.fillRect(x - 2, 0, 4, H);            // mullions
+  g.fillRect(0, 0, W, 10); g.fillRect(0, H - 26, W, 26);                    // silver floor band
+  g.fillStyle = '#aeb6c0'; g.fillRect(0, H - 26, W, 3);
+});
+const cladTex = () => (CINEMATIC ? blueCladTex() : canvasTex(256, 224, (g, W, H) => {
   const grd = g.createLinearGradient(0, 0, W, H); grd.addColorStop(0, '#4b5560'); grd.addColorStop(0.55, '#323a43'); grd.addColorStop(1, '#3e4751');
   g.fillStyle = grd; g.fillRect(0, 0, W, H);
   g.fillStyle = 'rgba(190,210,225,.10)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(W * 0.5, 0); g.lineTo(W * 0.2, H); g.lineTo(0, H); g.fill();   // sky reflection
   g.fillStyle = '#1e242b';
   for (let x = 0; x <= W; x += 64) g.fillRect(x - 2, 0, 4, H);          // mullions
   g.fillRect(0, 0, W, 6); g.fillRect(0, H - 14, W, 14);                  // floor band
-});
+}));
 
 // Pick the plate nearest the main portico as the silver "front block".
 function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
@@ -265,10 +288,10 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
   const real = REALISTIC && tier === 'high';
   const mats = useMemo(() => {
     // Realistic look: real brick (the windows are kit models placed along the walls); else the painted texture.
-    const b = real ? (() => { const t = tex('brick').clone(); t.repeat.set(4 / 6, 1); t.needsUpdate = true; return t; })() : brickTex(), c = cladTex();
+    const b = real ? (() => { const t = tex(CINEMATIC ? 'sandstone' : 'brick').clone(); t.repeat.set(4 / 6, 1); t.needsUpdate = true; return t; })() : brickTex(), c = cladTex();
     return {
       brick: new THREE.MeshStandardMaterial({ map: b, roughness: 0.85 }),
-      clad: new THREE.MeshStandardMaterial({ map: c, roughness: 0.12, metalness: 0.55 }),
+      clad: new THREE.MeshStandardMaterial({ map: c, roughness: CINEMATIC ? 0.08 : 0.12, metalness: CINEMATIC ? 0.35 : 0.55 }),
       roof: new THREE.MeshStandardMaterial({ color: '#bdb6aa', roughness: 0.95 }),
       ahu: new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.6 }),
       tank: new THREE.MeshStandardMaterial({ color: '#7fb6d9', roughness: 0.5 }),

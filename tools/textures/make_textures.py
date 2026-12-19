@@ -94,3 +94,34 @@ bn = noise(m, 1.2, 12)
 brick = col('#d9a07c') * bt[..., None] * (0.9 + 0.1 * bn[..., None])
 brick[mortar] = col('#e9dccb')
 save('brick', brick)
+
+# Cinematic look: polished beige granite (the PSG lobby floor), 2 x 2 tiles of 60 cm per repeat, with
+# dark mica grains, pale quartz and a little reddish feldspar; joints almost invisible (polished stone).
+g1 = noise(n, 0.55, 21); g2 = noise(n, 0.7, 22); g3 = noise(n, 0.6, 24); mott = noise(n, 1.6, 23)
+gran = col('#d6c09b')[None, None, :] * (0.9 + 0.13 * mott[..., None])
+dark = np.clip((g1 - 0.64) * 6, 0, 1)[..., None]
+lite = np.clip((0.3 - g2) * 5, 0, 1)[..., None]
+red = np.clip((g3 - 0.72) * 5, 0, 1)[..., None]
+gran = gran * (1 - 0.62 * dark)
+gran = gran * (1 - 0.8 * lite) + col('#f1e7d2') * 0.8 * lite
+gran = gran * (1 - 0.55 * red) + col('#b88a63') * 0.55 * red
+shade_g = np.array([1.0, 0.982, 0.99, 0.972])[tile_id % 4]
+gran = gran * shade_g[..., None]
+joint = (np.minimum(t[0], 1 - t[0]) < 0.0025) | (np.minimum(t[1], 1 - t[1]) < 0.0025)
+gran[joint] = gran[joint] * 0.86
+save('granite_floor', gran)
+
+# Cinematic look: sandstone-peach cladding panels (the long PSG wings), 4 x 3 panels per repeat with
+# recessed joints and a little weathering towards the bottom of each panel.
+m = 512
+sy, sx = np.mgrid[0:m, 0:m] / m
+grain = noise(m, 1.2, 31); fine = noise(m, 0.6, 32)
+pid = (np.floor(sx * 4) + 4 * np.floor(sy * 3)).astype(int)
+tone = (0.94 + 0.06 * ((pid * 7919) % 13) / 12.0)
+sand = col('#e1b68c')[None, None, :] * tone[..., None] * (0.9 + 0.1 * grain[..., None]) * (0.96 + 0.06 * fine[..., None])
+fy = (sy * 3) % 1
+sand = sand * (1 - 0.06 * np.clip((fy - 0.75) * 4, 0, 1))[..., None]       # weathering at each panel's foot
+jx = np.minimum((sx * 4) % 1, 1 - (sx * 4) % 1) < 0.008
+jy = np.minimum((sy * 3) % 1, 1 - (sy * 3) % 1) < 0.01
+sand[jx | jy] = sand[jx | jy] * 0.62
+save('sandstone', sand)

@@ -33,9 +33,10 @@ function boundsOf(points, pad = 1.5, minHalf = 6.5) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, halfX: Math.max(minHalf, (x1 - x0) / 2 + pad), halfY: Math.max(minHalf, (y1 - y0) / 2 + pad) };
 }
 const M = METRES_PER_UNIT;
-import { REALISTIC } from './three/realistic/look.js';
+import { REALISTIC, CINEMATIC } from './three/realistic/look.js';
 import { getTier } from './three/realistic/tier.js';
 import MiniMap from './three/realistic/MiniMap.jsx';
+import { CineBars, Objective } from './components/GameHud.jsx';
 const params = () => { try { return new URLSearchParams(window.location.search); } catch { return new URLSearchParams(); } };
 
 // Loads the mall data (Supabase, or the demo snapshot), then hands a model
@@ -551,7 +552,7 @@ function MallApp({ model }) {
       }
       if (step.type === 'walk' && floor === step.floor && step.path?.length > 1) {
         const pose = walkPose.point ? walkPose : pointAlongPath(step.path, 0);
-        const base = { point: pose.point, heading: pose.heading, walkId: stepIdx, focus };
+        const base = { point: pose.point, heading: pose.heading, z: pose.z || 0, walkId: stepIdx, focus };
         if (guidePhase === 'exit' || guidePhase === 'ready') return { mode: 'exit', ...base, exitFrom: liftExit?.core };
         return { mode: 'walk', ...base, pov, moving: walkPlaying, remaining: step.length * (1 - walkProgress) };
       }
@@ -662,11 +663,15 @@ function MallApp({ model }) {
     const M = 1.5;          // a few steps clear of every block (the follow camera trails just behind the panda)
     return !!p && blocks.length > 0 && !blocks.some((b) => p[0] >= b.x0 - M && p[0] <= b.x1 + M && p[1] >= b.y0 - M && p[1] <= b.y1 + M);
   }, [navigating, step, floor, walkPose]);
-  const miniMap = REALISTIC && navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor
-    ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile} />
+  const walkingNow = navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor;
+  const miniMap = REALISTIC && walkingNow
+    ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile}
+      cine={CINEMATIC} progress={CINEMATIC ? walkProgress : null} />
     : null;
   const sceneElement = (<>
     {miniMap}
+    {CINEMATIC && <CineBars on={navigating && !arrived && ['cabin', 'ride', 'exit'].includes(guidePhase)} />}
+    {CINEMATIC && !isMobile && <Objective show={walkingNow && guidePhase === 'walk'} dest={d?.name} floorName={d && d.floor !== floor ? model.floorByCode[d.floor]?.name : null} />}
     <OfflineNotes />
     <Scene
       ref={sceneRef}

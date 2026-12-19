@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CINEMATIC } from './look.js';
 
 export const UNIT = 1 / 2.5;                  // metres -> map units
 const loader = new GLTFLoader();
@@ -100,4 +101,5 @@ export function assetBox(list) {
 }
 
 // Start fetching every group as soon as the realistic High tier is known, while the first frames render.
-export function preloadModels() { for (const g of ['props', 'kit', 'people', 'landmarks', 'vehicles']) loadGroup(g); }
+// The cinematic look draws architecture and gardens only: no people, vehicles or landmark models to fetch.
+export function preloadModels() { for (const g of CINEMATIC ? ['props', 'kit'] : ['props', 'kit', 'people', 'landmarks', 'vehicles']) loadGroup(g); }

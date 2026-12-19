@@ -1,0 +1,64 @@
+/* Cinematic look (body.cine): a game-style HUD. Condensed bold type (Barlow Condensed, SIL OFL), dark
+   glass panels, a sunset gradient accent and a magenta GPS colour. Nothing here applies without
+   body.cine, so ?look=realistic and ?look=standard keep their own styling. */
+body.cine{
+  --cine-font:'Barlow Condensed','Inter Variable',system-ui,sans-serif;
+  --cine-pink:#ff2d95; --cine-amber:#ffd23f;
+  --cine-sunset:linear-gradient(90deg,#ff8a3d 0%,#ff2d95 55%,#8b5cf6 100%);
+}
+
+/* ---- the radar (bottom-left on a desktop, top-left on a phone) and the journey bar under it ---- */
+.radarWrap{position:absolute;left:16px;bottom:16px;z-index:5;pointer-events:none;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}
+.radarWrap.small{left:10px;top:10px;bottom:auto}
+.radarWrap .miniMap.radar{position:static;display:block;border-radius:14px;box-shadow:none}
+.radarBar{margin-top:6px;height:6px;border-radius:3px;background:rgba(8,10,14,.78);overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.radarBar i{display:block;height:100%;background:linear-gradient(90deg,#2fd27a,#9ff06a);transition:width .35s linear}
+
+/* ---- objective line (desktop): above the radar ---- */
+.cineObjective{position:absolute;left:18px;bottom:200px;z-index:5;max-width:min(360px,calc(50% - 200px));pointer-events:none;
+  display:flex;flex-direction:column;gap:1px;font-family:var(--cine-font);color:#fff;
+  text-shadow:0 2px 6px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.9);animation:cineIn .6s ease-out both}
+.cineObjLabel{font-size:12px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--cine-amber)}
+.cineObjText{font-size:23px;font-weight:600;line-height:1.08}
+.cineObjText b{color:var(--cine-amber);font-weight:800}
+.cineObjText small{font-size:16px;font-weight:600;opacity:.85}
+@keyframes cineIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---- letterbox while the lift sequence plays ---- */
+.cineBars{position:absolute;inset:0;z-index:4;pointer-events:none}
+.cineBars i{position:absolute;left:0;right:0;height:0;background:#000;transition:height .7s cubic-bezier(.2,.7,.2,1)}
+.cineBars i:first-child{top:0}
+.cineBars i:last-child{bottom:0}
+.cineBars.on i{height:9%}
+
+/* ---- the navigation card, the desktop header chip and the arrival card: dark glass ---- */
+body.cine .mNavCard, body.cine .arrival, body.cine .deskNavHead, body.cine .deskNav .mNavAd.deskAd{
+  --panel:rgba(12,15,21,.9); --panel2:rgba(255,255,255,.06); --line:rgba(255,255,255,.1);
+  --text:#f3f5f9; --muted:#aab3c3; --blue:#ff2d95; --blue2:#ff74b8; --on:rgba(255,45,149,.16); --raise:rgba(255,255,255,.12);
+  color:var(--text);
+}
+body.cine .mNavCard, body.cine .arrival, body.cine .deskNavHead{font-family:var(--cine-font);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15)}
+body.cine .mNavCard{background:var(--panel)}
+body.cine .mNavCard.desktop{border-color:var(--line)}
+body.cine .mNavCard::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--cine-sunset);border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;pointer-events:none}
+body.cine .mNavProgress{letter-spacing:.16em;font-size:12px}
+body.cine .mNavMain{font-size:21px;font-weight:700;letter-spacing:.01em;line-height:1.08}
+body.cine .mNavThen{font-size:15px;font-weight:500}
+body.cine .mNavEta b{font-size:22px;font-weight:800}
+body.cine .mNavEta small{font-size:14px}
+body.cine .mBarPlay, body.cine .mBarIcon{font-size:16px;letter-spacing:.04em;text-transform:uppercase}
+body.cine .mNavCard .mPrimaryBtn, body.cine .arrival .route{background:var(--cine-sunset);box-shadow:0 6px 18px rgba(255,45,149,.35);font-family:var(--cine-font);font-size:19px;letter-spacing:.06em;text-transform:uppercase;color:#fff;border:0}
+body.cine .mNavCard .mGhostBtn{font-family:var(--cine-font);font-size:17px;letter-spacing:.06em;text-transform:uppercase}
+body.cine .deskNavHead{background:var(--panel)!important;border:1px solid var(--line)}
+body.cine .deskNavTo{font-size:17px;letter-spacing:.02em}
+
+/* arrival: a big condensed title, like the end of a mission */
+body.cine .arrival h2{font-size:34px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1;
+  background:linear-gradient(90deg,#ffd23f,#ff9a3d 60%,#ff2d95);-webkit-background-clip:text;background-clip:text;color:transparent}
+body.cine .arrival h2 .arrTick{background:var(--cine-amber);color:#151515}
+body.cine .arrival .arrPlace{font-size:22px;font-weight:700}
+body.cine .arrival{animation:cineArrive .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cineArrive{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
+body.cine .arrival.mobile{animation:cineIn .6s ease-out both}
+
+@media (prefers-reduced-motion:reduce){.cineObjective,body.cine .arrival,.cineBars i{animation:none;transition:none}}

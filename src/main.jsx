@@ -2,7 +2,14 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { boot } from './data/api/index.js';
 import '@fontsource-variable/inter';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import '@fontsource/barlow-condensed/latin-800.css';
 import './style.css';
+import './cinematic.css';
+import { CINEMATIC } from './three/realistic/look.js';
+
+if (CINEMATIC) document.body.classList.add('cine');      // the game-style HUD (cinematic.css)
 
 // 1. Load the hospital layout and install it (data/floors.js) before the first render.
 // 2. Map labels are painted into canvas textures once, so wait (briefly) for the font.

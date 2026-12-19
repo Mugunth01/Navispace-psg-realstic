@@ -1,4 +1,6 @@
+// @vitest-environment-options { "url": "http://localhost/?look=realistic" }
 // Curved roads (joints from the admin) and walking paths off any floor plate are built without errors.
+// Run in the realistic look: the cinematic look draws no vehicles (see cinematic.test.js).
 import { it, expect } from 'vitest';
 import seed from '../data/hospitalSeed.json';
 import { configureLayout, outdoor } from '../data/floors.js';

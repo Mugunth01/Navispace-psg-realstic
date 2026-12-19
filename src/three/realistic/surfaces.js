@@ -2,6 +2,7 @@
 // the shader (floors from above, walls from the side), so the map data, UVs and merged meshes stay as
 // they are. Textures live in public/textures (tools/textures/make_textures.py), cached by the service worker.
 import * as THREE from 'three';
+import { CINEMATIC } from './look.js';
 
 const loader = new THREE.TextureLoader();
 const cache = new Map();
@@ -33,11 +34,15 @@ function patchVertex(shader) {
 // Rooms, plates, corridors: marble floor from above (tinted by the room's own colour by `floorTint`),
 // painted plaster on walls with a soft darkening at the foot and a grey skirting, plain tops.
 // Units: 1 map unit = 2.5 m, so a 1.2 m marble repeat (2 x 60 cm tiles) is 0.48 units.
+// Cinematic look: polished beige granite instead of marble, with a black granite inlay band framing every
+// 6 m square of the corridors and halls (rooms keep their tinted floors and no inlay), and a mirror-like
+// polish on floors only.
 export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, skirting = true, floorSize = 0.96, wallSize = 1.2 } = {}) {
   const uniforms = {
-    uFloorMap: { value: tex('marble_floor') }, uWallMap: { value: tex('plaster') },
+    uFloorMap: { value: tex(CINEMATIC ? 'granite_floor' : 'marble_floor') }, uWallMap: { value: tex('plaster') },
     uFloorSize: { value: floorSize }, uWallSize: { value: wallSize }, uFloorTint: { value: floorTint },
     uFloorMaxZ: { value: floorMaxZ }, uSkirting: { value: skirting ? 1 : 0 },
+    uInlay: { value: CINEMATIC && floorTint < 0.01 ? 1 : 0 }, uFloorRough: { value: CINEMATIC ? 0.13 : -1 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -45,7 +50,7 @@ export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${VARY}uniform sampler2D uFloorMap; uniform sampler2D uWallMap;
-uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting;`)
+uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting, uInlay, uFloorRough;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 an = abs(normalize(vWNrm));
@@ -53,6 +58,13 @@ uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting;`)
       if (vWPos.z < uFloorMaxZ) {
         vec3 marble = texture2D(uFloorMap, vWPos.xy / uFloorSize).rgb;
         diffuseColor.rgb = marble * mix(vec3(1.0), diffuseColor.rgb, uFloorTint);
+        if (uInlay > 0.5) {
+          vec2 q = abs(fract(vWPos.xy / 2.4) - 0.5) * 2.4;
+          float ring = max(q.x, q.y), aa = fwidth(ring) + 1e-4;
+          float band = smoothstep(0.92 - aa, 0.92 + aa, ring) * (1.0 - smoothstep(0.98 - aa, 0.98 + aa, ring));
+          band *= 1.0 - smoothstep(14.0, 30.0, distance(cameraPosition, vWPos));   // a detail for walking, not a grid on the map
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.028, 0.027) + marble.r * 0.045, band);
+        }
       }
     } else {
       vec2 uvw = (an.x > an.y ? vWPos.yz : vWPos.xz) / uWallSize;
@@ -62,6 +74,14 @@ uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting;`)
     }
   }`);
   };
+  if (CINEMATIC) {
+    const prev = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, r) => {
+      prev(shader, r);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  if (uFloorRough >= 0.0 && abs(normalize(vWNrm)).z > 0.6 && vWPos.z < uFloorMaxZ) roughnessFactor = uFloorRough;`);
+    };
+  }
   material.customProgramCacheKey = () => 'ns-floorwall';
   material.roughness = Math.min(material.roughness ?? 0.5, 0.45);
   material.needsUpdate = true;

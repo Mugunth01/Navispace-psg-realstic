@@ -1,8 +1,11 @@
 // Shared timing / sizing for the panda guide, the lift sequence and the
 // first-person camera. Kept free of three.js so App.jsx and the tests can use it.
 
-// Walking pace of the guide (was 1.35 m/s; a little brisker now).
-export const WALK_SPEED_MPS = 1.9;
+import { CINEMATIC } from '../three/realistic/look.js';
+
+// Walking pace of the guide (was 1.35 m/s; a little brisker now). The cinematic look's human guide walks
+// at a calm, natural 1.45 m/s so his steps match his stride.
+export const WALK_SPEED_MPS = CINEMATIC ? 1.45 : 1.9;
 
 // Lift sequence (ms)
 export const BOARD_MS = 1300;   // cut to the cabin: doors close behind you

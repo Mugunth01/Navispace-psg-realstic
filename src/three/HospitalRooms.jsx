@@ -3,19 +3,20 @@
 // and the name floating at wall height. All rooms of a floor are merged into a
 // handful of meshes (floors+walls, glass, labels, pick plane), so a 130-room floor
 // costs ~4 draw calls instead of ~400 and builds in a few milliseconds.
-import React, { useMemo, useEffect } from 'react';
+import React, { useMemo, useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { labelAtlas } from './textures.js';
 import { walkwayGraph } from '../utils/routing.js';
-import { REALISTIC } from './realistic/look.js';
+import { REALISTIC, CINEMATIC } from './realistic/look.js';
 import { floorWallSurface } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import RealFurniture from './realistic/RealFurniture.jsx';
 
 export const ROOM_WALL_H = 0.9;
-const WALL_T = 0.09;          // wall thickness
-const INSET = 0.05;           // gap to the neighbour's wall
-const DOOR_W = 0.85;
+export const WALL_T = 0.09;   // wall thickness
+export const INSET = 0.05;    // gap to the neighbour's wall
+export const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
 const noRay = () => null;
 export const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
@@ -67,7 +68,7 @@ export function doorSide(r) {
 }
 
 // Wall along one side, split by the doorway: [from, to] pieces along the side's axis.
-function pieces(a, b, door) {
+export function pieces(a, b, door) {
   if (door == null) return [[a, b]];
   const half = Math.min(DOOR_W, (b - a) * 0.5) / 2, t = Math.max(a + half, Math.min(b - half, door));
   return [[a, t - half], [t + half, b]].filter(([p, q]) => q - p > 0.04);
@@ -508,13 +509,17 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
     door: new THREE.MeshStandardMaterial({ map: woodDoorTexture(), roughness: 0.6 }),
   }), []);
   const byId = useMemo(() => new Map(built.rooms.map((r) => [r.d.id, r])), [built]);
+  // Cinematic look: inside, under the ceiling, the names lying on the wall tops would float in mid-air
+  // (the door signs name the rooms there).
+  const labelRef = useRef();
+  useFrame(({ camera }) => { if (CINEMATIC && labelRef.current) labelRef.current.visible = camera.position.z > 1.18; });
   const roomAt = (e) => { const i = e.faceIndex == null ? -1 : built.owner[Math.floor(e.faceIndex / 2)]; return built.rooms[i]?.d; };
   return (
     <group>
       <mesh geometry={built.solid} material={mats.solid} castShadow receiveShadow raycast={noRay} />
       <mesh geometry={built.doors} material={mats.door} raycast={noRay} />
       <mesh geometry={built.glass} material={mats.glass} raycast={noRay} renderOrder={2} />
-      <mesh geometry={labels.geo} raycast={noRay} renderOrder={3}>
+      <mesh ref={labelRef} geometry={labels.geo} raycast={noRay} renderOrder={3}>
         <meshBasicMaterial map={labels.texture} transparent depthWrite={false} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />
       </mesh>
       {signs && (
@@ -522,7 +527,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
           <meshBasicMaterial map={signs.texture} toneMapped={false} side={THREE.FrontSide} />
         </mesh>
       )}
-      {late && (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />)}
+      {late && !CINEMATIC && (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />)}
       <mesh geometry={built.pick} material={mats.pick} raycast={noPick ? noRay : THREE.Mesh.prototype.raycast}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}
         onPointerMove={(e) => { e.stopPropagation(); document.body.style.cursor = roomAt(e) ? 'pointer' : 'auto'; }}

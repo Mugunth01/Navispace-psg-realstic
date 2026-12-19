@@ -5,6 +5,7 @@
 import React, { useMemo } from 'react';
 import { outdoor, BOUNDS } from '../../data/floors.js';
 import AssetInstances from './Instances.jsx';
+import { CINEMATIC } from './look.js';
 
 const face = (dx, dy) => Math.atan2(dx, -dy);
 const r01 = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
@@ -43,6 +44,8 @@ export default function OutdoorModels({ floor, vehicles = [] }) {
           const x = horiz ? cx : side < 0 ? x0 + 0.35 : x1 - 0.35, y = horiz ? (side < 0 ? y0 + 0.35 : y1 - 0.35) : cy;
           add('prop_bench_park', [x, y, 0, face(horiz ? 0 : side, horiz ? side : 0), 1]);
         }
+      } else if (CINEMATIC) {
+        // architecture and gardens only: no ambulance at the portico, no wheelchairs
       } else if (o.kind === 'portico' && /emergency/i.test(o.name || '') && !vehicles.some((v) => v[0] === 'veh_ambulance')) {
         const horiz = w >= d;
         add('veh_ambulance', [cx, cy, 0, horiz ? Math.PI / 2 : 0, Math.min(1, Math.max(w, d) / 2.3)]);
