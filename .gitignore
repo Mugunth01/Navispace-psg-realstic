@@ -9,3 +9,4 @@ shots
 dist-demo
 dist-offline
 dist-artifact
+tools/character/previews/*.png
