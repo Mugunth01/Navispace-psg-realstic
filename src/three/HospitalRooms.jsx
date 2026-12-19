@@ -12,14 +12,43 @@ import { REALISTIC, CINEMATIC } from './realistic/look.js';
 import { floorWallSurface } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import RealFurniture from './realistic/RealFurniture.jsx';
+import { walkRects } from '../data/floors.js';
 
 export const ROOM_WALL_H = 0.9;
 export const WALL_T = 0.09;   // wall thickness
 export const INSET = 0.05;    // gap to the neighbour's wall
 export const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
+const CINE_FURN = new Set(['mainrec', 'counter', 'billing', 'pharmacy', 'waiting', 'dining']);
 const noRay = () => null;
 export const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
+// Cinematic look: billing / cash counters are a room behind a service counter: the counter is their front
+// (no door), and a corridor drawn through the hall stays open between the counter rooms.
+export const COUNTER_RE = /billing|cashier|cash counter/i;
+export const isCounterRoom = (d) => CINEMATIC && !d.decor && d.categoryId !== 'stall' && COUNTER_RE.test(d.name || '');
+const isOpenHall = (d) => OPEN_RE.test(d.name || '') && !isCounterRoom(d);
+// Rectangle minus rectangle, as up to four rectangles.
+function cutRect(r, h) {
+  if (h.x0 >= r.x1 || h.x1 <= r.x0 || h.y0 >= r.y1 || h.y1 <= r.y0) return [r];
+  const out = [];
+  if (h.y0 > r.y0) out.push({ x0: r.x0, x1: r.x1, y0: r.y0, y1: h.y0 });
+  if (h.y1 < r.y1) out.push({ x0: r.x0, x1: r.x1, y0: h.y1, y1: r.y1 });
+  const y0 = Math.max(r.y0, h.y0), y1 = Math.min(r.y1, h.y1);
+  if (h.x0 > r.x0) out.push({ x0: r.x0, x1: h.x0, y0, y1 });
+  if (h.x1 < r.x1) out.push({ x0: h.x1, x1: r.x1, y0, y1 });
+  return out.filter((q) => q.x1 - q.x0 > 0.01 && q.y1 - q.y0 > 0.01);
+}
+// The counter rooms of a billing hall: the hall minus the corridors that run through it (each at least
+// 0.9 x 0.9 units), every one with its counter on the hall's door side.
+export function counterBooths(r) {
+  let parts = [{ x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }];
+  for (const w of walkRects) {
+    if (w.floor !== r.d.floor || w.kind === 'outdoor') continue;
+    const ox = Math.min(r.x1, w.x1) - Math.max(r.x0, w.x0), oy = Math.min(r.y1, w.y1) - Math.max(r.y0, w.y0);
+    if (ox > 0.2 && oy > 0.2) parts = parts.flatMap((q) => cutRect(q, { x0: w.x0 - 0.04, x1: w.x1 + 0.04, y0: w.y0 - 0.04, y1: w.y1 + 0.04 }));
+  }
+  return parts.filter((q) => q.x1 - q.x0 >= 0.9 && q.y1 - q.y0 >= 0.9);
+}
 // Placeholder names left in the admin ("unnamed2", "not sure", "empty"): the room is drawn, but no sign or label carries them.
 export const PLACEHOLDER_RE = /^\s*(unnamed|untitled|not sure|empty|tbd|n\/a)\s*\d*\s*$/i;
 
@@ -153,6 +182,44 @@ function stallBooth(solid, glass, signs, r) {
   }
 }
 
+// Billing counters (cinematic look): each counter room has walls on three sides and, on the hall's door
+// side, a service counter instead of a door: a dark plinth, a pale fluted front, a rust-brown counter top
+// reaching out over the hall, a glass screen with aluminium mullions and a transaction slot under it,
+// and the coloured lintel with the name over the whole front.
+const C_PLINTH = new THREE.Color('#2b2f35'), C_PANEL = new THREE.Color('#d8dce1'), C_RIB = new THREE.Color('#c2c8cf'),
+  C_TOP = new THREE.Color('#a5532d'), C_ALU = new THREE.Color('#c9d0d8');
+function counterRoom(solid, glass, signs, r, cat) {
+  const { d } = r, H = ROOM_WALL_H, T = WALL_T, h2 = T / 2;
+  const wall = new THREE.Color('#f4f1ea'), cap = wall.clone().multiplyScalar(0.86), lintel = tint(cat, 0).multiplyScalar(0.92);
+  pushQuad(solid, r.x0, r.y0, r.x1, r.y1, 0.015, tint(cat, 0.62));            // the whole hall's floor, corridor included
+  const ds = doorSide({ ...r, door: d.door }) || { side: 'S', t: (r.x0 + r.x1) / 2 };
+  const box = (b, horiz, at, m, z, L, th, hz, c, top) => (horiz ? pushBox(b, m, at, z, L, th, hz, c, top) : pushBox(b, at, m, z, th, L, hz, c, top));
+  const booths = counterBooths(r);
+  r.booths = booths.map((q) => ({ ...q, side: ds.side }));
+  for (const q of booths) {
+    const sides = {
+      S: { horiz: true, at: q.y0 + h2, a: q.x0, b: q.x1, out: -1 }, N: { horiz: true, at: q.y1 - h2, a: q.x0, b: q.x1, out: 1 },
+      W: { horiz: false, at: q.x0 + h2, a: q.y0 + T, b: q.y1 - T, out: -1 }, E: { horiz: false, at: q.x1 - h2, a: q.y0 + T, b: q.y1 - T, out: 1 },
+    };
+    for (const [k, sd] of Object.entries(sides)) {
+      const L = sd.b - sd.a, m = (sd.a + sd.b) / 2;
+      if (L < 0.05) continue;
+      if (k !== ds.side) { box(solid, sd.horiz, sd.at, m, H / 2, L, T, H, wall, cap); continue; }
+      const P = 0.4, G0 = 0.5, G1 = H - LINTEL_H, o = sd.out;
+      box(solid, sd.horiz, sd.at, m, 0.02, L, T * 1.4, 0.04, C_PLINTH);                                   // plinth
+      box(solid, sd.horiz, sd.at, m, (0.04 + P) / 2, L, T * 1.4, P - 0.04, C_PANEL);                     // fluted front
+      for (let t = sd.a + 0.06; t < sd.b - 0.04; t += 0.09) box(solid, sd.horiz, sd.at + o * (T * 0.7 + 0.004), t, (0.06 + P - 0.02) / 2, 0.014, 0.008, P - 0.08, C_RIB);
+      box(solid, sd.horiz, sd.at + o * 0.08, m, P + 0.02, L, T * 1.4 + 0.18, 0.04, C_TOP);              // counter top, out over the hall
+      box(glass, sd.horiz, sd.at, m, (G0 + G1) / 2, L, T * 0.35, G1 - G0);                                // glass screen
+      box(solid, sd.horiz, sd.at, m, G0 - 0.008, L, T * 0.6, 0.016, C_ALU);                              // rail over the slot
+      const nb = Math.max(1, Math.round(L / 0.62));
+      for (let i = 0; i <= nb; i++) box(solid, sd.horiz, sd.at, sd.a + (L * i) / nb, (P + 0.04 + G1) / 2, 0.03, T * 0.7, G1 - P - 0.04, C_ALU);   // mullions
+      box(solid, sd.horiz, sd.at, m, H - LINTEL_H / 2, L, T * 1.3, LINTEL_H, lintel);                    // lintel
+      if (!PLACEHOLDER_RE.test(d.name || '')) signs.push({ name: d.name || '', horiz: sd.horiz, at: sd.at + o * (T * 0.65 + 0.012), t: m, out: o, w: Math.min(1.6, Math.max(0.7, L * 0.6)) });
+    }
+  }
+}
+
 export function buildRooms(stores, wallColor) {
   const solid = newBuf(), glass = newBuf(), pick = newBuf(), doorQ = newBuf(), owner = [], signs = [];
   const wall = new THREE.Color(wallColor), cap = new THREE.Color(wallColor).multiplyScalar(0.86);
@@ -163,12 +230,13 @@ export function buildRooms(stores, wallColor) {
   rooms.forEach((r, idx) => {
     const { d, x0, x1, y0, y1 } = r;
     const cat = d.decor ? '#cfc9bd' : d.color || '#c9d3de';
-    if (d.decor) {
+    if (d.decor && !(CINEMATIC && d.door)) {
       // Staff / service areas: a plain low block, not a room you walk into.
       pushBox(solid, d.x, d.y, 0.2, x1 - x0, y1 - y0, 0.4, tint(cat, 0.1), tint(cat, 0.35));
       return;
     }
-    if (OPEN_RE.test(d.name || '')) {
+    if (isCounterRoom(d)) { counterRoom(solid, glass, signs, r, cat); pushQuad(pick, x0, y0, x1, y1, ROOM_WALL_H, null); owner.push(idx); return; }
+    if (isOpenHall(d)) {
       // Waiting halls / holding areas are open to the corridor: tinted floor and a thin coloured edge, no walls.
       pushQuad(solid, x0, y0, x1, y1, 0.015, tint(cat, 0.62));
       const e = 0.06, ec = tint(cat, 0.15);
@@ -193,8 +261,8 @@ export function buildRooms(stores, wallColor) {
       const front = ds && ds.side === k;
       for (const [p, q] of pieces(s.a, s.b, front ? ds.t : null)) {
         const m = (p + q) / 2, L = q - p;
-        if (front) {
-          // glass panels + a slim frame at the bottom
+        if (front && !d.decor) {
+          // glass panels + a slim frame at the bottom (a staff / service room keeps a plain wall beside its door)
           if (s.horiz) { pushBox(glass, m, s.at, H / 2, L, T * 0.6, H - LINTEL_H); pushBox(solid, m, s.at, 0.04, L, T, 0.08, cap); }
           else { pushBox(glass, s.at, m, H / 2, T * 0.6, L, H - LINTEL_H); pushBox(solid, s.at, m, 0.04, T, L, 0.08, cap); }
         } else if (s.horiz) pushBox(solid, m, s.at, H / 2, L, T, H, wall, cap);
@@ -237,7 +305,8 @@ export function buildLabels(rooms) {
   labelled.forEach((r, i) => {
     const u = atlas.rects[i];
     if (!u) return;
-    const z = r.d.decor ? 0.42 : OPEN_RE.test(r.d.name || '') ? 0.03 : ROOM_WALL_H + 0.03;   // open halls: name painted on the floor
+    const walled = !isOpenHall(r.d) && !(r.d.decor && !(CINEMATIC && r.d.door));
+    const z = walled ? ROOM_WALL_H + 0.03 : r.d.decor ? 0.42 : 0.03;   // open halls: name painted on the floor
     const k = z < 0.1 ? 0.3 : 0.47;   // floor-painted names in open halls are smaller, so they never fill a street-level view
     const w = (r.x1 - r.x0) * k, h = (r.y1 - r.y0) * k, cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
     pushQuad(lab, cx - w, cy - h, cx + w, cy + h, z, null);
@@ -333,20 +402,37 @@ export function graphEdges(floor) {
   return out;
 }
 
-export function buildFurniture(rooms, segs = []) {
-  const all = buildFurnitureRaw(rooms);
+export function buildFurniture(rooms, segs = [], opts = {}) {
+  const all = buildFurnitureRaw(rooms, opts);
   if (!segs.length) return all;
   const lines = aisleLines(rooms, segs);
   return all.filter(([x, y, , sx, sy]) => { const r = AISLE + Math.max(sx, sy) / 2; return !lines.some((l) => segDist([x, y], l) < r); });
 }
 
-function buildFurnitureRaw(rooms) {
+function buildFurnitureRaw(rooms, opts = {}) {
   const out = [];   // [x, y, z(centre), sx, sy, sz, rot, colour]
   for (const r of rooms) {
     const d = r.d;
     if (d.decor || !d.door) continue;
+    if (r.booths) {
+      // Billing counters (cinematic look): a monitor on the counter at every window, a chair behind it.
+      if (opts.only && !opts.only.has('billing')) continue;
+      for (const q of r.booths) {
+        const horiz = q.side === 'S' || q.side === 'N', L = horiz ? q.x1 - q.x0 : q.y1 - q.y0;
+        const o = { S: [0, -1], N: [0, 1], W: [-1, 0], E: [1, 0] }[q.side], front = { S: q.y0, N: q.y1, W: q.x0, E: q.x1 }[q.side];
+        const rot = Math.atan2(o[1], o[0]) - Math.PI / 2, nb = Math.max(1, Math.round(L / 0.62));
+        for (let i = 0; i < nb; i++) {
+          const t = (horiz ? q.x0 : q.y0) + (i + 0.5) * (L / nb);
+          const at = (inward) => (horiz ? [t, front - o[1] * inward] : [front - o[0] * inward, t]);
+          const [mx, my] = at(0.17), [cx, cy] = at(0.48);
+          out.push([mx, my, 0.44 + 0.07, horiz ? 0.18 : 0.02, horiz ? 0.02 : 0.18, 0.13, 0, FC.monitor]);
+          out.push([cx, cy, 0.085, 0.2, 0.2, 0.17, rot, FC.chair], [cx - o[0] * 0.09, cy - o[1] * 0.09, 0.27, horiz ? 0.2 : 0.04, horiz ? 0.04 : 0.2, 0.2, 0, FC.chair]);
+        }
+      }
+      continue;
+    }
     const type = FURN.find(([, re]) => re.test(d.name || ''))?.[0];
-    if (!type) continue;
+    if (!type || (opts.only && !opts.only.has(type))) continue;
     const ds = doorSide({ ...r, door: d.door });
     if (!ds) continue;
     // Room frame: b runs from the back wall (b=0) to the door wall (b=D); a runs across (-W/2..W/2).
@@ -365,7 +451,7 @@ function buildFurnitureRaw(rooms) {
     const chair = (a, b, back = 1) => { put(a, b, 0.2, 0.2, 0.17, FC.chair); put(a, b - back * 0.09, 0.2, 0.04, 0.2, FC.chair, 0.17); };
     const n = (len, step) => Math.max(1, Math.floor(len / step));
     // A seated member of staff (body + head) facing the counter.
-    const staff = (a, b, i) => { put(a, b, 0.17, 0.12, 0.26, i % 2 ? FC.scrub : FC.coat, 0.17); put(a, b, 0.11, 0.11, 0.11, FC.skin, 0.45); };
+    const staff = (a, b, i) => { if (opts.people === false) return; put(a, b, 0.17, 0.12, 0.26, i % 2 ? FC.scrub : FC.coat, 0.17); put(a, b, 0.11, 0.11, 0.11, FC.skin, 0.45); };
     // Counter body: white front, orange top, cross logo near one end, pillars at both ends when there's room.
     const reception = (L, bc) => {
       // built from short sections, so a route aisle through the hall leaves a pass-through gap
@@ -386,6 +472,7 @@ function buildFurnitureRaw(rooms) {
     // A receptionist standing behind the desk: saree (pleated lower part, pallu over the shoulder),
     // dark blouse, arms, head with a hair bun. ~1.6 m tall.
     const receptionist = (a, b) => {
+      if (opts.people === false) return;
       put(a, b, 0.17, 0.12, 0.34, FC.saree);                          // lower saree
       put(a, b, 0.15, 0.1, 0.03, FC.sareeB, 0.08);                      // border band
       put(a, b, 0.14, 0.09, 0.2, FC.blouse, 0.34);                     // blouse / torso
@@ -478,8 +565,8 @@ function buildFurnitureRaw(rooms) {
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const FURN_MAT = new THREE.MeshStandardMaterial({ roughness: 0.7 });
-function Furniture({ rooms, floor }) {
-  const items = useMemo(() => buildFurniture(rooms, floor ? graphEdges(floor) : []), [rooms, floor]);
+function Furniture({ rooms, floor, only = null, people = true }) {
+  const items = useMemo(() => buildFurniture(rooms, floor ? graphEdges(floor) : [], { only, people }), [rooms, floor, only, people]);
   const ref = React.useRef();
   useEffect(() => {
     if (!ref.current || !items.length) return;   // nothing drawn on this floor
@@ -529,7 +616,11 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
           <meshBasicMaterial map={signs.texture} toneMapped={false} side={THREE.FrontSide} />
         </mesh>
       )}
-      {late && !CINEMATIC && (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />)}
+      {late && (CINEMATIC
+        // cinematic look: the public counters and seating only (reception desk, counters, billing, pharmacy, waiting
+        // and dining halls), never anyone sitting at them
+        ? (tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} />)
+        : (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />))}
       <mesh geometry={built.pick} material={mats.pick} raycast={noPick ? noRay : THREE.Mesh.prototype.raycast}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}
         onPointerMove={(e) => { e.stopPropagation(); document.body.style.cursor = roomAt(e) ? 'pointer' : 'auto'; }}

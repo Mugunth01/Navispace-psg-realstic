@@ -1,7 +1,7 @@
 // The walls of one floor as 2D segments (for the third-person camera's collision test) and the rooms'
 // upper walls, built from the SAME rectangles HospitalRooms draws, so nothing moves: the map data stays
 // the source of truth. Pure functions, no React.
-import { OPEN_RE, WALL_T, INSET, DOOR_W, doorSide, pieces, ROOM_WALL_H } from '../HospitalRooms.jsx';
+import { OPEN_RE, WALL_T, INSET, DOOR_W, doorSide, pieces, ROOM_WALL_H, isCounterRoom, counterBooths } from '../HospitalRooms.jsx';
 import { outdoor as fixtures } from '../../data/floors.js';
 import { ENTRY_H } from './perimeter.js';
 
@@ -28,7 +28,7 @@ const rectSegs = (r) => [
 
 export function halls(floor) {
   return fixtures.filter((o) => o.floor === floor && o.kind === 'balcony' && o.x1 > o.x0 && o.y1 > o.y0)
-    .map((o) => ({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, elev: o.meta?.elev ?? 1.35, depth: Math.max(0.3, o.meta?.depth ?? 1.0), sides: String(o.meta?.sides ?? 'NSEW').toUpperCase() }));
+    .map((o) => ({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, elev: o.meta?.elev ?? 1.35, depth: Math.max(0.3, o.meta?.depth ?? 1.0), sides: String(o.meta?.sides ?? o.meta?.open ?? 'NSEW').toUpperCase() }));   // a new admin balcony has { open: 'S' } until its sides are ticked
 }
 const inside = (x, y, r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
 
@@ -36,7 +36,9 @@ const inside = (x, y, r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
 export function wallSegments(stores, floor) {
   const out = [];
   for (const d of stores) {
-    if (!d.w || !d.d || OPEN_RE.test(d.name || '')) continue;
+    if (!d.w || !d.d) continue;
+    if (isCounterRoom(d)) { for (const q of counterBooths({ ...roomRect(d), d })) out.push(...rectSegs(q)); continue; }   // the counters are solid
+    if (OPEN_RE.test(d.name || '')) continue;
     const r = roomRect(d);
     if (d.decor || d.categoryId === 'stall') { out.push(...rectSegs(r)); continue; }
     const ds = doorSide({ ...r, door: d.door });
@@ -105,9 +107,18 @@ export function upperWalls(stores, floor) {
   const b = { pos: [], nor: [] }, hs = halls(floor);
   const topAt = (x, y) => { const h = hs.find((q) => inside(x, y, q)); return h ? h.elev : CEIL_H; };
   for (const d of stores) {
-    if (!d.w || !d.d || OPEN_RE.test(d.name || '') || d.categoryId === 'stall') continue;
+    if (!d.w || !d.d || d.categoryId === 'stall') continue;
+    if (isCounterRoom(d)) {   // the wall over each counter room, from its lintel up to the ceiling
+      for (const q of counterBooths({ ...roomRect(d), d })) {
+        const t = topAt((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2), h2 = WALL_T / 2;
+        pushBox(b, (q.x0 + q.x1) / 2, q.y0 + h2, ROOM_WALL_H, q.x1 - q.x0, WALL_T, t); pushBox(b, (q.x0 + q.x1) / 2, q.y1 - h2, ROOM_WALL_H, q.x1 - q.x0, WALL_T, t);
+        pushBox(b, q.x0 + h2, (q.y0 + q.y1) / 2, ROOM_WALL_H, WALL_T, q.y1 - q.y0, t); pushBox(b, q.x1 - h2, (q.y0 + q.y1) / 2, ROOM_WALL_H, WALL_T, q.y1 - q.y0, t);
+      }
+      continue;
+    }
+    if (OPEN_RE.test(d.name || '')) continue;
     const r = roomRect(d), top = topAt(d.x, d.y);
-    if (d.decor) { pushBox(b, d.x, d.y, 0.4, r.x1 - r.x0, r.y1 - r.y0, top); continue; }
+    if (d.decor && !d.door) { pushBox(b, d.x, d.y, 0.4, r.x1 - r.x0, r.y1 - r.y0, top); continue; }
     for (const s of Object.values(sidesOf(r))) {
       const L = s.b - s.a, m = (s.a + s.b) / 2;
       if (L <= 0.02) continue;

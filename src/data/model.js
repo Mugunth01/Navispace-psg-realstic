@@ -121,6 +121,7 @@ export function buildModel(bundle, { publicOnly = true } = {}) {
       mapped: !decor && Array.isArray(e.door), decor: !!decor,
       dataSource: e.data_source,
     };
+    if (decor && Array.isArray(e.door)) rec.door = [r3(e.door[0]), r3(e.door[1])];   // staff / service rooms: a door is drawn, nobody is routed there
     if (rec.mapped) {
       rec.door = [r3(e.door[0]), r3(e.door[1])];
       const n = nearestOnWalkways(floor, rec.door);

@@ -388,14 +388,16 @@ function Pulse({ x, y, color }) {
     </mesh>
   );
 }
-export function EventPins({ floor, events, kinds, onPick }) {
-  const here = events.filter((e) => e.place && e.place.floor === floor && e.place.x != null);
-  return here.map((e) => {
-    const k = kinds(e);
+// Kept mounted and only hidden (off this floor, while walking a route, in the outdoor view):
+// unmounting a drei <Html> throws React 19's removeChild error.
+export function EventPins({ floor, events, kinds, onPick, hidden = false }) {
+  const all = events.filter((e) => e.place && e.place.x != null);
+  return all.map((e) => {
+    const k = kinds(e), show = !hidden && e.place.floor === floor;
     return (
-      <group key={e.id}>
+      <group key={e.id} visible={show}>
         <Pulse x={e.place.x} y={e.place.y} color={k.color} />
-        <Html center position={[e.place.x, e.place.y, 1.9]} zIndexRange={[6, 4]}>
+        <Html center position={[e.place.x, e.place.y, 1.9]} zIndexRange={[6, 4]} style={{ display: show ? 'block' : 'none' }}>
           <button type="button" className="evPin" style={{ '--ev': k.color }} onClick={() => onPick?.(e.place.id)}>
             <k.Icon size={14} aria-hidden="true" /> {e.title}
           </button>

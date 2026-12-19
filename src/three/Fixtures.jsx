@@ -99,24 +99,33 @@ function Balcony({ o }) {
 // finial on top. The face that looks away from the campus (the one visitors drive up to) carries the
 // hospital name and MAIN ENTRANCE; the face towards the campus says EXIT (blue / green letters on white).
 let archTexCache = new Map();
-function archTexture(name, line2, exit) {
-  const key = name + '|' + line2 + '|' + exit;
+function archTexture(name, line2, exit, sub = '', aspect = 4) {
+  // The canvas has the sign's own proportions, so the letters are not stretched across the beam.
+  const W = 2048, H = Math.max(128, Math.min(512, Math.round(W / Math.max(1, aspect))));
+  const key = [name, line2, exit, sub, H].join('|');
   if (archTexCache.has(key)) return archTexCache.get(key);
-  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
-  g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, 1024, 256);
+  const font = (px) => `800 ${Math.round(px)}px Inter, system-ui, sans-serif`;
+  g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   if (exit) {
-    g.fillStyle = '#0e8a45'; g.font = '800 132px Inter, system-ui, sans-serif'; g.fillText('EXIT', 512, 108);
-    g.fillStyle = '#1f2f6b'; g.font = '700 44px Inter, system-ui, sans-serif'; g.fillText(name + '  ·  THANK YOU', 512, 210, 900);
+    g.fillStyle = '#0e8a45'; g.font = font(H * 0.5); g.fillText('EXIT', W / 2, H * 0.4);
+    g.fillStyle = '#1f2f6b'; g.font = font(H * 0.17); g.fillText(name + '  ·  THANK YOU', W / 2, H * 0.8, W * 0.7);
+  } else if (sub) {
+    // the admin's "Second line" (e.g. PSG IMSR) sits small between the name and MAIN ENTRANCE
+    g.fillStyle = '#1f2f6b'; g.font = font(H * 0.42); g.fillText(name, W / 2, H * 0.3, W * 0.72);
+    g.fillStyle = '#4a5a8c'; g.font = font(H * 0.155); g.fillText(sub, W / 2, H * 0.585, W * 0.6);
+    g.fillStyle = '#0e8a45'; g.font = font(H * 0.24); g.fillText(line2, W / 2, H * 0.82, W * 0.66);
   } else {
-    g.fillStyle = '#1f2f6b'; g.font = '800 92px Inter, system-ui, sans-serif'; g.fillText(name, 512, 100, 800);
-    g.fillStyle = '#0e8a45'; g.font = '800 56px Inter, system-ui, sans-serif'; g.fillText(line2, 512, 196, 760);
+    g.fillStyle = '#1f2f6b'; g.font = font(H * 0.46); g.fillText(name, W / 2, H * 0.36, W * 0.72);
+    g.fillStyle = '#0e8a45'; g.font = font(H * 0.27); g.fillText(line2, W / 2, H * 0.77, W * 0.66);
   }
-  g.strokeStyle = '#1f2f6b'; g.lineWidth = 6; g.fillStyle = '#1f2f6b';
-  for (const cx of [119, 905]) {
-    g.beginPath(); g.moveTo(cx, 88); g.lineTo(cx + 70, 128); g.lineTo(cx, 168); g.lineTo(cx - 70, 128); g.closePath(); g.stroke();
-    g.font = '800 30px Inter, system-ui, sans-serif'; g.fillText('PSG', cx, 130);
+  const k = H / 256;
+  g.strokeStyle = '#1f2f6b'; g.lineWidth = 6 * k; g.fillStyle = '#1f2f6b';
+  for (const cx of [W * 0.075, W * 0.925]) {
+    g.beginPath(); g.moveTo(cx, H / 2 - 40 * k); g.lineTo(cx + 70 * k, H / 2); g.lineTo(cx, H / 2 + 40 * k); g.lineTo(cx - 70 * k, H / 2); g.closePath(); g.stroke();
+    g.font = font(30 * k); g.fillText('PSG', cx, H / 2 + 2 * k);
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   archTexCache.set(key, t);
@@ -127,7 +136,9 @@ function Arch({ o }) {
   const span = horiz ? w : d, cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
   const H = 2.1, beamH = 0.62, beamD = Math.max(0.9, horiz ? d : w);
   const title = (o.meta?.title || 'PSG HOSPITALS').toUpperCase(), line2 = (o.meta?.entrance || 'MAIN ENTRANCE').toUpperCase();
-  const tex = useMemo(() => ({ front: archTexture(title, line2, false), back: archTexture(title, line2, true) }), [title, line2]);
+  const sub = String(o.meta?.subtitle ?? 'PSG IMSR').trim().toUpperCase();
+  const aspect = (span * 0.7) / (beamH * 0.86);       // the sign plane below: signW × beamH·0.86
+  const tex = useMemo(() => ({ front: archTexture(title, line2, false, sub, aspect), back: archTexture(title, line2, true, '', aspect) }), [title, line2, sub, aspect]);
   // the face looking away from the campus is the way in
   const away = Math.sign(horiz ? cy - SHELL.cy : cx - SHELL.cx) || -1;
   const P = (u, v, z) => (horiz ? [u, v, z] : [v, u, z]);

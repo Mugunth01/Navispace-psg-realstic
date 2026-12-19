@@ -686,7 +686,7 @@ function MallApp({ model }) {
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
-      liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to } : null}
+      liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to, floors: step.floors } : null}
       hunt={hunt && huntBoard && floor === huntBoard.floor ? huntBoard : null}
       pin={navigating && arrived && d && floor === d.floor ? { x: d.x, y: d.y, label: d.name } : null}
       startLabel={walkHere && walkHere.length > 3 && (navigating || walkHere.fromName !== s?.name) && !(navigating && (guidePhase === 'exit' || guidePhase === 'ready')) ? walkHere.fromName : null}

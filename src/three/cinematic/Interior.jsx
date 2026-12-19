@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { footprint, walkRects } from '../../data/floors.js';
+import { footprint, walkRects, stairs as STAIRWAYS } from '../../data/floors.js';
 import { floorWallSurface } from '../realistic/surfaces.js';
 import { CEIL_H, halls, upperWalls, subtractRect } from './walls.js';
 import { perimeter, wallsOf, runAt, ENTRY_H } from './perimeter.js';
@@ -86,10 +86,24 @@ export function buildInterior(floor, stores) {
       ...walkRects.filter((w) => w.floor === floor && w.kind !== 'outdoor' && w.kind !== 'ramp').map((w) => ({ x0: w.x0 - M, x1: w.x1 + M, y0: w.y0 - M, y1: w.y1 + M })),
     ];
   }
+  // Stairwells: the ceiling is open over each staircase and its shaft rises to the floor above, so a
+  // guide climbing to the half landing walks up into it instead of through a flat ceiling.
+  const over = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  const wells = STAIRWAYS.filter((st) => st.floor === floor && st.w > 0.3 && st.d > 0.3)
+    .map((st) => ({ x0: st.x - st.w / 2, x1: st.x + st.w / 2, y0: st.y - st.d / 2, y1: st.y + st.d / 2 }))
+    .filter((w) => !hs.some((h) => over(w, h)));
   for (const r of foot) {
     let parts = [r];
-    for (const h of hs) parts = parts.flatMap((q) => subtractRect(q, h));
+    for (const h of [...hs, ...wells]) parts = parts.flatMap((q) => subtractRect(q, h));
     for (const q of parts) down(low, q, CEIL_H);
+  }
+  const SHAFT = CEIL_H + 0.9;
+  for (const w of wells) {
+    down(low, w, SHAFT);
+    strip(sides, [w.x0, w.y0], [w.x1, w.y0], CEIL_H, SHAFT, [0, 1]);
+    strip(sides, [w.x1, w.y1], [w.x0, w.y1], CEIL_H, SHAFT, [0, -1]);
+    strip(sides, [w.x0, w.y1], [w.x0, w.y0], CEIL_H, SHAFT, [1, 0]);
+    strip(sides, [w.x1, w.y0], [w.x1, w.y1], CEIL_H, SHAFT, [-1, 0]);
   }
   for (const h of hs) {
     const top = h.elev + CEIL_H, D = h.depth, has = (k) => h.sides.includes(k);

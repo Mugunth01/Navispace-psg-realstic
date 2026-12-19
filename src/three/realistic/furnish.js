@@ -16,10 +16,12 @@ const RADIUS = {
   lm_reception_desk: 0, prop_trolley: 0.14, prop_wheelchair: 0.17,
 };
 
-export function furnishRooms(rooms, segs = []) {
+// opts.only: the room types to furnish (all when absent); opts.people: false leaves out the staff figures.
+export function furnishRooms(rooms, segs = [], opts = {}) {
   const out = new Map();
   const lines = segs.length ? aisleLines(rooms, segs) : [];
   const add = (name, x, y, z, rot, s = 1, check = true) => {
+    if (opts.people === false && name.startsWith('ppl_')) return;
     const r = (RADIUS[name] ?? 0.2) * s;
     if (check && lines.some((l) => segDist([x, y], l) < AISLE * 0.8 + r)) return;
     if (!out.has(name)) out.set(name, []);
@@ -28,8 +30,26 @@ export function furnishRooms(rooms, segs = []) {
   for (const r of rooms) {
     const d = r.d;
     if (d.decor || !d.door) continue;
+    if (r.booths) {
+      // Billing counters (cinematic look): at every window of each counter, a monitor on the counter
+      // facing the cashier's chair behind it.
+      if (opts.only && !opts.only.has('billing')) continue;
+      for (const q of r.booths) {
+        const horiz = q.side === 'S' || q.side === 'N', L = horiz ? q.x1 - q.x0 : q.y1 - q.y0;
+        const out_ = { S: [0, -1], N: [0, 1], W: [-1, 0], E: [1, 0] }[q.side];
+        const front = { S: q.y0, N: q.y1, W: q.x0, E: q.x1 }[q.side], nb = Math.max(1, Math.round(L / 0.62));
+        for (let i = 0; i < nb; i++) {
+          const t = (horiz ? q.x0 : q.y0) + (i + 0.5) * (L / nb);
+          const at = (inward) => (horiz ? [t, front - out_[1] * inward] : [front - out_[0] * inward, t]);
+          const [mx, my] = at(0.16), [cx, cy] = at(0.5);
+          add('prop_monitor', mx, my, 0.44, face(-out_[0], -out_[1]), 1, false);
+          add('prop_chair_office', cx, cy, 0, face(out_[0], out_[1]), 1, false);
+        }
+      }
+      continue;
+    }
     const type = FURN.find(([, re]) => re.test(d.name || ''))?.[0];
-    if (!type) continue;
+    if (!type || (opts.only && !opts.only.has(type))) continue;
     const ds = doorSide({ ...r, door: d.door });
     if (!ds) continue;
     const horiz = ds.side === 'S' || ds.side === 'N';

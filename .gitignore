@@ -11,3 +11,4 @@ dist-offline
 dist-artifact
 tools/character/previews/*.png
 .scratch/
+dist-admintest

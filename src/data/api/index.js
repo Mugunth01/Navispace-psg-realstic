@@ -49,7 +49,7 @@ export function toBundle(db, source) {
     if (NOT_PLACES.has(r.category)) continue;
     const R = rectOf(r), poly = [[R.x0, R.y0], [R.x1, R.y0], [R.x1, R.y1], [R.x0, R.y1]];
     if (r.category === 'service') {
-      entities.push({ id: `e-${r.code}`, floor_id: r.floor_id, kind: 'SERVICE', code: r.code, label: r.name_en, geometry: { poly }, data_source: 'SCHEMATIC' });
+      entities.push({ id: `e-${r.code}`, floor_id: r.floor_id, kind: 'SERVICE', code: r.code, label: r.name_en, geometry: { poly }, door: doorOfRoom(r), data_source: 'SCHEMATIC' });
       continue;
     }
     stores.push({ id: r.code, floor_id: r.floor_id, unit_code: r.code, name: r.name_en, name_ta: r.name_ta, status: 'OPEN', searchable: r.searchable !== false, keywords: r.keywords || '', description: null });
