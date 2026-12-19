@@ -1,6 +1,6 @@
 // Outdoor life on the High tier: parked cars, scooters and ambulances in the admin's parking areas,
 // an ambulance at the emergency portico, street lamps along roads and drives, garden benches, wheelchairs
-// at the main portico, and trees round the campus. Everything is placed from the admin data; nothing
+// at the main portico (not in the cinematic look), and trees round the campus. Everything is placed from the admin data; nothing
 // sits on a road, path or building because positions come from those same rectangles.
 import React, { useMemo } from 'react';
 import { outdoor, BOUNDS } from '../../data/floors.js';
@@ -44,11 +44,11 @@ export default function OutdoorModels({ floor, vehicles = [] }) {
           const x = horiz ? cx : side < 0 ? x0 + 0.35 : x1 - 0.35, y = horiz ? (side < 0 ? y0 + 0.35 : y1 - 0.35) : cy;
           add('prop_bench_park', [x, y, 0, face(horiz ? 0 : side, horiz ? side : 0), 1]);
         }
-      } else if (CINEMATIC) {
-        // architecture and gardens only: no ambulance at the portico, no wheelchairs
       } else if (o.kind === 'portico' && /emergency/i.test(o.name || '') && !vehicles.some((v) => v[0] === 'veh_ambulance')) {
         const horiz = w >= d;
         add('veh_ambulance', [cx, cy, 0, horiz ? Math.PI / 2 : 0, Math.min(1, Math.max(w, d) / 2.3)]);
+      } else if (CINEMATIC) {
+        // no wheelchairs under the main portico: the way in stays clear
       } else if (o.kind === 'portico' && /main/i.test(o.name || '')) {
         for (let k = 0; k < 3; k++) add('prop_wheelchair', [x0 + 0.5 + k * 0.32, y1 - 0.45, 0, face(0, -1), 1]);
       }

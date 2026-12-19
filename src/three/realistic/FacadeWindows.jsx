@@ -15,6 +15,7 @@ export default function FacadeWindows({ runs, storeyH, bay = 1.6 }) {
       const storeys = Math.max(1, Math.round(r.h / storeyH));
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) * (L / n), x = r.a[0] + dx * t + r.n[0] * 0.01, y = r.a[1] + dy * t + r.n[1] * 0.01;
+        if ((r.glass || []).some(([g0, g1]) => t > g0 - 0.45 && t < g1 + 0.45)) continue;          // glass fronts (cinematic): no windows on them
         const atEntrance = (r.open || []).some(([o0, o1]) => t > o0 - 0.45 && t < o1 + 0.45);
         for (let s = atEntrance ? 1 : 0; s < storeys; s++) out.push([x, y, s * storeyH, rot, 1]);   // no window over a doorway
       }

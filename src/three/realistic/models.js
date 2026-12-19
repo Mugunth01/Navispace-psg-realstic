@@ -131,5 +131,5 @@ export function assetBox(list) {
 }
 
 // Start fetching every group as soon as the realistic High tier is known, while the first frames render.
-// The cinematic look draws architecture and gardens only: no people, vehicles or landmark models to fetch.
-export function preloadModels() { for (const g of CINEMATIC ? ['props', 'kit'] : ['props', 'kit', 'people', 'landmarks', 'vehicles']) loadGroup(g); }
+// The cinematic look draws architecture, gardens and the parked vehicles: no people or landmark models to fetch.
+export function preloadModels() { for (const g of CINEMATIC ? ['props', 'kit', 'vehicles'] : ['props', 'kit', 'people', 'landmarks', 'vehicles']) loadGroup(g); }

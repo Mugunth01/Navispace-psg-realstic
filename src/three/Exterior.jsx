@@ -5,11 +5,13 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { REALISTIC, CINEMATIC } from './realistic/look.js';
-import { openingsOf } from './cinematic/perimeter.js';
+import { perimeter, onLine } from './cinematic/perimeter.js';
+import { CEIL_H, halls } from './cinematic/walls.js';
 import { tex } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import FacadeWindows from './realistic/FacadeWindows.jsx';
-import { plates, BOUNDS, blocks, outdoor } from '../data/floors.js';
+import { EntranceCanopies } from './cinematic/Entrances.jsx';
+import { plates, footprint, BOUNDS, blocks, outdoor } from '../data/floors.js';
 
 export const STOREY_H = 1.4;     // 3.5 m
 const STOREYS = 4;
@@ -73,23 +75,28 @@ function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
 // The building block a plate belongs to (its centre inside the block's outline).
 const blockOf = (p) => blocks.find((b) => { const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2; return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1; }) || null;
 
-const ENTRY_H = 0.96;     // entrances: 2.4 m, as indoors (cinematic/Interior.jsx)
-// Entrance glass: dark, a little reflective, with a warm glow from the lobby behind it.
-const DOOR_FRAME = new THREE.MeshStandardMaterial({ color: '#cfd5db', roughness: 0.3, metalness: 0.7, side: THREE.DoubleSide });
-const DOOR_GLASS = new THREE.MeshStandardMaterial({ color: '#4a6a82', emissive: new THREE.Color('#c79a5c'), emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.45 });
+// Cinematic look: where the wall is glass (every entrance, the fronts onto porticos; cinematic/perimeter.js)
+// the shell leaves the storey open for the glass bay (cinematic/Entrances.jsx) and carries on above it in
+// the blue glass cladding, so every entrance reads as a glass front from outside, the same bay as inside.
 function buildShell(floor, route = null) {
   // Every wing of a block is the same height and the wings are closed up (a hair wider), so the
   // block reads as ONE building with courtyards, not a row of separate boxes.
   const G = 0.12;
-  const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4)
+  const list = (CINEMATIC ? footprint(floor) : plates.filter((p) => p.floor === floor)).filter((p) => (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4)
     .map((p) => ({ ...p, x0: p.x0 - G, x1: p.x1 + G, y0: p.y0 - G, y1: p.y1 + G }));
   const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] }, runs = [];
-  const doors = { pos: [], uv: [], nor: [] }, frames = { pos: [], uv: [], nor: [] };      // cinematic look: glass doors in the entrances
   const BAY = 1.6;
+  const per = CINEMATIC ? perimeter(floor, route) : null;          // the indoor walls' runs: their glass is the shell's glass
+  const hs = CINEMATIC ? halls(floor) : [];
+  const topAt = (x, y) => { const q = hs.find((k) => x >= k.x0 - 0.3 && x <= k.x1 + 0.3 && y >= k.y0 - 0.3 && y <= k.y1 + 0.3); return q ? q.elev + CEIL_H : CEIL_H; };
+  // The front (silver / blue glass) block's skin also covers the bits of other wings that reach its front
+  // line (the central spine at the main entrance stands 25 cm proud of it): one front, one material.
+  const fronts = list.filter(isFrontBlock);
+  const nearFront = (x, y) => fronts.some((f) => x > f.x0 - 0.6 && x < f.x1 + 0.6 && y > f.y0 - 0.6 && y < f.y1 + 0.6);
   const H = (p) => (blockOf(p)?.storeys || STOREYS) * STOREY_H;
   const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
   for (const p of list) {
-    const b = isFrontBlock(p) ? clad : brick, h = H(p);
+    const own = isFrontBlock(p) ? clad : brick, h = H(p);
     // four walls; a wall is skipped where it is buried inside a neighbouring block
     const walls = [
       [[p.x0, p.y0], [p.x1, p.y0], [0, -1]], [[p.x1, p.y1], [p.x0, p.y1], [0, 1]],
@@ -106,29 +113,21 @@ function buildShell(floor, route = null) {
       };
       const flush = (t1) => {
         if (run == null) return;
-        const A = at(run), Cc = at(t1), u0 = (run * L) / BAY, u1 = (t1 * L) / BAY;
-        // Cinematic look: the walls open where people walk in (the same openings as the indoor walls)
-        const len = (t1 - run) * L, ops = CINEMATIC ? openingsOf({ a: A, c: Cc, n, len }, floor, route) : [];
-        if (!ops.length) quad(b, A, Cc, 0, h, u0, u1);
-        else {
-          const P = (s) => [A[0] + ((Cc[0] - A[0]) * s) / len, A[1] + ((Cc[1] - A[1]) * s) / len], U = (s) => u0 + s / BAY;
-          let s0 = 0;
-          for (const [o0, o1] of ops) {
-            if (o0 - s0 > 0.01) quad(b, P(s0), P(o0), 0, h, U(s0), U(o0));
-            quad(b, P(o0), P(o1), ENTRY_H, h, U(o0), U(o1));                       // over the entrance
-            const e = [n[0] * -0.04, n[1] * -0.04];                                  // the glass set back a little
-            const g0 = P(o0), g1 = P(o1);
-            quad(doors, [g0[0] + e[0], g0[1] + e[1]], [g1[0] + e[0], g1[1] + e[1]], 0, ENTRY_H, 0, (o1 - o0) / 1.0);
-            const f = [n[0] * 0.012, n[1] * 0.012];                                  // silver frame, just proud of the wall
-            quad(frames, [g0[0] + f[0], g0[1] + f[1]], (() => { const q = P(o0 + 0.08); return [q[0] + f[0], q[1] + f[1]]; })(), 0, ENTRY_H + 0.06, 0, 0);
-            quad(frames, (() => { const q = P(o1 - 0.08); return [q[0] + f[0], q[1] + f[1]]; })(), [g1[0] + f[0], g1[1] + f[1]], 0, ENTRY_H + 0.06, 0, 0);
-            quad(frames, [g0[0] + f[0], g0[1] + f[1]], [g1[0] + f[0], g1[1] + f[1]], ENTRY_H, ENTRY_H + 0.06, 0, 0);
-            quad(frames, (() => { const q = P(o0 + 0.46 * (o1 - o0)); return [q[0] + f[0], q[1] + f[1]]; })(), (() => { const q = P(o0 + 0.54 * (o1 - o0)); return [q[0] + f[0], q[1] + f[1]]; })(), 0, ENTRY_H, 0, 0);
-            s0 = o1;
-          }
-          if (len - s0 > 0.01) quad(b, P(s0), P(len), 0, h, U(s0), U(len));
+        const A = at(run), Cc = at(t1), u0 = (run * L) / BAY;
+        const len = (t1 - run) * L, mid = at((run + t1) / 2);
+        const b = own === brick && nearFront(mid[0], mid[1]) ? clad : own;
+        // Cinematic look: the glass stretches of the indoor walls on this line (entrances, portico fronts)
+        const zones = per ? onLine(per, A, Cc, n, 'glass') : [];
+        const P = (s) => [A[0] + ((Cc[0] - A[0]) * s) / len, A[1] + ((Cc[1] - A[1]) * s) / len], U = (s) => u0 + s / BAY;
+        let s0 = 0;
+        for (const [g0, g1] of zones) {
+          if (g0 - s0 > 0.01) quad(b, P(s0), P(g0), 0, h, U(s0), U(g0));
+          const m = P((g0 + g1) / 2), top = Math.min(h, topAt(m[0], m[1]));
+          if (h - top > 0.01) quad(clad, P(g0), P(g1), top, h, U(g0), U(g1));     // blue glass above the glass bay
+          s0 = g1;
         }
-        if (b === brick) runs.push({ a: A, c: Cc, n, h, open: ops });   // brick walls get kit windows on the High tier
+        if (len - s0 > 0.01) quad(b, P(s0), P(len), 0, h, U(s0), U(len));
+        if (b === brick) runs.push({ a: A, c: Cc, n, h, glass: zones });   // brick walls get kit windows on the High tier (none over the glass)
         run = null;
       };
       for (let i = 0; i < steps; i++) {
@@ -171,7 +170,7 @@ function buildShell(floor, route = null) {
     return { id: b.id, name: b.name, x: (face.x0 + face.x1) / 2, y: face.y0, h: H(face), w: face.x1 - face.x0, front: isFrontBlock(face),
       cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, top };
   }).filter(Boolean);
-  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), doors: geo(doors), frames: geo(frames), props, front, names, runs, H: front ? H(front) : STOREYS * STOREY_H };
+  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, names, runs, H: front ? H(front) : STOREYS * STOREY_H };
 }
 
 function boardTex(text) {
@@ -187,7 +186,7 @@ function tagTex(text) {
     g.fillStyle = '#fff'; g.font = '700 58px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 3, W - 60);
   });
 }
-function BlockName({ n }) {
+function BlockName({ n, tag = true }) {
   const tex = useMemo(() => ({ board: boardTex(n.name.toUpperCase()), tag: tagTex(n.name) }), [n.name]);
   useEffect(() => () => { tex.board.dispose(); tex.tag.dispose(); }, [tex]);
   const bw = Math.min(9, n.w * 0.7);
@@ -196,7 +195,7 @@ function BlockName({ n }) {
       <mesh position={[n.x, n.y - 0.04, n.h - (n.front ? 1.45 : 0.6)]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[bw, bw * 128 / 1024]} /><meshBasicMaterial map={tex.board} toneMapped={false} />
       </mesh>
-      <sprite position={[n.cx, n.cy, n.top + 2.2]} scale={[12, 2, 1]}><spriteMaterial map={tex.tag} depthTest={false} toneMapped={false} /></sprite>
+      {tag && <sprite position={[n.cx, n.cy, n.top + 2.2]} scale={[12, 2, 1]}><spriteMaterial map={tex.tag} depthTest={false} toneMapped={false} /></sprite>}
     </group>
   );
 }
@@ -211,8 +210,9 @@ function signTex(text) {
 
 // The main entrance portico as it really is (site photo, Dec 2026): a double-height covered
 // forecourt under the front block. Square dark pillars on the open side, a coffered ceiling with
-// down-lights, a glass curtain wall at the back with the first-floor balcony (steel railing) seen
-// through it, and a light granite floor with warm bands. The upper floors carry on above.
+// down-lights and a light granite floor with warm bands; the upper floors carry on above. The glass
+// curtain wall at the back is the building's front (cinematic/Entrances.jsx), with the lobby and its
+// first-floor gallery seen through it.
 function cofferTex() {
   return canvasTex(256, 256, (g, W, H) => {
     g.fillStyle = '#efe7dd'; g.fillRect(0, 0, W, H);
@@ -229,10 +229,20 @@ function graniteTex() {
   });
 }
 function MainPortico({ o, H, mats }) {
-  const { x0, x1, y0, y1 } = o, w = x1 - x0, d = y1 - y0;
   // which edge touches the building (the back of the portico)
   const onB = (x, y) => plates.some((p) => p.floor === o.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
-  const back = onB((x0 + x1) / 2, y1 + 0.3) ? 'N' : onB((x0 + x1) / 2, y0 - 0.3) ? 'S' : onB(x0 - 0.3, (y0 + y1) / 2) ? 'W' : 'E';
+  const back = onB((o.x0 + o.x1) / 2, o.y1 + 0.3) ? 'N' : onB((o.x0 + o.x1) / 2, o.y0 - 0.3) ? 'S' : onB(o.x0 - 0.3, (o.y0 + o.y1) / 2) ? 'W' : 'E';
+  // Only the part outside the building is the forecourt: the admin's portico runs a little way into the
+  // floor plate, and the building's front (its glass, cinematic/Entrances.jsx) stands on the plate edge.
+  const own = plates.filter((p) => p.floor === o.floor && p.x1 > o.x0 && p.x0 < o.x1 && p.y1 > o.y0 && p.y0 < o.y1);
+  let { x0, x1, y0, y1 } = o;
+  if (own.length) {
+    if (back === 'N') y1 = Math.min(y1, ...own.map((p) => p.y0)) - 0.12;
+    if (back === 'S') y0 = Math.max(y0, ...own.map((p) => p.y1)) + 0.12;
+    if (back === 'E') x1 = Math.min(x1, ...own.map((p) => p.x0)) - 0.12;
+    if (back === 'W') x0 = Math.max(x0, ...own.map((p) => p.x1)) + 0.12;
+  }
+  const w = Math.max(0.2, x1 - x0), d = Math.max(0.2, y1 - y0);
   const PH = Math.min(H - 0.4, STOREY_H * 2);
   const tex = useMemo(() => {
     const c = cofferTex(); c.repeat.set(w / 1.1, d / 1.1);
@@ -241,9 +251,7 @@ function MainPortico({ o, H, mats }) {
   }, [w, d]);
   useEffect(() => () => { tex.c.dispose(); tex.g.dispose(); }, [tex]);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  // back wall line and the open front, in map coordinates
   const horizBack = back === 'N' || back === 'S';
-  const by = back === 'N' ? y1 : y0, bx = back === 'E' ? x1 : x0;
   const frontY = back === 'N' ? y0 : y1, frontX = back === 'E' ? x0 : x1;
   const pillars = [];
   const n = Math.max(2, Math.round((horizBack ? w : d) / 2.6));
@@ -252,12 +260,6 @@ function MainPortico({ o, H, mats }) {
     const px = horizBack ? x0 + t * w : frontX, py = horizBack ? frontY : y0 + t * d;
     pillars.push(<mesh key={'p' + i} position={[px, py, PH / 2]} material={PORT.pillar} castShadow><boxGeometry args={[0.36, 0.36, PH]} /></mesh>);
   }
-  const L = horizBack ? w : d, mull = [];
-  for (let i = 0; i <= Math.round(L / 0.9); i++) {
-    const t = -L / 2 + (i * L) / Math.round(L / 0.9);
-    mull.push(<mesh key={'m' + i} position={horizBack ? [cx + t, by, PH / 2] : [bx, cy + t, PH / 2]} material={PORT.frame}><boxGeometry args={horizBack ? [0.04, 0.06, PH] : [0.06, 0.04, PH]} /></mesh>);
-  }
-  const off = back === 'N' ? -0.25 : back === 'S' ? 0.25 : back === 'E' ? -0.25 : 0.25;   // balcony just inside the glass
   return (
     <group raycast={() => null}>
       <mesh position={[cx, cy, 0.012]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.g} roughness={0.25} metalness={0.05} /></mesh>
@@ -268,22 +270,11 @@ function MainPortico({ o, H, mats }) {
       {/* upper floors over the forecourt, with the coffered ceiling underneath */}
       <mesh position={[cx, cy, (PH + H - 0.03) / 2]} material={mats.clad} castShadow><boxGeometry args={[w, d, H - 0.03 - PH]} /></mesh>
       <mesh position={[cx, cy, PH - 0.005]} rotation={[Math.PI, 0, 0]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.c} roughness={0.8} /></mesh>
-      {/* glass curtain wall at the back, first-floor balcony seen through it */}
-      <mesh position={horizBack ? [cx, by, PH / 2] : [bx, cy, PH / 2]} material={PORT.glass} renderOrder={2}><boxGeometry args={horizBack ? [L, 0.03, PH] : [0.03, L, PH]} /></mesh>
-      {mull}
-      <mesh position={horizBack ? [cx, by, STOREY_H] : [bx, cy, STOREY_H]} material={PORT.slab}><boxGeometry args={horizBack ? [L, 0.12, 0.1] : [0.12, L, 0.1]} /></mesh>
-      {[0.36, 0.22].map((z, i) => (
-        <mesh key={'rl' + i} position={horizBack ? [cx, by + off, STOREY_H + z] : [bx + off, cy, STOREY_H + z]} material={PORT.steel}><boxGeometry args={horizBack ? [L, 0.02, 0.02] : [0.02, L, 0.02]} /></mesh>
-      ))}
     </group>
   );
 }
 const PORT = {
   pillar: new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.4, metalness: 0.35 }),
-  frame: new THREE.MeshStandardMaterial({ color: '#1f242a', roughness: 0.4, metalness: 0.5 }),
-  glass: new THREE.MeshStandardMaterial({ color: '#3c4650', transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.5, depthWrite: false }),
-  slab: new THREE.MeshStandardMaterial({ color: '#4a1f16', roughness: 0.6 }),
-  steel: new THREE.MeshStandardMaterial({ color: '#c9cdd3', roughness: 0.25, metalness: 0.9 }),
 };
 
 // Simple, cheap trees: a trunk and two stacked crowns, as instanced meshes.
@@ -311,7 +302,9 @@ function treePoints() {
   return pts;
 }
 
-export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route = null }) {
+// tags: the floating block names over the roofs (campus overview only: at eye level they would show
+// through every wall).
+export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route = null, tags = true }) {
   const shell = useMemo(() => buildShell(floor, CINEMATIC ? route : null), [floor, route]);
   const tier = useTier();
   const real = REALISTIC && tier === 'high';
@@ -328,7 +321,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route 
     };
   }, [real]);
   useEffect(() => () => { for (const m of Object.values(mats)) { m.map?.dispose(); m.dispose(); } }, [mats]);
-  useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); shell.doors.dispose(); shell.frames.dispose(); }, [shell]);
+  useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); }, [shell]);
   const brand = (hospitalName.split(/\s[–-]\s/)[0] || hospitalName).toUpperCase();
   const sign = useMemo(() => signTex(brand), [brand]);
   useEffect(() => () => sign.dispose(), [sign]);
@@ -339,8 +332,6 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route 
       <mesh geometry={shell.brick} material={mats.brick} castShadow receiveShadow />
       <mesh geometry={shell.clad} material={mats.clad} castShadow receiveShadow />
       <mesh geometry={shell.roof} material={mats.roof} receiveShadow />
-      {CINEMATIC && <mesh geometry={shell.doors} material={DOOR_GLASS} />}
-      {CINEMATIC && <mesh geometry={shell.frames} material={DOOR_FRAME} />}
       {shell.props.map((p, i) => p.t === 'ahu' ? (
         <mesh key={i} position={[p.x, p.y, p.z + 0.35]} material={mats.ahu} castShadow><boxGeometry args={[p.w, p.d, 0.7]} /></mesh>
       ) : p.t === 'tank' ? (
@@ -356,7 +347,8 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route 
           <meshBasicMaterial map={sign} toneMapped={false} />
         </mesh>
       )}
-      {shell.names.map((n) => <BlockName key={n.id} n={n} />)}
+      {shell.names.map((n) => <BlockName key={n.id} n={n} tag={tags} />)}
+      {CINEMATIC && <EntranceCanopies floor={floor} route={route} />}
       {outdoor.filter((o) => o.floor === floor && o.kind === 'portico' && /main/i.test(o.name || '')).map((o, i) => <MainPortico key={i} o={o} H={shell.H} mats={mats} />)}
       {real ? <FacadeWindows runs={shell.runs} storeyH={STOREY_H} /> : <Trees pts={trees} />}{/* High tier: real trees come with the outdoor models */}
     </group>

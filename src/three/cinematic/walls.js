@@ -3,6 +3,7 @@
 // the source of truth. Pure functions, no React.
 import { OPEN_RE, WALL_T, INSET, DOOR_W, doorSide, pieces, ROOM_WALL_H } from '../HospitalRooms.jsx';
 import { outdoor as fixtures } from '../../data/floors.js';
+import { ENTRY_H } from './perimeter.js';
 
 export const CEIL_H = 1.2;              // indoor ceiling: 3.0 m clear (1 unit = 2.5 m)
 export const DOOR_TOP = ROOM_WALL_H * 0.85;   // a doorway is lower than the wall: the camera ducks under its head
@@ -19,7 +20,7 @@ function sidesOf(r) {
     E: { horiz: false, at: r.x1 - h2, a: r.y0 + T, b: r.y1 - T },
   };
 }
-const seg = (s, p, q, door = false) => (s.horiz ? { ax: p, ay: s.at, bx: q, by: s.at, door } : { ax: s.at, ay: p, bx: s.at, by: q, door });
+const seg = (s, p, q, door = false) => (s.horiz ? { ax: p, ay: s.at, bx: q, by: s.at, door, head: DOOR_TOP } : { ax: s.at, ay: p, bx: s.at, by: q, door, head: DOOR_TOP });
 const rectSegs = (r) => [
   { ax: r.x0, ay: r.y0, bx: r.x1, by: r.y0 }, { ax: r.x1, ay: r.y0, bx: r.x1, by: r.y1 },
   { ax: r.x1, ay: r.y1, bx: r.x0, by: r.y1 }, { ax: r.x0, ay: r.y1, bx: r.x0, by: r.y0 },
@@ -60,7 +61,8 @@ export function clearAlong(walls, px, py, cx, cy, pad = 0.12) {
   const dx = cx - px, dy = cy - py, L = Math.hypot(dx, dy);
   if (L < 1e-5) return { t: 1, door: false };
   const keep = (pad + WALL_T / 2) / L, reach = 1 + keep;
-  let hit = Infinity, doorT = Infinity;
+  let hit = Infinity, doorT = Infinity, head = Infinity;
+  const doors = [];
   for (const w of walls) {
     const ex = w.bx - w.ax, ey = w.by - w.ay, den = dx * ey - dy * ex;
     if (Math.abs(den) < 1e-9) continue;
@@ -68,9 +70,11 @@ export function clearAlong(walls, px, py, cx, cy, pad = 0.12) {
     if (t <= 0 || t >= reach) continue;
     const u = ((w.ax - px) * dy - (w.ay - py) * dx) / den, slack = (WALL_T * 0.5 + 0.02) / w.len;
     if (u < -slack || u > 1 + slack) continue;
-    if (w.door) doorT = Math.min(doorT, t); else hit = Math.min(hit, t);
+    if (w.door) { doorT = Math.min(doorT, t); doors.push([t, w.head ?? DOOR_TOP]); } else hit = Math.min(hit, t);
   }
-  return { t: hit === Infinity ? 1 : Math.max(0, Math.min(1, hit - keep)), door: doorT < Math.min(hit, 1) };
+  const lim = Math.min(hit, 1);
+  for (const [t, h] of doors) if (t < lim) head = Math.min(head, h);       // the lowest door head the camera has to pass under
+  return { t: hit === Infinity ? 1 : Math.max(0, Math.min(1, hit - keep)), door: doorT < lim, head: head === Infinity ? null : head };
 }
 
 // Keep a point `r` units off every wall (a camera beside a wall would cut into it with its near plane).
@@ -130,22 +134,23 @@ export function subtractRect(r, h) {
   return out.filter((q) => q.x1 - q.x0 > 0.01 && q.y1 - q.y0 > 0.01);
 }
 
-// The outer walls' solid stretches as camera-collision segments (openings stay passable at full height).
-// off: shift along the wall's outward normal (-0.08: the middle of the 16 cm indoor wall; +0.06: the middle
-// of the outdoor shell, which stands 12 cm proud of the plate edge).
+// The outer walls as camera-collision segments: glass and masonry are solid, the sliding doors are portals
+// (the camera may pass, under the door head). off: shift along the wall's outward normal (-0.08: inside the
+// wall; +0.06: outside it, where the outdoor shell stands 12 cm proud of the plate edge).
 export function perimeterSegments(runs, off = 0) {
   const out = [];
   for (const r of runs) {
-    let s = 0;
-    const push = (s0, s1) => {
+    const ox = r.n[0] * off, oy = r.n[1] * off;
+    const push = (s0, s1, door) => {
       if (s1 - s0 < 0.05) return;
-      const ox = r.n[0] * off, oy = r.n[1] * off;
       const a = [r.a[0] + ((r.c[0] - r.a[0]) * s0) / r.len + ox, r.a[1] + ((r.c[1] - r.a[1]) * s0) / r.len + oy];
       const b = [r.a[0] + ((r.c[0] - r.a[0]) * s1) / r.len + ox, r.a[1] + ((r.c[1] - r.a[1]) * s1) / r.len + oy];
-      out.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], door: false, len: s1 - s0 });
+      out.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], door, head: door ? ENTRY_H : null, len: s1 - s0 });
     };
-    for (const [a, b] of r.open) { push(s, a); s = b; }
-    push(s, r.len);
+    const doors = r.doors || r.open || [];
+    let s = 0;
+    for (const [a, b] of doors) { push(s, a, false); push(a, b, true); s = b; }
+    push(s, r.len, false);
   }
   return out;
 }

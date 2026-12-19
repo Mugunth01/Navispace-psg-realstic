@@ -1,4 +1,4 @@
-// The cinematic look (the default on this branch): architecture only, and the game camera's wall test.
+// The cinematic look (the default on this branch): architecture, gardens and parked vehicles, and the game camera's wall test.
 import { it, expect } from 'vitest';
 import seed from '../data/hospitalSeed.json';
 import { configureLayout, outdoor } from '../data/floors.js';
@@ -8,17 +8,20 @@ import { wallSegments, clearAlong, pushOff, upperWalls, subtractRect, CEIL_H } f
 
 it('is the default look', () => { expect(CINEMATIC).toBe(true); });
 
-it('parks no vehicles: the bays are painted, nothing stands in them', () => {
+it('parks the vehicles the admin asked for: models on the High tier, simple shapes on the Low tier', () => {
   const db = JSON.parse(JSON.stringify(seed));
   db.outdoor.push({ floor_id: 'G', kind: 'parking', name: 'Visitor parking', x: 60, z: 0, w: 12, d: 8, meta: { car: 6, ambulance: 1, bike: 10, scooty: 5 } });
   configureLayout(db);
-  const withCars = buildOutdoor('G', false, true);
+  const high = buildOutdoor('G', false, true), low = buildOutdoor('G', false, false);
+  const count = (k) => high.vehicles.filter((v) => v[0] === k).length;
+  expect(count('veh_car_sedan')).toBe(6);
+  expect(count('veh_ambulance')).toBe(1);
+  expect(count('veh_scooter')).toBe(15);
   db.outdoor.at(-1).meta = null;
   configureLayout(db);
-  const empty = buildOutdoor('G', false, true);
-  expect(withCars.vehicles).toEqual([]);
-  // only bay lines differ: far fewer vertices than even one modelled car
-  expect(withCars.ground.getAttribute('position').count - empty.ground.getAttribute('position').count).toBeLessThan(2000);
+  const empty = buildOutdoor('G', false, false);
+  // the Low tier draws them into the ground mesh: many more vertices than the painted bays alone
+  expect(low.ground.getAttribute('position').count - empty.ground.getAttribute('position').count).toBeGreaterThan(2000);
 });
 
 it('stops the camera in front of a wall and lets it through a doorway', () => {

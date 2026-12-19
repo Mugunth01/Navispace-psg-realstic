@@ -5,10 +5,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { plates, walkRects } from '../../data/floors.js';
+import { footprint, walkRects } from '../../data/floors.js';
 import { floorWallSurface } from '../realistic/surfaces.js';
 import { CEIL_H, halls, upperWalls, subtractRect } from './walls.js';
-import { perimeter, solidsOf, runAt } from './perimeter.js';
+import { perimeter, wallsOf, runAt, ENTRY_H } from './perimeter.js';
 import { ROOM_WALL_H } from '../HospitalRooms.jsx';
 
 const noRay = () => null;
@@ -78,7 +78,7 @@ export function buildInterior(floor, stores) {
   const low = buf(), high = buf(), sides = buf();
   const hs = halls(floor);
   // The building's footprint: its floor plates, or (no plates on this floor) its rooms and corridors.
-  let foot = plates.filter((p) => p.floor === floor && p.x1 - p.x0 > 0.3 && p.y1 - p.y0 > 0.3).map((p) => ({ x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 }));
+  let foot = footprint(floor).filter((p) => p.x1 - p.x0 > 0.3 && p.y1 - p.y0 > 0.3).map((p) => ({ x0: p.x0, x1: p.x1, y0: p.y0, y1: p.y1 }));
   if (!foot.length) {
     const M = 0.12;
     foot = [
@@ -136,10 +136,10 @@ export default function Interior({ floor, stores }) {
 
 // ---- The buildings' outer walls (cinematic look) ----
 // Inside (camera under the ceiling): full height to the ceiling (to the hall's ceiling in a double-height
-// hall), 16 cm thick, frosted windows along them, a head over every entrance with a dark frame. From
-// above (map views): the same walls at room-wall height, entrances open, so the outline and the ways in
-// read at a glance. Built from the floor plates; openings from perimeter.js.
-export const ENTRY_H = 0.96;               // 2.4 m clear entrance
+// hall), 16 cm thick, frosted windows along them. From above (map views): the same walls at room-wall
+// height, so the outline reads at a glance. Built from the floor plates; where the wall is glass (every
+// entrance, and the fronts onto porticos) Entrances.jsx draws the glass bay and its sliding doors.
+export { ENTRY_H };
 const PT = 0.16;                           // wall thickness, all of it inside the plate edge
 function boxAlong(b, A, B, n, z0, z1, t = PT, inset = 0) {
   // a wall slab from A to B (on the plate edge), thickness t inwards, from z0 to z1
@@ -173,7 +173,7 @@ export function buildPerimeter(floor, route) {
   const topAt = (x, y) => { const h = hs.find((q) => x >= q.x0 - 0.3 && x <= q.x1 + 0.3 && y >= q.y0 - 0.3 && y <= q.y1 + 0.3); return h ? h.elev + CEIL_H : CEIL_H; };
   const runs = perimeter(floor, route);
   for (const r of runs) {
-    for (const [s0, s1] of solidsOf(r)) {
+    for (const [s0, s1] of wallsOf(r)) {
       const A = runAt(r, s0), B = runAt(r, s1), m = runAt(r, (s0 + s1) / 2), top = topAt(m[0], m[1]);
       boxAlong(full, A, B, r.n, 0, top);
       boxAlong(low, A, B, r.n, 0, ROOM_WALL_H, 0.12);
@@ -187,13 +187,6 @@ export function buildPerimeter(floor, route) {
         quadOn(trim, runAt(r, c - W / 2 - 0.05), runAt(r, c + W / 2 + 0.05), r.n, PT + 0.003, 0.32, 0.36);
         quadOn(trim, runAt(r, c - W / 2 - 0.05), runAt(r, c + W / 2 + 0.05), r.n, PT + 0.003, 0.86, 0.9);
       }
-    }
-    for (const [s0, s1] of r.open) {
-      const A = runAt(r, s0), B = runAt(r, s1), m = runAt(r, (s0 + s1) / 2), top = topAt(m[0], m[1]);
-      if (top > ENTRY_H + 0.02) boxAlong(full, A, B, r.n, ENTRY_H, top);           // the head over the entrance
-      // dark metal frame: two posts and a head band on the inner face
-      quadOn(trim, A, runAt(r, s0 + 0.07), r.n, PT + 0.003, 0, ENTRY_H);
-      quadOn(trim, runAt(r, s1 - 0.07), B, r.n, PT + 0.003, 0, ENTRY_H);
     }
   }
   return { full: toGeo(full), low: toGeo(low), glass: toGeo(glass), trim: toGeo(trim) };

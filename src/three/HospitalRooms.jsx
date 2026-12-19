@@ -20,6 +20,8 @@ export const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
 const noRay = () => null;
 export const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
+// Placeholder names left in the admin ("unnamed2", "not sure", "empty"): the room is drawn, but no sign or label carries them.
+export const PLACEHOLDER_RE = /^\s*(unnamed|untitled|not sure|empty|tbd|n\/a)\s*\d*\s*$/i;
 
 const col = new THREE.Color();
 const tint = (hex, k) => col.set(hex).lerp(new THREE.Color('#ffffff'), k).clone();
@@ -147,7 +149,7 @@ function stallBooth(solid, glass, signs, r) {
       box(solid, sd.horiz, sd.at, door, H * 0.42, 0.46, T * 0.45, 0.02, STALL_FRAME);
     }
     box(solid, sd.horiz, sd.at, m, H - 0.03, L, T * 1.4, 0.06, STALL_FRAME);              // top rail
-    if (front) signs.push({ name: d.name || '', horiz: sd.horiz, at: sd.at + sd.out * (T * 0.7 + 0.012), t: m, out: sd.out, w: Math.min(1.3, Math.max(0.7, L * 0.7)) });
+    if (front && !PLACEHOLDER_RE.test(d.name || '')) signs.push({ name: d.name || '', horiz: sd.horiz, at: sd.at + sd.out * (T * 0.7 + 0.012), t: m, out: sd.out, w: Math.min(1.3, Math.max(0.7, L * 0.7)) });
   }
 }
 
@@ -218,7 +220,7 @@ export function buildRooms(stores, wallColor) {
         else { pushBox(solid, s.at, t, dh / 2, T * 0.45, dw, dh, LEAF, LEAF_TOP); pushBox(glass, s.at, t, (dh + jh) / 2, T * 0.4, dw, jh - dh); pushBox(solid, s.at, t, dh + 0.008, T * 0.7, dw, 0.016, FRAME); }
         const dbl = dw > 0.72;
         for (const side of [1, -1]) pushDoorFace(doorQ, s.horiz, s.at + side * (T * 0.225 + 0.003), t - dw / 2, t + dw / 2, 0, dh, side, dbl);
-        signs.push({ name: d.name || '', horiz: s.horiz, at: s.at + out * (T * 0.65 + 0.012), t, out, w: Math.min(1.1, Math.max(0.7, half * 2 + 0.25)) });
+        if (!PLACEHOLDER_RE.test(d.name || '')) signs.push({ name: d.name || '', horiz: s.horiz, at: s.at + out * (T * 0.65 + 0.012), t, out, w: Math.min(1.1, Math.max(0.7, half * 2 + 0.25)) });
       }
     }
     pushQuad(pick, x0, y0, x1, y1, H, null);
@@ -229,7 +231,7 @@ export function buildRooms(stores, wallColor) {
 
 // Labels: the floor's room names in one atlas texture.
 export function buildLabels(rooms) {
-  const labelled = rooms.filter((r) => !r.d.decor || r.d.name);
+  const labelled = rooms.filter((r) => (!r.d.decor || r.d.name) && !PLACEHOLDER_RE.test(r.d.name || ''));
   const atlas = labelAtlas(labelled.map((r) => ({ name: r.d.name || '', sub: r.d.decor ? '' : r.d.subtitle || '', w: +((r.x1 - r.x0) * 0.94).toFixed(2), d: +((r.y1 - r.y0) * 0.94).toFixed(2) })));
   const lab = newBuf();
   labelled.forEach((r, i) => {

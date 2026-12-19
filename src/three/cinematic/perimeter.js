@@ -1,15 +1,22 @@
 // The buildings' outer walls, from the floor plates (the admin's building footprints): every plate edge
 // that faces the outside (not buried in a neighbouring plate) is a wall, with openings wherever people can
 // actually walk through it: a corridor running out through the edge, a walking line (corridors, roads,
-// their links) crossing it, an entrance start point on it, or the current route crossing it. Pure
-// functions: the indoor walls, the outdoor shell and the camera all use the same runs and openings.
-import { plates, walkRects, walkwaySegments, anchorPlaces } from '../../data/floors.js';
+// their links) crossing it, an entrance start point on it, or the current route crossing it.
+//
+// Every opening is a glass entrance: sliding doors where the walking line (or the route) crosses, fixed
+// glass either side, and, where a portico stands against the building, a glass front along it. Pure
+// functions: the indoor walls, the glass entrances, the outdoor shell and the camera all use the same
+// runs, doors and glass, so inside and outside always match.
+import { footprint, walkRects, walkwaySegments, anchorPlaces, outdoor, layoutVersion } from '../../data/floors.js';
 
 const G = 0.12;            // plates closer than this count as joined (the admin's plates rarely meet exactly)
 const STEP = 0.2;          // sampling step along an edge
-export const ENTRY_W = 2.0; // a walking line through a wall opens 2 units (5 m): a double door with its frame
+export const ENTRY_W = 2.0; // a walking line through a wall opens 2 units (5 m)
+export const ENTRY_H = 0.96; // door head: 2.4 m clear
+export const DOOR_W = 1.4;   // a pair of sliding leaves, 3.5 m clear when open
+export const SIDE = 0.45;    // fixed glass beside an opening (the leaves slide behind it)
 
-const platesOf = (floor) => plates.filter((p) => p.floor === floor && p.x1 - p.x0 > 0.3 && p.y1 - p.y0 > 0.3);
+const platesOf = (floor) => footprint(floor).filter((p) => p.x1 - p.x0 > 0.3 && p.y1 - p.y0 > 0.3);
 
 // Outside-facing stretches of every plate edge on the floor: [{ a, c, n, len }], n points outward.
 export function perimeterRuns(floor) {
@@ -45,52 +52,177 @@ function crossAt(run, p, q) {
   return t * run.len;
 }
 
-// Openings of one run, as [s0, s1] distances along it, merged and clipped.
-export function openingsOf(run, floor, route = null) {
+const isDoorway = (a) => a.kind === 'entry' || a.kind === 'exit';   // anchor kinds of entrance / exit start points
+function segDist(p, a, c) {
+  const dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+  return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+}
+
+// Where people cross the run: route crossings first (that is where the guide walks), then walking lines
+// and start points' links, then entrance start points standing on (or just off) this wall (each one
+// belongs to the one wall nearest it: `mine`).
+function crossings(run, floor, route, mine = null) {
   const dir = [(run.c[0] - run.a[0]) / run.len, (run.c[1] - run.a[1]) / run.len];
   const along = (x, y) => (x - run.a[0]) * dir[0] + (y - run.a[1]) * dir[1];
   const across = (x, y) => (x - run.a[0]) * run.n[0] + (y - run.a[1]) * run.n[1];
+  const byRoute = [], byLine = [], byAnchor = [];
+  if (route) for (let i = 1; i < route.length; i++) { const s = crossAt(run, route[i - 1], route[i]); if (s != null) byRoute.push(s); }
+  for (const [p, q] of walkwaySegments(floor)) { const s = crossAt(run, p, q); if (s != null) byLine.push(s); }
+  for (const a of anchorPlaces) {
+    if (a.floor !== floor) continue;
+    if (a.door && Math.hypot(a.door[0] - a.x, a.door[1] - a.y) > 0.02) { const s = crossAt(run, [a.x, a.y], a.door); if (s != null) byLine.push(s); }
+    if (!isDoorway(a) || (mine && !mine.includes(a))) continue;
+    const s = along(a.x, a.y), d = across(a.x, a.y);
+    if (Math.abs(d) < 1.4 && s > -0.5 && s < run.len + 0.5) byAnchor.push(Math.max(0, Math.min(run.len, s)));
+  }
+  return { byRoute, byLine, byAnchor, along, across };
+}
+
+function merge(iv, gap = 0.25) {
+  iv.sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const [a, b] of iv) { const last = out[out.length - 1]; if (last && a <= last[1] + gap) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+  return out;
+}
+
+// Openings of one run, as [s0, s1] distances along it, merged and clipped.
+export function openingsOf(run, floor, route = null, mine = null) {
   const iv = [];
   const add = (s0, s1) => { const a = Math.max(0, s0), b = Math.min(run.len, s1); if (b - a > 0.3) iv.push([a, b]); };
-  const lineCross = (p, q) => { const s = crossAt(run, p, q); if (s != null) add(s - ENTRY_W / 2, s + ENTRY_W / 2); };
-  // a corridor that runs out through the edge (it reaches both sides of it)
+  const { byRoute, byLine, byAnchor, along, across } = crossings(run, floor, route, mine);
+  // a corridor that runs out through the edge (it reaches well past it: a corridor drawn a few cm wider
+  // than its building is not a way out)
   for (const w of walkRects) {
     if (w.floor !== floor) continue;
     const cs = [[w.x0, w.y0], [w.x1, w.y0], [w.x1, w.y1], [w.x0, w.y1]];
     const ac = cs.map(([x, y]) => across(x, y)), al = cs.map(([x, y]) => along(x, y));
-    if (Math.min(...ac) < -0.2 && Math.max(...ac) > 0.2) add(Math.min(...al) + 0.04, Math.max(...al) - 0.04);
+    if (Math.min(...ac) < -0.2 && Math.max(...ac) > 0.6) add(Math.min(...al) + 0.04, Math.max(...al) - 0.04);
   }
-  for (const [p, q] of walkwaySegments(floor)) lineCross(p, q);
-  // start points: an entrance on (or just off) the wall, and any start point's link to the walking lines
-  for (const a of anchorPlaces) {
-    if (a.floor !== floor) continue;
-    if (a.door && Math.hypot(a.door[0] - a.x, a.door[1] - a.y) > 0.02) lineCross([a.x, a.y], a.door);
-    if (a.kind !== 'entrance') continue;
-    const s = along(a.x, a.y), d = across(a.x, a.y);
-    if (Math.abs(d) < 1.4 && s > -0.5 && s < run.len + 0.5) add(s - ENTRY_W / 2, s + ENTRY_W / 2);
-  }
-  if (route) for (let i = 1; i < route.length; i++) lineCross(route[i - 1], route[i]);
-  iv.sort((x, y) => x[0] - y[0]);
-  const out = [];
-  for (const [a, b] of iv) { const last = out[out.length - 1]; if (last && a <= last[1] + 0.25) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+  for (const s of [...byLine, ...byRoute, ...byAnchor]) add(s - ENTRY_W / 2, s + ENTRY_W / 2);
+  const out = merge(iv);
   // stubs of wall shorter than 0.3 next to an end are not worth keeping
   if (out.length && out[0][0] < 0.3) out[0][0] = 0;
   if (out.length && run.len - out[out.length - 1][1] < 0.3) out[out.length - 1][1] = run.len;
   return out;
 }
 
-// Every outer wall of the floor with its openings: [{ a, c, n, len, open: [[s0, s1]…] }].
+// Sliding doors in each opening, as [d0, d1] along the run: centred where the route crosses (the guide
+// walks through the middle of the doors), else where a walking line crosses nearest the middle, else at
+// an entrance start point, else in the middle. Crossings closer together than a door share it.
+export function doorsOf(run, open, floor, route = null, mine = null) {
+  const { byRoute, byLine, byAnchor } = crossings(run, floor, route, mine);
+  const doors = [];
+  for (const [o0, o1] of open) {
+    const inside = (s) => s >= o0 - 0.05 && s <= o1 + 0.05;
+    const mid = (o0 + o1) / 2;
+    let cs = byRoute.filter(inside);
+    if (!cs.length) { const w = byLine.filter(inside).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid)); cs = w.length ? w : byAnchor.filter(inside); }
+    if (!cs.length) cs = [mid];
+    cs.sort((a, b) => a - b);
+    const groups = [];
+    for (const s of cs) { const g = groups[groups.length - 1]; if (g && s - g[0] <= DOOR_W - 0.3) g[1] = s; else groups.push([s, s]); }
+    for (const [a, b] of groups) {
+      const w = Math.min(DOOR_W, o1 - o0), c = Math.max(o0 + w / 2, Math.min(o1 - w / 2, (a + b) / 2));
+      const d = [Math.max(0, c - w / 2), Math.min(run.len, c + w / 2)];
+      const last = doors[doors.length - 1];
+      if (last && d[0] < last[1] + 0.1) continue;      // never two doors on top of each other
+      doors.push(d);
+    }
+  }
+  return doors;
+}
+
+// Glass along the run: every opening with fixed glass each side, and the run's stretch along a portico
+// that stands against the building (a glass front onto the covered forecourt).
+export function glassOf(run, open, floor) {
+  const dir = [(run.c[0] - run.a[0]) / run.len, (run.c[1] - run.a[1]) / run.len];
+  const along = (x, y) => (x - run.a[0]) * dir[0] + (y - run.a[1]) * dir[1];
+  const across = (x, y) => (x - run.a[0]) * run.n[0] + (y - run.a[1]) * run.n[1];
+  const iv = open.map(([a, b]) => [a - SIDE, b + SIDE]);
+  for (const o of outdoor) {
+    if (o.floor !== floor || o.kind !== 'portico' || !(o.x1 > o.x0 && o.y1 > o.y0)) continue;
+    const cs = [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1]];
+    const ac = cs.map(([x, y]) => across(x, y)), al = cs.map(([x, y]) => along(x, y));
+    if (Math.max(...ac) > 0.3 && Math.min(...ac) < 0.3) iv.push([Math.min(...al), Math.max(...al)]);
+  }
+  const out = merge(iv.map(([a, b]) => [Math.max(0, a), Math.min(run.len, b)]).filter(([a, b]) => b - a > 0.05), 0.3);
+  if (out.length && out[0][0] < 0.4) out[0][0] = 0;
+  if (out.length && run.len - out[out.length - 1][1] < 0.4) out[out.length - 1][1] = run.len;
+  return out;
+}
+
+// Every outer wall of the floor with its openings, doors and glass: [{ a, c, n, len, open, doors, glass }].
+// The indoor walls, the glass entrances, the shell and the camera all ask for the same floor and route in
+// the same frame: the last few answers are kept (until the layout changes).
+const cache = [];
 export function perimeter(floor, route = null) {
-  return perimeterRuns(floor).map((r) => ({ ...r, open: openingsOf(r, floor, route) }));
+  const hit = cache.find((c) => c.floor === floor && c.route === route && c.v === layoutVersion);
+  if (hit) return hit.runs;
+  const base = perimeterRuns(floor);
+  // each entrance / exit start point belongs to the one wall nearest it
+  const own = base.map(() => []);
+  for (const a of anchorPlaces) {
+    if (a.floor !== floor || !isDoorway(a)) continue;
+    let best = -1, bd = 1.4;
+    base.forEach((r, i) => { const d = segDist([a.x, a.y], r.a, r.c); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) own[best].push(a);
+  }
+  const runs = base.map((r, i) => {
+    const open = openingsOf(r, floor, route, own[i]);
+    return { ...r, open, doors: doorsOf(r, open, floor, route, own[i]), glass: glassOf(r, open, floor) };
+  });
+  cache.unshift({ floor, route, v: layoutVersion, runs });
+  cache.length = Math.min(cache.length, 6);
+  return runs;
 }
 
 // Point at distance s along a run.
 export const runAt = (r, s) => [r.a[0] + ((r.c[0] - r.a[0]) * s) / r.len, r.a[1] + ((r.c[1] - r.a[1]) * s) / r.len];
 
-// Solid stretches of a run between its openings.
-export function solidsOf(r) {
+// The complement of a list of intervals on [0, len].
+export function gaps(iv, len) {
   const out = []; let s = 0;
-  for (const [a, b] of r.open) { if (a - s > 0.02) out.push([s, a]); s = b; }
-  if (r.len - s > 0.02) out.push([s, r.len]);
+  for (const [a, b] of iv) { if (a - s > 0.02) out.push([s, a]); s = Math.max(s, b); }
+  if (len - s > 0.02) out.push([s, len]);
   return out;
+}
+// Solid stretches (no way through): everything but the doors. Glass is solid too.
+export const solidsOf = (r) => gaps(r.doors, r.len);
+// Masonry: everything but the glass.
+export const wallsOf = (r) => gaps(r.glass, r.len);
+
+// The glass and doors of the canonical runs that lie on a given line (another wall built along the same
+// edge, e.g. the outdoor shell 12 cm proud of the plate): intervals along that line.
+export function onLine(runs, a, c, n, key = 'glass', tol = 0.3) {
+  const L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, dir = [(c[0] - a[0]) / L, (c[1] - a[1]) / L];
+  const along = (p) => (p[0] - a[0]) * dir[0] + (p[1] - a[1]) * dir[1];
+  const across = (p) => (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1];
+  const iv = [];
+  for (const r of runs) {
+    if (r.n[0] !== n[0] || r.n[1] !== n[1]) continue;
+    if (Math.abs(across(r.a)) > tol) continue;
+    for (const [s0, s1] of r[key]) {
+      const p = along(runAt(r, s0)), q = along(runAt(r, s1));
+      const lo = Math.max(0, Math.min(p, q)), hi = Math.min(L, Math.max(p, q));
+      if (hi - lo > 0.02) iv.push([lo, hi]);
+    }
+  }
+  return merge(iv, 0.05);
+}
+
+// Named entrances: the admin's entrance / exit start points, matched to the door nearest them (within
+// 3 units). Returns Map(doorKey -> place) where doorKey = `${runIndex}:${doorIndex}`.
+export function namedDoors(runs, floor) {
+  const named = new Map();
+  for (const a of anchorPlaces) {
+    if (a.floor !== floor || !isDoorway(a)) continue;
+    let best = null;
+    runs.forEach((r, i) => r.doors.forEach(([d0, d1], j) => {
+      const m = runAt(r, (d0 + d1) / 2), d = Math.hypot(m[0] - a.x, m[1] - a.y);
+      if (d < 3 && (!best || d < best.d)) best = { d, key: `${i}:${j}` };
+    }));
+    if (best && (!named.has(best.key) || named.get(best.key).d > best.d)) named.set(best.key, { ...a, d: best.d });
+  }
+  return named;
 }

@@ -55,6 +55,11 @@ export const stairCores = [];       // stairs linked across floors: { id, group,
 export const kiosks = [];             // per floor: { id, floor, x, y, w, d }
 export const gardens = [];            // per floor: { id, floor, poly, x, y, w, d }
 export const plates = [];             // building floor plates: { floor, x0, x1, y0, y1, name }
+// Narrow gaps (up to 2 units) between two plates of a floor with a room standing in them: the admin's
+// plates of two wings stop short, but a room there means it is one building (cinematic look's walls,
+// shell, ceilings and indoor/outdoor test use them; the plates themselves stay as drawn).
+export const plateJoins = [];
+export const footprint = (floor) => [...plates.filter((p) => p.floor === floor), ...plateJoins.filter((p) => p.floor === floor)];
 export const photoPoints = [];        // admin photo points: { id, floor, title, x, y, rot (rad), w, style, image }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
 export const roadLines = [];
@@ -67,6 +72,7 @@ export const tablesFor = () => [];
 export const floorVoids = () => ({ polys: [], circles: [] });
 export const baseStores = () => [];
 export let DEFAULT_START = null;
+export let layoutVersion = 0;          // bumped by configureLayout: caches built from the layout check it
 export const DEFAULT_DEST = null;
 export const NORTH_IS_NEGATIVE_Y = false;
 // Kept for the mall scene code paths that still reference them.
@@ -127,7 +133,7 @@ export function walkwaySegments(floor) { return segs[floor] || []; }
 // grow > 0 tests against plates grown by that much (to leave "inside" only when clearly out), grow < 0
 // against plates shrunk (to come "inside" only when clearly in): callers use the two for hysteresis.
 export function onPlates(floor, x, y, grow = 0) {
-  const own = plates.filter((p) => p.floor === floor);
+  const own = footprint(floor);
   if (!own.length) return true;
   return own.some((p) => x >= p.x0 - grow && x <= p.x1 + grow && y >= p.y0 - grow && y <= p.y1 + grow);
 }
@@ -168,6 +174,7 @@ export function doorOfRoom(r, out = 0.3) {
  * { floors, rooms, walkways, start_points }.
  */
 export function configureLayout(db) {
+  layoutVersion++;
   const floors = [...db.floors].sort((a, b) => a.level - b.level || String(a.block_id || '').localeCompare(String(b.block_id || '')));
   FLOORS.length = 0;
   floors.forEach((f) => { FLOORS.push([f.id, f.name_en]); floorInfo[f.id] = { kind: 'hospital', walk: 'paths', theme: f.name_en, letter: f.id, block: f.block_id || null, level: f.level }; });
@@ -294,6 +301,22 @@ export function configureLayout(db) {
   plates.length = 0; outdoor.length = 0;
   for (const o of db.outdoor || []) (o.kind === 'plate' ? plates : outdoor).push({ floor: o.floor_id, kind: o.kind, name: o.name, ...rectOf(o),
     pts: Array.isArray(o.points) && o.points.length > 1 ? o.points.map(([x, z]) => [x, -z]) : null, width: o.width || null, meta: o.meta || null });
+  plateJoins.length = 0;
+  const roomRects = db.rooms.map((r) => ({ floor: r.floor_id, ...rectOf(r) }));
+  for (const f of new Set(plates.map((p) => p.floor))) {
+    const P = plates.filter((p) => p.floor === f && p.x1 - p.x0 > 0.3 && p.y1 - p.y0 > 0.3);
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      const a = P[i], b = P[j];
+      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      const gy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1), gx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
+      let g = null;
+      if (ox > 0.3 && gy > 0.12 && gy <= 2) g = { x0: Math.max(a.x0, b.x0), x1: Math.min(a.x1, b.x1), y0: Math.min(a.y1, b.y1), y1: Math.max(a.y0, b.y0) };
+      else if (oy > 0.3 && gx > 0.12 && gx <= 2) g = { x0: Math.min(a.x1, b.x1), x1: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), y1: Math.min(a.y1, b.y1) };
+      if (g && roomRects.some((r) => r.floor === f && r.x1 > g.x0 + 0.05 && r.x0 < g.x1 - 0.05 && r.y1 > g.y0 + 0.05 && r.y0 < g.y1 - 0.05)) {
+        plateJoins.push({ floor: f, kind: 'plate', name: 'join', join: true, x0: g.x0 - 0.02, x1: g.x1 + 0.02, y0: g.y0 - 0.02, y1: g.y1 + 0.02 });
+      }
+    }
+  }
   photoPoints.length = 0;
   for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: p.image_url || '', elev: p.elev || 0 });
   DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;

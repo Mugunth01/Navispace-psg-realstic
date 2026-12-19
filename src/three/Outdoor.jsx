@@ -7,7 +7,7 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { REALISTIC, CINEMATIC } from './realistic/look.js';
+import { REALISTIC } from './realistic/look.js';
 import { groundSurface, floorWallSurface } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import OutdoorModels from './realistic/OutdoorModels.jsx';
@@ -206,7 +206,7 @@ function parkVehicles(b, o, m, veh = null) {
 }
 
 export function buildOutdoor(floor, outside = false, realVehicles = false) {
-  const b = buf(), roofs = buf(), labels = [], arrows = [], vehicles = realVehicles || CINEMATIC ? [] : null;
+  const b = buf(), roofs = buf(), labels = [], arrows = [], vehicles = realVehicles ? [] : null;
   ZB = 0;
   // Ramps drawn by the admin as walking paths get the same sloped deck, bands and rails as outdoor
   // ramps (lifted a little so they sit on a building's floor slab).
@@ -327,7 +327,7 @@ export function buildOutdoor(floor, outside = false, realVehicles = false) {
     }
   }
   ZB = 0;
-  return { ground: geo(b), roofs: geo(roofs), labels, arrows, vehicles: CINEMATIC ? [] : vehicles || [] };   // cinematic: bays only, no vehicles
+  return { ground: geo(b), roofs: geo(roofs), labels, arrows, vehicles: vehicles || [] };
 }
 
 const MAT = {
@@ -352,10 +352,10 @@ function Instances({ items, geometry, material, at }) {
 }
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 
-export function Outdoor({ floor, outside = false }) {
+export function Outdoor({ floor }) {
   const tier = useTier();
   const real = REALISTIC && tier === 'high';
-  const o = useMemo(() => buildOutdoor(floor, outside, real), [floor, outside, real]);
+  const o = useMemo(() => buildOutdoor(floor, false, real), [floor, real]);
   useEffect(() => () => { o.ground.dispose(); o.roofs.dispose(); }, [o]);
   return (
     <group raycast={noRay}>

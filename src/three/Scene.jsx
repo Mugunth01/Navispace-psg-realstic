@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   lifts, escalators, stairs, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
   floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
-  outdoor as outdoorItems,
+  outdoor as outdoorItems, outsideNow,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -20,9 +20,10 @@ import PerfProbe from './realistic/PerfProbe.jsx';
 import { PERF, REALISTIC, FORCED_TIER, CINEMATIC } from './realistic/look.js';
 import { HumanModel, WALK_CLIP_MPS } from './cinematic/Human.jsx';
 import Interior, { PerimeterWalls } from './cinematic/Interior.jsx';
-import { perimeter } from './cinematic/perimeter.js';
+import { perimeter, namedDoors } from './cinematic/perimeter.js';
+import { GlassEntrances } from './cinematic/Entrances.jsx';
 import CineEnvironment, { CINE_SKY } from './cinematic/CineEnvironment.jsx';
-import { CEIL_H, DOOR_TOP, wallSegments, clearAlong, pushOff, perimeterSegments } from './cinematic/walls.js';
+import { CEIL_H, wallSegments, clearAlong, pushOff, perimeterSegments } from './cinematic/walls.js';
 import MergeStatic from './realistic/MergeStatic.jsx';
 import RealisticEnvironment from './realistic/Environment.jsx';
 import TierGovernor from './realistic/TierGovernor.jsx';
@@ -129,9 +130,11 @@ function applyOffset(camera, size, offset) {
 }
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, indoor = true }) {
+function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null }) {
   const { camera, controls, size, gl } = useThree();
   const cineDistRef = useRef(null);                     // cinematic: how far out the walls let the camera go (eased)
+  const cineZRef = useRef(null);                        // cinematic: the camera's height, eased (ducking under a door head is never a jump)
+  const overRef = useRef(true);                         // cinematic: the camera is over a building (under its ceiling)
   if (PERF && typeof window !== 'undefined') window.__navispaceCam = { camera, controls, cam };   // ?perf: inspect the camera from tests
   const anim = useRef(null), first = useRef(true);
   const walkPointRef = useRef(null);
@@ -404,9 +407,10 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, indoor = tru
   }, [key, controls]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Game-style follow: behind and above the guide, off his right shoulder. The line from the guide to the
-  // camera is tested against the floor's walls: the camera comes in at once when a wall is in the way
-  // and eases back out; through a doorway it ducks under the door head; under the ceiling it stays
-  // below it until you zoom right out (then it rises through and the ceiling hides).
+  // camera is tested against the floor's walls (room walls and the buildings' outer walls, glass included):
+  // the camera comes in at once when a wall is in the way and eases back out; through a doorway (a room
+  // door or an entrance's sliding doors) it ducks under the door head, eased; over a building it stays
+  // under the ceiling until you zoom right out (then it rises through and the ceiling hides).
   const cineFollow = (delta) => {
     const h = headingRef.current + walkOffsetRef.current, dx = Math.cos(h), dy = Math.sin(h), rx = dy, ry = -dx;
     const want = walkDistRef.current ?? baseDist, gz = cam.z || 0, [px, py] = cam.point;
@@ -419,12 +423,16 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, indoor = tru
     cineDistRef.current = k;
     const p = { x: px + (cx - px) * k, y: py + (cy - py) * k };
     if (walls?.length) pushOff(walls, p, 0.13);
-    if (indoor) {
+    overRef.current = floor ? !outsideNow(floor, p.x, p.y, !overRef.current) : true;
+    if (overRef.current) {
       const free = THREE.MathUtils.smoothstep(want, 3.0, 3.6);
       z = THREE.MathUtils.lerp(Math.min(z, CEIL_H - 0.1 + gz), z, free);
-      if (hit.door) z = Math.min(z, DOOR_TOP - 0.06 + gz);
     }
-    camera.position.set(p.x, p.y, Math.max(z, 0.3 + gz));
+    if (hit.head != null) z = Math.min(z, hit.head - 0.08 + gz);
+    const z0 = cineZRef.current;
+    const zz = z0 == null || Math.abs(z0 - z) > 2.5 ? z : z0 + (z - z0) * (1 - Math.exp(-delta * (z < z0 ? 10 : 4)));
+    cineZRef.current = zz;
+    camera.position.set(p.x, p.y, Math.max(zz, 0.3 + gz));
     controls.target.set(px + dx * CINE.ahead + rx * CINE.shoulder * 0.5, py + dy * CINE.ahead + ry * CINE.shoulder * 0.5, CINE.lookZ + gz);
     cineState.guideHidden = Math.hypot(p.x - px, p.y - py) < 0.3;
   };
@@ -801,6 +809,22 @@ function distToPath(p, path) {
     best = Math.min(best, Math.hypot(p[0] - (ax + t * (bx - ax)), p[1] - (ay + t * (by - ay))));
   }
   return best;
+}
+
+// Cinematic look: whether the buildings' outside shell is drawn. Campus view: yes. Map views from above:
+// no (the rooms are seen through the cut-away roof). At eye level: while the camera is at walking height
+// or outside the buildings' footprint (hysteresis at the edge); from inside, the shell's walls face away
+// and its roof is above the ceiling, so it never covers the rooms, and through the glass entrances the
+// other buildings keep their facades.
+function ShellGate({ outdoor, eye, floor, children }) {
+  const ref = useRef(), out = useRef(false);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    if (!eye) { ref.current.visible = outdoor; return; }
+    out.current = outsideNow(floor, camera.position.x, camera.position.y, out.current);
+    ref.current.visible = camera.position.z < CEIL_H - 0.005 || out.current;
+  });
+  return <group ref={ref} name="shell" visible={outdoor}>{children}</group>;
 }
 
 function Decor({ floor, route = null }) {
@@ -1210,7 +1234,7 @@ function gateSpot(e, u) {
 // Entrance / exit: glass sliding doors in a slim dark frame on the building line, the name on a
 // lit sign over the doors and a mat. Exits are narrower with a green running-man
 // sign; the inside face says EXIT (or NO EXIT for an entry-only door).
-function EntranceGate({ e, onPick, eye = false }) {
+function EntranceGate({ e, onPick, eye = false, bare = false }) {
   // facing set in the admin (degrees, 0 = outside is down the admin plan) wins over the automatic one
   const out = useMemo(() => (e.rot == null ? gateOutward(e) : [Math.sin((e.rot * Math.PI) / 180), -Math.cos((e.rot * Math.PI) / 180)]), [e]);
   const at = useMemo(() => (e.rot == null ? gateSpot(e, out) : [e.x, e.y]), [e, out]);
@@ -1227,6 +1251,15 @@ function EntranceGate({ e, onPick, eye = false }) {
   }), [label, emerg, inside, e.exit, cw]);
   useEffect(() => () => { tex.outside.dispose(); tex.inside.dispose(); }, [tex]);
   const fasciaH = 0.2;
+  const tap = onPick && e.id && (
+    <mesh position={[0, depth / 2, H / 2 + 0.2]} onClick={(ev) => { ev.stopPropagation(); onPick(e.id); }}
+      onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
+      <boxGeometry args={[cw, depth + 0.6, H + 0.6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
+    </mesh>
+  );
+  // Cinematic look: an entrance that is a glass door in the outer wall is drawn by the glass entrance
+  // (doors, name, EXIT sign); here only the tap target that opens its card.
+  if (bare) return <group position={[at[0], at[1], 0]} rotation={[0, 0, yaw]}>{tap}</group>;
   return (
     <group position={[at[0], at[1], 0]} rotation={[0, 0, yaw]} raycast={noRay}>
       {/* door frame on the building line: two jambs, a head, glass sliding leaves standing half open */}
@@ -1248,10 +1281,7 @@ function EntranceGate({ e, onPick, eye = false }) {
       {/* mat under the doors */}
       <mesh position={[0, 0.2, 0.006]} material={GATE_MAT.mat}><boxGeometry args={[W, 0.8, 0.012]} /></mesh>
       {/* tap target: opens the entrance card (with its photo) */}
-      {onPick && e.id && <mesh position={[0, depth / 2, H / 2 + 0.2]} onClick={(ev) => { ev.stopPropagation(); onPick(e.id); }}
-        onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
-        <boxGeometry args={[cw, depth + 0.6, H + 0.6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>}
+      {tap}
     </group>
   );
 }
@@ -1276,20 +1306,24 @@ function usePhotoTexture(url) {
   useEffect(() => () => tex?.dispose(), [tex]);
   return tex;
 }
-// Cinematic camera: a photo mounted over the walking line hides while the camera passes right under it
-// (it would fill the whole view for a moment). Its place and height stay as the admin set them.
-function useCameraClear(p, top) {
+// Cinematic camera: the follow camera ducks under a photo board hung over the walking line (it is a door
+// head for the camera, see Scene's camWalls), so the board stays in view. Only if the camera still ends
+// up inside the board itself (dragged there by hand) is it hidden for that moment. Its place and height
+// stay as the admin set them.
+function useCameraClear(p, bottom, top) {
   const ref = useRef();
   useFrame(({ camera }) => {
     if (!CINEMATIC || !ref.current) return;
-    const near = Math.hypot(camera.position.x - p.x, camera.position.y - p.y) < Math.max(1.6, p.w * 0.6) && camera.position.z < top;
-    ref.current.visible = !near;
+    const yaw = Math.PI + p.rot, dx = camera.position.x - p.x, dy = camera.position.y - p.y;
+    const along = dx * Math.cos(yaw) + dy * Math.sin(yaw), across = -dx * Math.sin(yaw) + dy * Math.cos(yaw);
+    const inside = Math.abs(along) < p.w / 2 + 0.2 && Math.abs(across) < 0.35 && camera.position.z > bottom - 0.05 && camera.position.z < top;
+    ref.current.visible = !inside;
   });
   return ref;
 }
 function PhotoPoint({ p, fp }) {
   const tierNow = useTier();
-  const clearRef = useCameraClear(p, Math.max(0.6, p.elev || 0.95) + 1.3);
+  const clearRef = useCameraClear(p, Math.max(0.6, p.elev || 0.95), Math.max(0.6, p.elev || 0.95) + 1.4);
   const realLm = REALISTIC && tierNow === 'high';
   const tex = usePhotoTexture(p.image);
   const [open, setOpen] = useState(false);
@@ -1493,17 +1527,24 @@ function TransferMarker({ x, y, label, at }) {
 }
 function DestPin({ x, y, label, small = false }) {
   const g = useRef();
-  useFrame(({ clock }) => { if (g.current) g.current.position.z = 0.1 * Math.sin(clock.elapsedTime * 2.2); });
+  useFrame(({ clock, camera }) => {
+    if (!g.current) return;
+    g.current.position.z = 0.1 * Math.sin(clock.elapsedTime * 2.2);
+    // at eye level the pin shrinks away as you arrive (it would fill the view); the ring and the name stay
+    if (small) g.current.scale.setScalar(0.28 * THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - x, camera.position.y - y), 1.8, 3.4));
+  });
+  // small: at eye level (walking) the ring lies on the floor behind things (it used to paint over the
+  // guide's legs) and the pin floats just above head height instead of in front of his face.
   return (
     <group position={[x, y, 0]}>
-      <mesh position={[0, 0, 0.18]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[0.36, 32]} /><meshBasicMaterial color="#e5484d" transparent opacity={0.3} depthTest={false} /></mesh>
-      <group ref={g} scale={small ? 0.4 : 1}>
+      <mesh position={[0, 0, small ? 0.016 : 0.18]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[small ? 0.3 : 0.36, 32]} /><meshBasicMaterial color="#e5484d" transparent opacity={small ? 0.35 : 0.3} depthTest={small} depthWrite={false} /></mesh>
+      <group position={[0, 0, small ? 0.45 : 0]}><group ref={g} scale={small ? 0.28 : 1} visible>
         <mesh castShadow position={[0, 0, 1.75]}><sphereGeometry args={[0.36, 24, 18]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
         <mesh position={[0, 0, 1.77]}><sphereGeometry args={[0.14, 16, 12]} /><meshBasicMaterial color="#fff" /></mesh>
         <mesh castShadow position={[0, 0, 1.22]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.31, 0.9, 24]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
-      </group>
+      </group></group>
       {REALISTIC && <DestBeam />}
-      {label && <Html center position={[0, 0, small ? 1.2 : 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
+      {label && <Html center position={[0, 0, small ? 1.3 : 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
     </group>
   );
 }
@@ -2098,12 +2139,23 @@ const Scene = forwardRef(function Scene({
     return segHitsRect([px, py], [px + Math.cos(h) * 18, py + Math.sin(h) * 18], r, 0.6);
   };                       // street / front view: no props between the eye and the shopfronts
   const pal = PALETTE[theme] || PALETTE.dark;
-  // The game camera's walls: inside, the rooms' walls and the buildings' outer walls; outside, the outer walls.
+  // The game camera's walls: the rooms' walls and both faces of the buildings' outer walls (glass included,
+  // the sliding doors are the way through). The same set whichever side the camera is on, so nothing
+  // switches as it passes through an entrance.
+  // Photo boards hung over a walking line (the founders' busts in the entrance hall) are passed under
+  // like a door head: the camera ducks below the board and the board stays in view.
   const camWalls = useMemo(() => {
     if (!CINEMATIC) return null;
     const runs = perimeter(floor, route);
-    return { inside: [...wallSegments(storesList || [], floor), ...perimeterSegments(runs, -0.08)], outside: perimeterSegments(runs, 0.06) };
+    const boards = photoPoints.filter((p) => p.floor === floor && p.style === 'ledge').map((p) => {
+      const yaw = Math.PI + p.rot, hw = (p.w + 0.2) / 2, ux = Math.cos(yaw) * hw, uy = Math.sin(yaw) * hw;
+      return { ax: p.x - ux, ay: p.y - uy, bx: p.x + ux, by: p.y + uy, door: true, head: Math.max(0.6, p.elev || 0.95) - 0.03, len: hw * 2 };
+    });
+    return [...wallSegments(storesList || [], floor), ...perimeterSegments(runs, -0.08), ...perimeterSegments(runs, 0.06), ...boards];
   }, [storesList, floor, route]);
+  // Entrances that are a glass door in the outer wall: their gate is only the tap target (the door, its
+  // name and EXIT sign are the glass entrance's).
+  const doorEntrances = useMemo(() => (CINEMATIC ? new Set([...namedDoors(perimeter(floor, route), floor).values()].map((p) => p.id)) : null), [floor, route]);
   const tier = useTier();
   const hi = REALISTIC && tier === 'high';
   const [late, setLate] = useState(false);
@@ -2116,6 +2168,8 @@ const Scene = forwardRef(function Scene({
   const fp = cam?.mode === 'walk' && cam.pov === 'first' && !top;
   const free = (cam?.mode === 'walk' || inCabin || atExit) && !top;
   const walking = cam?.mode === 'walk' && !top && !fp;      // third-person follow camera: zoom about the guide, not the finger
+  const eyeLevel = CINEMATIC && !top && (cam?.mode === 'walk' || cam?.mode === 'exit');   // follow view, first person, street view
+  const groundFloor = floor === (FLOORS[0]?.[0] || floor);
   // Drag = rotate, right-drag / two fingers = pan, wheel / pinch = zoom (like a game camera).
   // Mouse: left-drag = turn + tilt, right-drag = pan, wheel = zoom (the top plan swaps left/right so a plain drag slides the plan).
   // Touch: one finger turns (walking / street view) or pans (map); two fingers pinch to zoom and slide to turn / tilt.
@@ -2132,13 +2186,13 @@ const Scene = forwardRef(function Scene({
   return (
     <Canvas flat={!REALISTIC} shadows={CINEMATIC && hi ? 'percentage' : false} dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[CINEMATIC ? CINE_SKY.horizon : outdoor ? '#a9c4dc' : pal.bg]} />
-      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} />
+      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} eye={eyeLevel} floor={floor} />
         : REALISTIC ? <RealisticEnvironment outdoor={outdoor} low={tier !== 'high'} /> : (<>
         <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
         {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
         <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       </>)}
-      <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls && (outdoor ? camWalls.outside : camWalls.inside)} indoor={!outdoor} />
+      <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls} floor={CINEMATIC ? floor : null} />
       {PERF && <PerfProbe tier={REALISTIC ? tier : 'standard'} />}
       {REALISTIC && !FORCED_TIER && <TierGovernor />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
@@ -2146,12 +2200,22 @@ const Scene = forwardRef(function Scene({
       <PanLimit disabled={inCabin} />
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       <MergeStatic enabled={REALISTIC}>
-      {late && grounds && <Outdoor floor={floor} outside={outdoor} />}
+      {late && grounds && <Outdoor floor={floor} />}
       {late && grounds && <Fixtures floor={floor} kinds={['arch']} />}
-      {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} route={floor === (FLOORS[0]?.[0] || floor) ? route : null} />}
+      {!CINEMATIC && outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} route={null} />}
       </MergeStatic>
-      {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
-      <group visible={!outdoor}>
+      {/* Cinematic look: the buildings seen from outside stay mounted on the ground floor and are only shown
+          or hidden, never rebuilt: in the campus view, and at eye level whenever the camera is at walking
+          height or outside the buildings (from inside, the shell's walls face away and are not drawn). */}
+      {CINEMATIC && late && groundFloor && (
+        <ShellGate outdoor={outdoor} eye={eyeLevel} floor={floor}>
+          <MergeStatic enabled={REALISTIC}><Exterior floor={floor} hospitalName={hospitalName} route={route} tags={!eyeLevel} /></MergeStatic>
+        </ShellGate>
+      )}
+      {CINEMATIC && <GlassEntrances floor={floor} route={route} guide={guideShown ? guidePose?.point : null} />}
+      {/* Indoor model: hidden (not unmounted) in the campus view. At eye level it always stays: walking out
+          through an entrance and back in never makes the rooms vanish. */}
+      <group name="indoor" visible={!outdoor || eyeLevel}>
       <MergeStatic enabled={REALISTIC}>
       {plates.some((p) => p.floor === floor) ? <Plates floor={floor} pal={pal} /> : <Slab floor={floor} pal={pal} />}
       {!outdoor && !walking && <PorticoGlass floor={floor} />}
@@ -2186,7 +2250,7 @@ const Scene = forwardRef(function Scene({
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
           on a floor switch throws a React 19 removeChild error. */}
       {/* Entrances are shown by their gate and its sign only — no floating name chips. */}
-      <MergeStatic enabled={REALISTIC}>{entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking} />)}</MergeStatic>
+      <MergeStatic enabled={REALISTIC}>{entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking && !CINEMATIC} bare={!!doorEntrances?.has(e.id)} />)}</MergeStatic>
 
       {events?.length > 0 && !navigating && !outdoor && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} />}
       <YouAreHere point={fp || outdoor ? null : youAreHere} label={youLabel} />

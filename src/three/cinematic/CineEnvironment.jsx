@@ -13,6 +13,17 @@ import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, SMAAEffect, Effect,
 } from 'postprocessing';
 import { CEIL_H } from './walls.js';
+import { outsideNow } from '../../data/floors.js';
+
+// High tier renders into a half-float buffer (largest value 65504). A mirror-smooth glass seen exactly at
+// the sun's reflection angle can exceed it: the pixel becomes infinite, and the bloom's blur spreads that
+// over the whole frame (a black screen). Every built-in material's final colour is clamped (and a NaN
+// zeroed) before it is written, so one hot pixel stays one bright pixel.
+if (!THREE.ShaderChunk.opaque_fragment.includes('navispace-clamp')) {
+  THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace(
+    'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+    '// navispace-clamp\noutgoingLight = min( outgoingLight, vec3( 30000.0 ) );\n#if __VERSION__ >= 300\nif ( any( isnan( outgoingLight ) ) ) outgoingLight = vec3( 0.0 );\n#endif\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );');
+}
 
 export const CINE_SKY = { zenith: '#2c5ea6', mid: '#86a8d4', horizon: '#ffc79b', ground: '#8f8576', haze: '#e8cfb4' };
 const SUN_DIR = new THREE.Vector3(-0.8, -0.35, 0.42).normalize();   // low in the west-south-west, ~26 deg up
@@ -113,12 +124,16 @@ function Post({ mobile }) {
   return null;
 }
 
-export default function CineEnvironment({ outdoor = false, low = false, mobile = false }) {
+// eye / floor: at eye level (walking, street view) inside or outside is where the camera actually is: over
+// a building and under its ceiling = inside. Elsewhere the campus view (outdoor) decides.
+export default function CineEnvironment({ outdoor = false, low = false, mobile = false, eye = false, floor = null }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const controls = useThree((s) => s.controls);
   const sun = useRef(), hemi = useRef();
   const blend = useRef(0);                          // 0 outside .. 1 inside under the ceiling
+  const outRef = useRef(false);                     // eye level: the camera is outside the buildings (hysteresis)
+  const waitRef = useRef({ t: 0 });
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;    // used when there is no post-processing (Low tier)
     gl.toneMappingExposure = low ? 1.1 : 1.0;
@@ -145,7 +160,12 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     const f = scene.fog, t = controls?.target || tmpT.set(camera.position.x, camera.position.y, 0);
     const dist = camera.position.distanceTo(t);
     if (f) { f.near = Math.max(outdoor ? 140 : 170, dist * 1.7); f.far = Math.max(outdoor ? 460 : 500, dist * 4.2); }
-    const inside = !outdoor && camera.position.z < CEIL_H - 0.005 ? 1 : 0;
+    if (eye && floor) {
+      // a change must hold for half a second (a camera swinging past a wall's corner is not a way out)
+      const now = outsideNow(floor, camera.position.x, camera.position.y, outRef.current), w = waitRef.current;
+      if (now === outRef.current) w.t = 0; else if ((w.t += Math.min(dt, 0.1)) > 0.5) { outRef.current = now; w.t = 0; }
+    }
+    const inside = (eye && floor ? !outRef.current : !outdoor) && camera.position.z < CEIL_H - 0.005 ? 1 : 0;
     blend.current += (inside - blend.current) * (1 - Math.exp(-Math.min(dt, 0.1) * 4));
     const k = blend.current, L = sun.current, H = hemi.current;
     if (!L || !H) return;
@@ -160,7 +180,10 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     // edges don't crawl as the camera moves.
     const S = inside ? THREE.MathUtils.clamp(dist * 1.1 + 2.5, 4, 10) : THREE.MathUtils.clamp(dist * 0.85, 6, 70);
     const sc = L.shadow.camera;
-    if (sc.right !== S) { sc.left = -S; sc.right = S; sc.top = S; sc.bottom = -S; sc.near = 1; sc.far = 150; sc.updateProjectionMatrix(); }
+    // Inside, the light comes from the ceiling: only what is under the ceiling casts (never the roof and
+    // upper floors of the building drawn round you, which would put the whole room in shadow).
+    const near = k > 0.5 ? Math.max(1, 70 - Math.max(0.05, CEIL_H - 0.04 - t.z) / Math.max(0.2, dir.z)) : 1;
+    if (sc.right !== S || Math.abs(sc.near - near) > 0.01) { sc.left = -S; sc.right = S; sc.top = S; sc.bottom = -S; sc.near = near; sc.far = 150; sc.updateProjectionMatrix(); }
     lc.m.lookAt(dir, lc.v.set(0, 0, 0), Math.abs(dir.z) > 0.99 ? lc.up.set(0, 1, 0) : lc.up.set(0, 0, 1));
     lc.inv.copy(lc.m).invert();
     const texel = (2 * S) / L.shadow.mapSize.x;

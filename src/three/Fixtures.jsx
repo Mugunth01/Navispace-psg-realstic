@@ -3,7 +3,7 @@
 // the PSG mark) and the campus entrance arch (white portal on twin pillars with the hospital name).
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { outdoor } from '../data/floors.js';
+import { outdoor, SHELL } from '../data/floors.js';
 import { ROOM_WALL_H } from './HospitalRooms.jsx';
 
 const noRay = () => null;
@@ -95,21 +95,29 @@ function Balcony({ o }) {
   return <group raycast={noRay}>{parts}</group>;
 }
 
-// Campus entrance arch: a white portal beam on twin round pillars each side, a shallow dome
-// with a brass finial on top, and the hospital name on both faces (blue letters on white).
+// Campus entrance arch: a white portal beam on twin round pillars each side, a shallow dome with a brass
+// finial on top. The face that looks away from the campus (the one visitors drive up to) carries the
+// hospital name and MAIN ENTRANCE; the face towards the campus says EXIT (blue / green letters on white).
 let archTexCache = new Map();
-function archTexture(name, sub) {
-  const key = name + '|' + sub;
+function archTexture(name, line2, exit) {
+  const key = name + '|' + line2 + '|' + exit;
   if (archTexCache.has(key)) return archTexCache.get(key);
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
   const g = cv.getContext('2d');
   g.fillStyle = '#fbfbf8'; g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = '#1f2f6b'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '800 92px Inter, system-ui, sans-serif'; g.fillText(name, 512, 104);
-  g.font = '700 52px Inter, system-ui, sans-serif'; g.fillText(sub, 512, 196);
-  g.strokeStyle = '#1f2f6b'; g.lineWidth = 6;
-  g.beginPath(); g.moveTo(905, 88); g.lineTo(975, 128); g.lineTo(905, 168); g.lineTo(835, 128); g.closePath(); g.stroke();
-  g.font = '800 30px Inter, system-ui, sans-serif'; g.fillText('PSG', 905, 130);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (exit) {
+    g.fillStyle = '#0e8a45'; g.font = '800 132px Inter, system-ui, sans-serif'; g.fillText('EXIT', 512, 108);
+    g.fillStyle = '#1f2f6b'; g.font = '700 44px Inter, system-ui, sans-serif'; g.fillText(name + '  ·  THANK YOU', 512, 210, 900);
+  } else {
+    g.fillStyle = '#1f2f6b'; g.font = '800 92px Inter, system-ui, sans-serif'; g.fillText(name, 512, 100, 800);
+    g.fillStyle = '#0e8a45'; g.font = '800 56px Inter, system-ui, sans-serif'; g.fillText(line2, 512, 196, 760);
+  }
+  g.strokeStyle = '#1f2f6b'; g.lineWidth = 6; g.fillStyle = '#1f2f6b';
+  for (const cx of [119, 905]) {
+    g.beginPath(); g.moveTo(cx, 88); g.lineTo(cx + 70, 128); g.lineTo(cx, 168); g.lineTo(cx - 70, 128); g.closePath(); g.stroke();
+    g.font = '800 30px Inter, system-ui, sans-serif'; g.fillText('PSG', cx, 130);
+  }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   archTexCache.set(key, t);
   return t;
@@ -118,7 +126,10 @@ function Arch({ o }) {
   const w = o.x1 - o.x0, d = o.y1 - o.y0, horiz = w >= d;         // the arch spans the long side
   const span = horiz ? w : d, cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2;
   const H = 2.1, beamH = 0.62, beamD = Math.max(0.9, horiz ? d : w);
-  const tex = useMemo(() => archTexture((o.meta?.title || 'PSG HOSPITALS').toUpperCase(), (o.meta?.subtitle || 'PSG IMSR').toUpperCase()), [o.meta?.title, o.meta?.subtitle]);
+  const title = (o.meta?.title || 'PSG HOSPITALS').toUpperCase(), line2 = (o.meta?.entrance || 'MAIN ENTRANCE').toUpperCase();
+  const tex = useMemo(() => ({ front: archTexture(title, line2, false), back: archTexture(title, line2, true) }), [title, line2]);
+  // the face looking away from the campus is the way in
+  const away = Math.sign(horiz ? cy - SHELL.cy : cx - SHELL.cx) || -1;
   const P = (u, v, z) => (horiz ? [u, v, z] : [v, u, z]);
   const S = (su, sv, sz) => (horiz ? [su, sv, sz] : [sv, su, sz]);
   const pillars = [];
@@ -136,7 +147,7 @@ function Arch({ o }) {
       {[-1, 1].map((j) => (
         <mesh key={j} position={P(0, j * ((beamD + 0.3) / 2 + 0.004), H + beamH / 2)}
           rotation={horiz ? [Math.PI / 2, j > 0 ? Math.PI : 0, 0] : [Math.PI / 2, j > 0 ? Math.PI / 2 : -Math.PI / 2, 0]}>
-          <planeGeometry args={[signW, beamH * 0.86]} /><meshBasicMaterial map={tex} toneMapped={false} />
+          <planeGeometry args={[signW, beamH * 0.86]} /><meshBasicMaterial map={j === away ? tex.front : tex.back} toneMapped={false} />
         </mesh>
       ))}
     </group>

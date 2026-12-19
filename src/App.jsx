@@ -15,7 +15,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects, onPlates, outsideNow } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects, onPlates } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE, OFFLINE_COPY } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -663,24 +663,8 @@ function MallApp({ model }) {
   const floorRow = model.floorByCode[floor];
   const parkingHere = isParking(floor) ? model.parkingByFloor[floor] : null;
 
-  // Walking outside the buildings (off every floor plate: roads, paths, porticos, courtyards): show the
-  // buildings from outside; step in through an entrance and the view goes back inside. A little hysteresis
-  // keeps it from flickering in a doorway.
-  const outsideRef = useRef(false), roamOutRef = useRef(false);
-  // Judged where the camera is (a few steps behind the guide in the follow view): coming in, the outdoor
-  // view lasts until the camera is through the entrance too; going out, he is seen stepping out of the door.
-  const walkingOutside = useMemo(() => {
-    const g = navigating && step?.type === 'walk' && floor === step.floor ? walkPose.point : null;
-    const back = pov === 'first' ? 0 : 1.2, h = walkPose?.heading ?? 0;
-    const p = g && [g[0] - Math.cos(h) * back, g[1] - Math.sin(h) * back];
-    outsideRef.current = !!p && outsideNow(floor, p[0], p[1], outsideRef.current);
-    return outsideRef.current;
-  }, [navigating, step, floor, walkPose, pov]);
-  // Street view outside the buildings: the same.
-  const roamingOutside = useMemo(() => {
-    roamOutRef.current = !!roam?.point && outsideNow(floor, roam.point[0], roam.point[1], roamOutRef.current);
-    return roamOutRef.current;
-  }, [roam, floor]);
+  // Walking and street view: inside or outside is decided in the 3D scene, by where the camera actually is
+  // (the rooms stay, the buildings' outside appears round you); `outdoor` is the campus view only.
   const walkingNow = navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor;
   const miniMap = REALISTIC && walkingNow
     ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile}
@@ -698,7 +682,7 @@ function MallApp({ model }) {
       onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} theme={theme} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
       isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null} colourMode={colourMode}
-      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView || walkingOutside || roamingOutside} hospitalName={model.settings?.hospital_name || ''}
+      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
