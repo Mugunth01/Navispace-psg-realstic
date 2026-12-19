@@ -19,9 +19,10 @@ import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.
 import PerfProbe from './realistic/PerfProbe.jsx';
 import { PERF, REALISTIC, FORCED_TIER, CINEMATIC } from './realistic/look.js';
 import { HumanModel, WALK_CLIP_MPS } from './cinematic/Human.jsx';
-import Interior from './cinematic/Interior.jsx';
+import Interior, { PerimeterWalls } from './cinematic/Interior.jsx';
+import { perimeter } from './cinematic/perimeter.js';
 import CineEnvironment, { CINE_SKY } from './cinematic/CineEnvironment.jsx';
-import { CEIL_H, DOOR_TOP, wallSegments, clearAlong, pushOff } from './cinematic/walls.js';
+import { CEIL_H, DOOR_TOP, wallSegments, clearAlong, pushOff, perimeterSegments } from './cinematic/walls.js';
 import MergeStatic from './realistic/MergeStatic.jsx';
 import RealisticEnvironment from './realistic/Environment.jsx';
 import TierGovernor from './realistic/TierGovernor.jsx';
@@ -73,7 +74,9 @@ const FP_FOV_MIN = 40, FP_FOV_MAX = 100;
 const WALK_MIN_DIST = CINEMATIC ? 0.55 : 2, WALK_MAX_DIST = CINEMATIC ? 14 : 34;   // third-person zoom range while walking
 // Cinematic third-person camera (game style): a few steps behind the guide, a little above his head and
 // off his right shoulder, looking just past him down the corridor. Walls push it in; ceilings hold it down.
-const CINE = { dist: 1.3, distMobile: 1.5, camZ: 0.86, lookZ: 0.56, ahead: 0.25, shoulder: 0.12, fov: 52, fovPortrait: 70 };
+// Set high enough to look over his head down the corridor (the way ahead and the signs stay in view), still
+// well under the 3 m ceiling.
+const CINE = { dist: 1.5, distMobile: 1.7, camZ: 1.0, lookZ: 0.48, ahead: 0.7, shoulder: 0.16, fov: 54, fovPortrait: 70 };
 const cineFov = (size) => (size.width / Math.max(1, size.height) < 1 ? CINE.fovPortrait : CINE.fov);
 const cineState = { guideHidden: false };      // the camera is inside the guide's head: hide him for that moment
 const LIFT_FOV = 66;                                   // wide-angle, like looking round a real lift car
@@ -410,12 +413,12 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, indoor = tru
     if (Math.abs(camera.fov - cineFov(size)) > 0.01 && !walkManualRef.current) setFov(cineFov(size));
     let z = CINE.camZ + Math.max(0, want - baseDist) * 0.42 - walkPolarOffsetRef.current * Math.max(1, want) * 0.8 + gz;
     const cx = px - dx * want + rx * CINE.shoulder, cy = py - dy * want + ry * CINE.shoulder;
-    const hit = indoor && walls?.length ? clearAlong(walls, px, py, cx, cy) : { t: 1, door: false };
+    const hit = walls?.length ? clearAlong(walls, px, py, cx, cy) : { t: 1, door: false };
     const prev = cineDistRef.current ?? hit.t;
     const k = hit.t < prev ? hit.t : prev + (hit.t - prev) * (1 - Math.exp(-delta * 3.2));
     cineDistRef.current = k;
     const p = { x: px + (cx - px) * k, y: py + (cy - py) * k };
-    if (indoor && walls?.length) pushOff(walls, p, 0.13);
+    if (walls?.length) pushOff(walls, p, 0.13);
     if (indoor) {
       const free = THREE.MathUtils.smoothstep(want, 3.0, 3.6);
       z = THREE.MathUtils.lerp(Math.min(z, CEIL_H - 0.1 + gz), z, free);
@@ -2095,7 +2098,12 @@ const Scene = forwardRef(function Scene({
     return segHitsRect([px, py], [px + Math.cos(h) * 18, py + Math.sin(h) * 18], r, 0.6);
   };                       // street / front view: no props between the eye and the shopfronts
   const pal = PALETTE[theme] || PALETTE.dark;
-  const camWalls = useMemo(() => (CINEMATIC ? wallSegments(storesList || [], floor) : null), [storesList, floor]);
+  // The game camera's walls: inside, the rooms' walls and the buildings' outer walls; outside, the outer walls.
+  const camWalls = useMemo(() => {
+    if (!CINEMATIC) return null;
+    const runs = perimeter(floor, route);
+    return { inside: [...wallSegments(storesList || [], floor), ...perimeterSegments(runs, -0.08)], outside: perimeterSegments(runs, 0.06) };
+  }, [storesList, floor, route]);
   const tier = useTier();
   const hi = REALISTIC && tier === 'high';
   const [late, setLate] = useState(false);
@@ -2130,7 +2138,7 @@ const Scene = forwardRef(function Scene({
         {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
         <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       </>)}
-      <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls} indoor={!outdoor} />
+      <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls && (outdoor ? camWalls.outside : camWalls.inside)} indoor={!outdoor} />
       {PERF && <PerfProbe tier={REALISTIC ? tier : 'standard'} />}
       {REALISTIC && !FORCED_TIER && <TierGovernor />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
@@ -2140,7 +2148,7 @@ const Scene = forwardRef(function Scene({
       <MergeStatic enabled={REALISTIC}>
       {late && grounds && <Outdoor floor={floor} outside={outdoor} />}
       {late && grounds && <Fixtures floor={floor} kinds={['arch']} />}
-      {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} />}
+      {outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} route={floor === (FLOORS[0]?.[0] || floor) ? route : null} />}
       </MergeStatic>
       {/* Indoor model: hidden (not unmounted) in the outdoor view. */}
       <group visible={!outdoor}>
@@ -2159,6 +2167,7 @@ const Scene = forwardRef(function Scene({
 
       <MergeStatic enabled={REALISTIC}><Fixtures floor={floor} kinds={walking && !CINEMATIC ? ['wall'] : ['wall', 'balcony']} /></MergeStatic>{/* the gallery overhead would block the old high follow view; the cinematic camera walks under it */}
       {CINEMATIC && <Interior floor={floor} stores={storesList} />}
+      {CINEMATIC && <PerimeterWalls floor={floor} route={route} />}
       <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} noPick={outdoor} />
       <MergeStatic enabled={REALISTIC}><LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} /></MergeStatic>
       {escHere && escalators.map((e) => (

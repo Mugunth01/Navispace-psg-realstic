@@ -102,3 +102,26 @@ node tools/character/optimize.mjs public/models/hero.glb
 ```
 
 In `make_hero.py`: body shape is `TARGETS` (section 1), skin and clothing colours are `COL`, clothing thickness is `OFFSET`, and the walk and idle cycles are in the animation section (`ARM_DOWN` and the functions after it).
+
+## Update, 19 Dec evening: live map, indoor/outdoor by location, closed buildings
+
+Asked for: the outdoor view should follow where you are; inside, the building should be closed by walls (no
+campus showing when you turn the camera); work on the current live map; easier to read.
+
+| What | How |
+|---|---|
+| Live map | `src/data/livePlan.json` is a snapshot of the live Supabase map (19 Dec: A, B and C blocks, floors G, B1, C1, C2, 156 rooms, 41 walkways, 51 outdoor items), rows in the order the live API returns them. It replaces the old sample as the app's fallback and is what the demo build, screenshots and preview use. The app still reads the live data first. The unit tests keep `hospitalSeed.json` (a fixed layout the routing tests were written against). |
+| Indoor/outdoor by location | Outside = off every floor plate (the admin's building footprints), not outside the block rectangles: those rectangles also hold courtyards, porticos and gardens, which is why the outdoor view rarely showed. Walking: judged where the camera is (a few steps behind the guide), with hysteresis, so coming in the outdoor view lasts until the camera is through the entrance, and going out the guide is seen stepping through the door. Street view: by the eye position. Browsing: by the start point (a start outside, e.g. the Emergency Entrance, opens on the campus from outside, with "Indoor map" to go in); a new start point goes back to "by location"; the 2D plan always shows the plan. `onPlates` / `outsideNow` in `src/data/floors.js`. |
+| Closed buildings | Every plate edge that faces the outside is an outer wall (`src/three/cinematic/perimeter.js`), open only where people walk through: a corridor running out through it, a walking line (corridors, roads, their links, start-point links) crossing it, an entrance start point on it, or the current route crossing it. Inside: walls to the ceiling (to the hall ceiling in the double-height hall), frosted windows, a head and dark frame over each entrance. On the map: the same walls at room-wall height in sandstone, entrances open, so buildings and their ways in read at a glance. Outside: the facades get the same openings with framed glass doors (and no facade window over a doorway). The game camera collides with these walls inside and outside. On the live map: 75 wall runs on G (826 units, 6% open, 25 entrances); B1, C1, C2 fully closed. |
+| Easier to read | Follow camera higher (2.5 m) and a little farther back, looking over his head down the corridor, so the way ahead and the door signs stay in view; softer, thinner floor inlay; softer bloom. |
+
+Checked: 24/24 tests (one new: no walking line crosses a solid outer wall on the live map); build; screenshots
+desktop and phone on the live map, including a walk from the A Block main entrance out along the drop-off drive
+towards C Block (indoor -> outdoor) and from the ramp entrance into the building (outdoor -> indoor).
+
+Live-map observations (data, not changed): all 136 rooms are reachable from all 10 start points; 4 start/room
+pairs make long detours (e.g. main-entrance-2 to Psychiatry Room 3: 158 m for 37 m straight); the
+east staircase-lift facility is not reachable; Lift2 (-6.7, 7.7) and the MRI power room stand just outside
+every floor plate, so arriving there shows the outdoor view; the Administrative Office QR start point is outside
+the plates (between the Emergency wing and Blood bank plates), so starting there opens the outdoor view. B1, C1 and
+C2 have lifts but no rooms yet, so no route goes upstairs and the lift sequence was still not seen running.

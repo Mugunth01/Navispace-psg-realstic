@@ -61,9 +61,9 @@ uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting, uInlay, 
         if (uInlay > 0.5) {
           vec2 q = abs(fract(vWPos.xy / 2.4) - 0.5) * 2.4;
           float ring = max(q.x, q.y), aa = fwidth(ring) + 1e-4;
-          float band = smoothstep(0.92 - aa, 0.92 + aa, ring) * (1.0 - smoothstep(0.98 - aa, 0.98 + aa, ring));
+          float band = smoothstep(0.93 - aa, 0.93 + aa, ring) * (1.0 - smoothstep(0.97 - aa, 0.97 + aa, ring));
           band *= 1.0 - smoothstep(14.0, 30.0, distance(cameraPosition, vWPos));   // a detail for walking, not a grid on the map
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.028, 0.027) + marble.r * 0.045, band);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.047, 0.045) + marble.r * 0.05, band * 0.85);
         }
       }
     } else {

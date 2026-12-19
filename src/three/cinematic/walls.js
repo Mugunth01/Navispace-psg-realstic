@@ -129,3 +129,23 @@ export function subtractRect(r, h) {
   if (h.x1 < r.x1) out.push({ x0: h.x1, x1: r.x1, y0, y1 });
   return out.filter((q) => q.x1 - q.x0 > 0.01 && q.y1 - q.y0 > 0.01);
 }
+
+// The outer walls' solid stretches as camera-collision segments (openings stay passable at full height).
+// off: shift along the wall's outward normal (-0.08: the middle of the 16 cm indoor wall; +0.06: the middle
+// of the outdoor shell, which stands 12 cm proud of the plate edge).
+export function perimeterSegments(runs, off = 0) {
+  const out = [];
+  for (const r of runs) {
+    let s = 0;
+    const push = (s0, s1) => {
+      if (s1 - s0 < 0.05) return;
+      const ox = r.n[0] * off, oy = r.n[1] * off;
+      const a = [r.a[0] + ((r.c[0] - r.a[0]) * s0) / r.len + ox, r.a[1] + ((r.c[1] - r.a[1]) * s0) / r.len + oy];
+      const b = [r.a[0] + ((r.c[0] - r.a[0]) * s1) / r.len + ox, r.a[1] + ((r.c[1] - r.a[1]) * s1) / r.len + oy];
+      out.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], door: false, len: s1 - s0 });
+    };
+    for (const [a, b] of r.open) { push(s, a); s = b; }
+    push(s, r.len);
+  }
+  return out;
+}

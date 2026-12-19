@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Offline end-to-end test (docs/02 §3.7): first visit online, full browser restart, then offline with every
-// server stopped. Uses a local stand-in for the Supabase REST API (serving src/data/hospitalSeed.json) so
+// server stopped. Uses a local stand-in for the Supabase REST API (serving src/data/livePlan.json, the live map snapshot) so
 // the real "live data" code path runs, and the system Chrome with a persistent profile.
 //
 //   node scripts/offline-test.mjs          -> shots/offline/*.png + a pass/fail report on stdout
@@ -17,7 +17,7 @@ import { chromium } from 'playwright-core';
 
 const API_PORT = 4181, APP_PORT = 4182, OUT = 'shots/offline';
 mkdirSync(OUT, { recursive: true });
-const seed = JSON.parse(readFileSync('src/data/hospitalSeed.json', 'utf8'));
+const seed = JSON.parse(readFileSync('src/data/livePlan.json', 'utf8'));
 const tables = {
   nav_settings: [{ id: 1, ...seed.settings, updated_at: '2026-12-19T03:00:00Z' }], nav_floors: seed.floors, nav_rooms: seed.rooms,
   nav_walkways: seed.walkways, nav_start_points: seed.start_points, nav_outdoor: seed.outdoor, nav_events: [], nav_photo_points: seed.photo_points,

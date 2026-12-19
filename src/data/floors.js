@@ -121,6 +121,20 @@ export function smoothLine(pts, steps = 10) {
 }
 
 export function walkwaySegments(floor) { return segs[floor] || []; }
+
+// Indoors or out, by the building's real footprint (its floor plates), not the block's outline box:
+// a block's box also holds courtyards, porticos and gardens. A floor without plates counts as indoors.
+// grow > 0 tests against plates grown by that much (to leave "inside" only when clearly out), grow < 0
+// against plates shrunk (to come "inside" only when clearly in): callers use the two for hysteresis.
+export function onPlates(floor, x, y, grow = 0) {
+  const own = plates.filter((p) => p.floor === floor);
+  if (!own.length) return true;
+  return own.some((p) => x >= p.x0 - grow && x <= p.x1 + grow && y >= p.y0 - grow && y <= p.y1 + grow);
+}
+// Hysteresis: was outside -> inside once 0.25 in; was inside -> outside once 0.35 out.
+export function outsideNow(floor, x, y, wasOutside) {
+  return wasOutside ? !onPlates(floor, x, y, -0.25) : !onPlates(floor, x, y, 0.35);
+}
 export function nearestOnWalkways(floor, p) {
   // A door that opens into a walkway (e.g. a room off a waiting hall) joins THAT walkway's centre line,
   // even if another path's end happens to be a little closer — otherwise the route goes round to it.

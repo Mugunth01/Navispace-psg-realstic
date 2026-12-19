@@ -15,7 +15,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects, onPlates, outsideNow } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE, OFFLINE_COPY } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -181,7 +181,10 @@ function MallApp({ model }) {
   // Quality tier stepped down to Plan (slow device) or picked by the visitor: switch to the light 2D plan.
   useEffect(() => { const on = (e) => { if (e.detail === 'plan') setViewMode('2d'); }; window.addEventListener('navispace:tier', on); return () => window.removeEventListener('navispace:tier', on); }, []);
   // The outside view comes on by itself while walking between blocks; ?outside opens it directly (for demos).
-  const [outdoorOn, setOutdoorOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside'));
+  // Outdoor or indoor view while browsing: by where you are (the start point: outside the buildings ->
+  // the campus from outside), unless you picked one (?outside, or the "Indoor map" button).
+  const [viewPref, setViewPref] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside') ? 'out' : null));
+  const setOutdoorOn = (on) => setViewPref(on ? 'out' : 'in');
   const [theme, setTheme] = useState(() => loadTheme());
   const [colourMode, setColourModeRaw] = useState(() => loadColourMode());
   function setColourMode(m) { setColourModeRaw(m); saveColourMode(m); }
@@ -209,6 +212,10 @@ function MallApp({ model }) {
 
   // ---- route --------------------------------------------------------------
   const s = getPlace(start), d = getPlace(dest);
+  const startOutside = useMemo(() => !!s && !onPlates(s.floor, s.x, s.y), [s]);
+  const outdoorOn = viewPref ? viewPref === 'out' : startOutside;
+  const firstStart = useRef(true);
+  useEffect(() => { if (firstStart.current) { firstStart.current = false; return; } setViewPref(null); }, [start]);   // a new start point: by location again
   const storesFor = useCallback((f) => model.unitsByFloor[f] || [], [model]);
   const plan = useMemo(() => planJourney({ start: s, dest: d, mode: transportPref, storesFor }), [s, d, transportPref, storesFor]);
 
@@ -533,6 +540,8 @@ function MallApp({ model }) {
 
   // Pixels of map hidden under the phone's top card (FROM/TO card, or just the floor title).
   const inset = navigating || tab !== 'map' || hunt ? 64 : 118;
+  // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
+  const outdoorView = outdoorOn && !navigating && !dest && !roam && (viewPref === 'out' || viewMode !== '2d');   // the 2D plan is always the plan
   const camState = useMemo(() => {
     if (roam && !navigating) {
       return { mode: 'walk', pov: 'first', roam: true, point: roam.point, heading: roam.heading, walkId: `roam-${floor}`, viewId: floor,
@@ -561,12 +570,12 @@ function MallApp({ model }) {
         return { mode: 'transit', focus: { x: (step.x + door[0]) / 2, y: (step.y + door[1]) / 2, halfX: 4.5, halfY: 4.5 } };
       }
     }
-    if (outdoorOn && !navigating && !dest && !roam) {
+    if (outdoorView) {
       // Outside view: the whole campus from a low three-quarter angle, like the aerial photo.
       return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * (isMobile ? 0.62 : 0.9), halfY: FLOOR_BOUNDS.halfY * 0.55 } };
     }
     return { mode: 'overview', focus };
-  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorOn, dest, isMobile]);
+  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, dest, isMobile]);
   const cam = useMemo(() => ({ ...camState, inset }), [camState, inset]);
 
   // Where you are: FROM, or while navigating, the start of the current step.
@@ -654,15 +663,24 @@ function MallApp({ model }) {
   const floorRow = model.floorByCode[floor];
   const parkingHere = isParking(floor) ? model.parkingByFloor[floor] : null;
 
-  // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
-  const outdoorView = outdoorOn && !navigating && !dest && !roam;
-  // Walking between blocks (well outside every block's outline, on the ground floor): show the buildings
-  // from outside, so the walk along the road looks like being outdoors.
+  // Walking outside the buildings (off every floor plate: roads, paths, porticos, courtyards): show the
+  // buildings from outside; step in through an entrance and the view goes back inside. A little hysteresis
+  // keeps it from flickering in a doorway.
+  const outsideRef = useRef(false), roamOutRef = useRef(false);
+  // Judged where the camera is (a few steps behind the guide in the follow view): coming in, the outdoor
+  // view lasts until the camera is through the entrance too; going out, he is seen stepping out of the door.
   const walkingOutside = useMemo(() => {
-    const p = navigating && step?.type === 'walk' && floor === FLOORS[0]?.[0] ? walkPose.point : null;
-    const M = 1.5;          // a few steps clear of every block (the follow camera trails just behind the panda)
-    return !!p && blocks.length > 0 && !blocks.some((b) => p[0] >= b.x0 - M && p[0] <= b.x1 + M && p[1] >= b.y0 - M && p[1] <= b.y1 + M);
-  }, [navigating, step, floor, walkPose]);
+    const g = navigating && step?.type === 'walk' && floor === step.floor ? walkPose.point : null;
+    const back = pov === 'first' ? 0 : 1.2, h = walkPose?.heading ?? 0;
+    const p = g && [g[0] - Math.cos(h) * back, g[1] - Math.sin(h) * back];
+    outsideRef.current = !!p && outsideNow(floor, p[0], p[1], outsideRef.current);
+    return outsideRef.current;
+  }, [navigating, step, floor, walkPose, pov]);
+  // Street view outside the buildings: the same.
+  const roamingOutside = useMemo(() => {
+    roamOutRef.current = !!roam?.point && outsideNow(floor, roam.point[0], roam.point[1], roamOutRef.current);
+    return roamOutRef.current;
+  }, [roam, floor]);
   const walkingNow = navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor;
   const miniMap = REALISTIC && walkingNow
     ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile}
@@ -680,7 +698,7 @@ function MallApp({ model }) {
       onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} theme={theme} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
       isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null} colourMode={colourMode}
-      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView || walkingOutside} hospitalName={model.settings?.hospital_name || ''}
+      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView || walkingOutside || roamingOutside} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}

@@ -80,7 +80,7 @@ export async function boot() {
       db = snap.data; source = 'offline'; OFFLINE_COPY = { version: snap.version, savedAt: snap.savedAt };
     } else {
       if (import.meta.env.MODE !== 'test') console.warn('NaviSpace Hospital: using the bundled sample layout –', e.message || e);
-      db = (await import('../hospitalSeed.json')).default; source = 'sample';
+      db = (await import('../livePlan.json')).default; source = 'sample';   // the live map as of the last snapshot (tests use hospitalSeed.json)
     }
   }
   DATA_MODE = source;

@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { REALISTIC, CINEMATIC } from './realistic/look.js';
+import { openingsOf } from './cinematic/perimeter.js';
 import { tex } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import FacadeWindows from './realistic/FacadeWindows.jsx';
@@ -72,13 +73,18 @@ function isFrontBlock(p) { return /main block/i.test(p.name || ''); }
 // The building block a plate belongs to (its centre inside the block's outline).
 const blockOf = (p) => blocks.find((b) => { const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2; return cx >= b.x0 && cx <= b.x1 && cy >= b.y0 && cy <= b.y1; }) || null;
 
-function buildShell(floor) {
+const ENTRY_H = 0.96;     // entrances: 2.4 m, as indoors (cinematic/Interior.jsx)
+// Entrance glass: dark, a little reflective, with a warm glow from the lobby behind it.
+const DOOR_FRAME = new THREE.MeshStandardMaterial({ color: '#cfd5db', roughness: 0.3, metalness: 0.7, side: THREE.DoubleSide });
+const DOOR_GLASS = new THREE.MeshStandardMaterial({ color: '#4a6a82', emissive: new THREE.Color('#c79a5c'), emissiveIntensity: 0.55, roughness: 0.05, metalness: 0.45 });
+function buildShell(floor, route = null) {
   // Every wing of a block is the same height and the wings are closed up (a hair wider), so the
   // block reads as ONE building with courtyards, not a row of separate boxes.
   const G = 0.12;
   const list = plates.filter((p) => p.floor === floor && (p.x1 - p.x0) > 0.4 && (p.y1 - p.y0) > 0.4)
     .map((p) => ({ ...p, x0: p.x0 - G, x1: p.x1 + G, y0: p.y0 - G, y1: p.y1 + G }));
   const brick = { pos: [], uv: [], nor: [] }, clad = { pos: [], uv: [], nor: [] }, roof = { pos: [], nor: [] }, runs = [];
+  const doors = { pos: [], uv: [], nor: [] }, frames = { pos: [], uv: [], nor: [] };      // cinematic look: glass doors in the entrances
   const BAY = 1.6;
   const H = (p) => (blockOf(p)?.storeys || STOREYS) * STOREY_H;
   const inside = (x, y, self) => list.some((q) => q !== self && x > q.x0 + 0.02 && x < q.x1 - 0.02 && y > q.y0 + 0.02 && y < q.y1 - 0.02 && H(q) >= H(self) - 0.01);
@@ -94,12 +100,35 @@ function buildShell(floor) {
       const L = Math.hypot(c[0] - a[0], c[1] - a[1]), steps = Math.max(1, Math.ceil(L / 0.4)), v1 = h / STOREY_H;
       const at = (t) => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
       let run = null;
+      const quad = (buf, A, Cc, z0, z1, ua, uc) => {
+        const P = [[A[0], A[1], z0], [Cc[0], Cc[1], z0], [Cc[0], Cc[1], z1], [A[0], A[1], z1]], U = [[ua, z0 / STOREY_H], [uc, z0 / STOREY_H], [uc, z1 / STOREY_H], [ua, z1 / STOREY_H]];
+        for (const k of [0, 1, 2, 0, 2, 3]) { buf.pos.push(...P[k]); buf.uv.push(...U[k]); buf.nor.push(n[0], n[1], 0); }
+      };
       const flush = (t1) => {
         if (run == null) return;
         const A = at(run), Cc = at(t1), u0 = (run * L) / BAY, u1 = (t1 * L) / BAY;
-        const P = [[A[0], A[1], 0], [Cc[0], Cc[1], 0], [Cc[0], Cc[1], h], [A[0], A[1], h]], U = [[u0, 0], [u1, 0], [u1, v1], [u0, v1]];
-        for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...P[k]); b.uv.push(...U[k]); b.nor.push(n[0], n[1], 0); }
-        if (b === brick) runs.push({ a: A, c: Cc, n, h });   // brick walls get kit windows on the High tier
+        // Cinematic look: the walls open where people walk in (the same openings as the indoor walls)
+        const len = (t1 - run) * L, ops = CINEMATIC ? openingsOf({ a: A, c: Cc, n, len }, floor, route) : [];
+        if (!ops.length) quad(b, A, Cc, 0, h, u0, u1);
+        else {
+          const P = (s) => [A[0] + ((Cc[0] - A[0]) * s) / len, A[1] + ((Cc[1] - A[1]) * s) / len], U = (s) => u0 + s / BAY;
+          let s0 = 0;
+          for (const [o0, o1] of ops) {
+            if (o0 - s0 > 0.01) quad(b, P(s0), P(o0), 0, h, U(s0), U(o0));
+            quad(b, P(o0), P(o1), ENTRY_H, h, U(o0), U(o1));                       // over the entrance
+            const e = [n[0] * -0.04, n[1] * -0.04];                                  // the glass set back a little
+            const g0 = P(o0), g1 = P(o1);
+            quad(doors, [g0[0] + e[0], g0[1] + e[1]], [g1[0] + e[0], g1[1] + e[1]], 0, ENTRY_H, 0, (o1 - o0) / 1.0);
+            const f = [n[0] * 0.012, n[1] * 0.012];                                  // silver frame, just proud of the wall
+            quad(frames, [g0[0] + f[0], g0[1] + f[1]], (() => { const q = P(o0 + 0.08); return [q[0] + f[0], q[1] + f[1]]; })(), 0, ENTRY_H + 0.06, 0, 0);
+            quad(frames, (() => { const q = P(o1 - 0.08); return [q[0] + f[0], q[1] + f[1]]; })(), [g1[0] + f[0], g1[1] + f[1]], 0, ENTRY_H + 0.06, 0, 0);
+            quad(frames, [g0[0] + f[0], g0[1] + f[1]], [g1[0] + f[0], g1[1] + f[1]], ENTRY_H, ENTRY_H + 0.06, 0, 0);
+            quad(frames, (() => { const q = P(o0 + 0.46 * (o1 - o0)); return [q[0] + f[0], q[1] + f[1]]; })(), (() => { const q = P(o0 + 0.54 * (o1 - o0)); return [q[0] + f[0], q[1] + f[1]]; })(), 0, ENTRY_H, 0, 0);
+            s0 = o1;
+          }
+          if (len - s0 > 0.01) quad(b, P(s0), P(len), 0, h, U(s0), U(len));
+        }
+        if (b === brick) runs.push({ a: A, c: Cc, n, h, open: ops });   // brick walls get kit windows on the High tier
         run = null;
       };
       for (let i = 0; i < steps; i++) {
@@ -142,7 +171,7 @@ function buildShell(floor) {
     return { id: b.id, name: b.name, x: (face.x0 + face.x1) / 2, y: face.y0, h: H(face), w: face.x1 - face.x0, front: isFrontBlock(face),
       cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, top };
   }).filter(Boolean);
-  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), props, front, names, runs, H: front ? H(front) : STOREYS * STOREY_H };
+  return { brick: geo(brick), clad: geo(clad), roof: geo(roof, false), doors: geo(doors), frames: geo(frames), props, front, names, runs, H: front ? H(front) : STOREYS * STOREY_H };
 }
 
 function boardTex(text) {
@@ -282,8 +311,8 @@ function treePoints() {
   return pts;
 }
 
-export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
-  const shell = useMemo(() => buildShell(floor), [floor]);
+export default function Exterior({ floor, hospitalName = 'PSG Hospitals', route = null }) {
+  const shell = useMemo(() => buildShell(floor, CINEMATIC ? route : null), [floor, route]);
   const tier = useTier();
   const real = REALISTIC && tier === 'high';
   const mats = useMemo(() => {
@@ -299,7 +328,7 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
     };
   }, [real]);
   useEffect(() => () => { for (const m of Object.values(mats)) { m.map?.dispose(); m.dispose(); } }, [mats]);
-  useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); }, [shell]);
+  useEffect(() => () => { shell.brick.dispose(); shell.clad.dispose(); shell.roof.dispose(); shell.doors.dispose(); shell.frames.dispose(); }, [shell]);
   const brand = (hospitalName.split(/\s[–-]\s/)[0] || hospitalName).toUpperCase();
   const sign = useMemo(() => signTex(brand), [brand]);
   useEffect(() => () => sign.dispose(), [sign]);
@@ -310,6 +339,8 @@ export default function Exterior({ floor, hospitalName = 'PSG Hospitals' }) {
       <mesh geometry={shell.brick} material={mats.brick} castShadow receiveShadow />
       <mesh geometry={shell.clad} material={mats.clad} castShadow receiveShadow />
       <mesh geometry={shell.roof} material={mats.roof} receiveShadow />
+      {CINEMATIC && <mesh geometry={shell.doors} material={DOOR_GLASS} />}
+      {CINEMATIC && <mesh geometry={shell.frames} material={DOOR_FRAME} />}
       {shell.props.map((p, i) => p.t === 'ahu' ? (
         <mesh key={i} position={[p.x, p.y, p.z + 0.35]} material={mats.ahu} castShadow><boxGeometry args={[p.w, p.d, 0.7]} /></mesh>
       ) : p.t === 'tank' ? (

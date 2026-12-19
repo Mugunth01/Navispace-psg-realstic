@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { plates, walkRects } from '../../data/floors.js';
 import { floorWallSurface } from '../realistic/surfaces.js';
 import { CEIL_H, halls, upperWalls, subtractRect } from './walls.js';
+import { perimeter, solidsOf, runAt } from './perimeter.js';
+import { ROOM_WALL_H } from '../HospitalRooms.jsx';
 
 const noRay = () => null;
 
@@ -128,6 +130,107 @@ export default function Interior({ floor, stores }) {
       <mesh geometry={g.high} material={m.hall} raycast={noRay} />
       <mesh geometry={g.sides} material={m.wall} raycast={noRay} />
       <mesh geometry={g.upper} material={m.wall} castShadow receiveShadow raycast={noRay} />
+    </group>
+  );
+}
+
+// ---- The buildings' outer walls (cinematic look) ----
+// Inside (camera under the ceiling): full height to the ceiling (to the hall's ceiling in a double-height
+// hall), 16 cm thick, frosted windows along them, a head over every entrance with a dark frame. From
+// above (map views): the same walls at room-wall height, entrances open, so the outline and the ways in
+// read at a glance. Built from the floor plates; openings from perimeter.js.
+export const ENTRY_H = 0.96;               // 2.4 m clear entrance
+const PT = 0.16;                           // wall thickness, all of it inside the plate edge
+function boxAlong(b, A, B, n, z0, z1, t = PT, inset = 0) {
+  // a wall slab from A to B (on the plate edge), thickness t inwards, from z0 to z1
+  const o0 = -inset, o1 = -inset - t;
+  const P = (p, o, z) => [p[0] + n[0] * o, p[1] + n[1] * o, z];
+  const quads = [
+    [[P(A, o0, z0), P(B, o0, z0), P(B, o0, z1), P(A, o0, z1)], [n[0], n[1], 0]],          // outer face
+    [[P(B, o1, z0), P(A, o1, z0), P(A, o1, z1), P(B, o1, z1)], [-n[0], -n[1], 0]],        // inner face
+    [[P(A, o1, z1), P(A, o0, z1), P(B, o0, z1), P(B, o1, z1)], [0, 0, 1]],                // top
+  ];
+  const d = [B[0] - A[0], B[1] - A[1]], L = Math.hypot(d[0], d[1]) || 1, e = [d[0] / L, d[1] / L];
+  quads.push([[P(A, o1, z0), P(A, o0, z0), P(A, o0, z1), P(A, o1, z1)], [-e[0], -e[1], 0]]);   // ends
+  quads.push([[P(B, o0, z0), P(B, o1, z0), P(B, o1, z1), P(B, o0, z1)], [e[0], e[1], 0]]);
+  for (const [q, nn] of quads) {
+    // wind each quad so its front faces nn
+    const u = [q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]], v = [q[2][0] - q[0][0], q[2][1] - q[0][1], q[2][2] - q[0][2]];
+    const c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const ord = c[0] * nn[0] + c[1] * nn[1] + c[2] * nn[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const k of ord) { b.pos.push(...q[k]); b.nor.push(...nn); }
+  }
+}
+function quadOn(b, A, B, n, off, z0, z1) {          // a flat panel facing -n (into the building), `off` inside the edge
+  const P = (p, z) => [p[0] - n[0] * off, p[1] - n[1] * off, z];
+  const q = [P(B, z0), P(A, z0), P(A, z1), P(B, z1)];
+  for (const k of [0, 1, 2, 0, 2, 3]) { b.pos.push(...q[k]); b.nor.push(-n[0], -n[1], 0); }
+}
+
+export function buildPerimeter(floor, route) {
+  const full = buf(), low = buf(), glass = buf(), trim = buf();
+  const hs = halls(floor);
+  const topAt = (x, y) => { const h = hs.find((q) => x >= q.x0 - 0.3 && x <= q.x1 + 0.3 && y >= q.y0 - 0.3 && y <= q.y1 + 0.3); return h ? h.elev + CEIL_H : CEIL_H; };
+  const runs = perimeter(floor, route);
+  for (const r of runs) {
+    for (const [s0, s1] of solidsOf(r)) {
+      const A = runAt(r, s0), B = runAt(r, s1), m = runAt(r, (s0 + s1) / 2), top = topAt(m[0], m[1]);
+      boxAlong(full, A, B, r.n, 0, top);
+      boxAlong(low, A, B, r.n, 0, ROOM_WALL_H, 0.12);
+      // frosted windows on the inner face, one per 2.4-unit bay, sill at 0.36, head at 0.86
+      const L = s1 - s0, nb = Math.floor(L / 2.4);
+      for (let k = 0; k < nb; k++) {
+        const c = s0 + (L - nb * 2.4) / 2 + (k + 0.5) * 2.4, W = 1.15;
+        const a = runAt(r, c - W / 2), b = runAt(r, c + W / 2);
+        quadOn(glass, a, b, r.n, PT + 0.004, 0.36, 0.86);
+        // white frame round it
+        quadOn(trim, runAt(r, c - W / 2 - 0.05), runAt(r, c + W / 2 + 0.05), r.n, PT + 0.003, 0.32, 0.36);
+        quadOn(trim, runAt(r, c - W / 2 - 0.05), runAt(r, c + W / 2 + 0.05), r.n, PT + 0.003, 0.86, 0.9);
+      }
+    }
+    for (const [s0, s1] of r.open) {
+      const A = runAt(r, s0), B = runAt(r, s1), m = runAt(r, (s0 + s1) / 2), top = topAt(m[0], m[1]);
+      if (top > ENTRY_H + 0.02) boxAlong(full, A, B, r.n, ENTRY_H, top);           // the head over the entrance
+      // dark metal frame: two posts and a head band on the inner face
+      quadOn(trim, A, runAt(r, s0 + 0.07), r.n, PT + 0.003, 0, ENTRY_H);
+      quadOn(trim, runAt(r, s1 - 0.07), B, r.n, PT + 0.003, 0, ENTRY_H);
+    }
+  }
+  return { full: toGeo(full), low: toGeo(low), glass: toGeo(glass), trim: toGeo(trim) };
+}
+
+let pmats = null;
+function perimeterMaterials() {
+  if (pmats) return pmats;
+  pmats = {
+    wall: materials().wall,
+    low: floorWallSurface(new THREE.MeshStandardMaterial({ color: '#d9b48b', roughness: 0.7 }), { floorTint: 0, skirting: false }),   // the buildings' outline on the map, in their sandstone
+    glass: new THREE.MeshStandardMaterial({ color: '#dfeefa', emissive: new THREE.Color('#cfe4f7'), emissiveIntensity: 0.55, roughness: 0.15, metalness: 0.0 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#5b6168', roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide }),
+  };
+  return pmats;
+}
+
+export function PerimeterWalls({ floor, route = null }) {
+  const g = useMemo(() => buildPerimeter(floor, route), [floor, route]);
+  useEffect(() => () => { for (const x of Object.values(g)) x.dispose(); }, [g]);
+  const m = perimeterMaterials();
+  const fullRef = useRef(), lowRef = useRef();
+  useFrame(({ camera }) => {
+    const inside = camera.position.z < CEIL_H - 0.005;
+    if (fullRef.current) fullRef.current.visible = inside;
+    if (lowRef.current) lowRef.current.visible = !inside;
+  });
+  return (
+    <group raycast={noRay}>
+      <group ref={fullRef} visible={false}>
+        <mesh geometry={g.full} material={m.wall} castShadow receiveShadow raycast={noRay} />
+        <mesh geometry={g.glass} material={m.glass} raycast={noRay} />
+        <mesh geometry={g.trim} material={m.trim} raycast={noRay} />
+      </group>
+      <group ref={lowRef}>
+        <mesh geometry={g.low} material={m.low} castShadow receiveShadow raycast={noRay} />
+      </group>
     </group>
   );
 }

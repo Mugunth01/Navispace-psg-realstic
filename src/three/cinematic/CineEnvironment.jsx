@@ -95,7 +95,7 @@ function Post({ mobile }) {
   const composer = useMemo(() => {
     const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: mobile ? 0 : 4 });
     c.addPass(new RenderPass(scene, camera));
-    const bloom = new BloomEffect({ luminanceThreshold: 1.45, luminanceSmoothing: 0.35, intensity: 0.5, mipmapBlur: true, radius: 0.66 });
+    const bloom = new BloomEffect({ luminanceThreshold: 1.6, luminanceSmoothing: 0.35, intensity: 0.42, mipmapBlur: true, radius: 0.62 });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     const effects = [bloom, tone, new GradeEffect(), new VignetteEffect({ offset: 0.3, darkness: 0.52 })];
     if (mobile) effects.push(new SMAAEffect());
