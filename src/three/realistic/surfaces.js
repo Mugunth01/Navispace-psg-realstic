@@ -42,7 +42,7 @@ export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, 
     uFloorMap: { value: tex(CINEMATIC ? 'granite_floor' : 'marble_floor') }, uWallMap: { value: tex('plaster') },
     uFloorSize: { value: floorSize }, uWallSize: { value: wallSize }, uFloorTint: { value: floorTint },
     uFloorMaxZ: { value: floorMaxZ }, uSkirting: { value: skirting ? 1 : 0 },
-    uInlay: { value: CINEMATIC && floorTint < 0.01 ? 1 : 0 }, uFloorRough: { value: CINEMATIC ? 0.13 : -1 },
+    uInlay: { value: CINEMATIC && floorTint < 0.01 ? 1 : 0 }, uFloorRough: { value: CINEMATIC ? 0.34 : -1 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);

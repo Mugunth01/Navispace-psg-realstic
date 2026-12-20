@@ -7,9 +7,9 @@ import { plates } from '../../data/floors.js';
 const SIZE = 132;               // CSS px
 const SCALE = 4.2;              // px per map unit (about 37 m from the centre to the rim)
 
-// cine: the cinematic look's game radar: a dark rounded square, a magenta GPS line, a yellow destination
+// cine: the cinematic look's game radar: a dark rounded square, a light floor with dark rooms, a magenta GPS line, a yellow destination
 // marker, and a journey bar under it (progress 0..1).
-const CINE_PAL = { ground: '#1b222c', plate: '#363f4c', room: '#4a5462', roomLine: 'rgba(0,0,0,.35)', route: '#ff2d95', dest: '#ffd23f' };
+const CINE_PAL = { ground: '#1b222c', plate: '#e9edf2', room: '#4a5568', roomLine: 'rgba(255,255,255,.55)', route: '#ff2d95', dest: '#ffd23f' };
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
 export default function MiniMap({ floor, stores = [], route = null, pose = null, dest = null, small = false, cine = false, progress = null }) {
@@ -54,8 +54,8 @@ export default function MiniMap({ floor, stores = [], route = null, pose = null,
       g.strokeStyle = cine ? '#1b222c' : '#fff'; g.lineWidth = 1.5; g.stroke();
     }
     g.restore();
-    // the guide: a white arrow pointing up (the walking direction)
-    g.fillStyle = '#ffffff'; g.strokeStyle = cine ? '#0d1117' : '#1e6cff'; g.lineWidth = 2;
+    // the guide: an arrow pointing up (the walking direction)
+    g.fillStyle = cine ? '#1463ff' : '#ffffff'; g.strokeStyle = cine ? '#ffffff' : '#1e6cff'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 6.5, c + 7); g.lineTo(c, c + 3.5); g.lineTo(c - 6.5, c + 7); g.closePath(); g.fill(); g.stroke();
     // rim and compass N
     const north = [-sin, -cos];               // map north (0,1) on screen, before the y flip: (−sin θ, cos θ) -> screen (−sin θ, −cos θ)

@@ -2,7 +2,7 @@
 // destination, take a guided round of the floor, or stand in front of a shop.
 // Pure functions only (no three.js / React) so the tests can run them directly.
 import { walkwayGraph } from './routing.js';
-import { escalators, lifts, walkRects } from '../data/floors.js';
+import { escalators, lifts, walkRects, onPlates } from '../data/floors.js';
 
 // Distance between viewpoints, in scene units (1 unit = METRES_PER_UNIT metres).
 export const ROAM_STEP = 2;
@@ -276,6 +276,34 @@ export function startRoam(floor, near, centre) {
     if (d < bd) { bd = d; best = q; }
   }
   return { point: p, heading: best ? angleOf(p, best) : Math.PI / 2 };
+}
+
+// Standing at `point`, which way is the hospital? From outside: towards the nearest way in along the paths.
+// Inside: down the corridor that runs on the longest from here.
+export function faceIn(floor, point) {
+  const g = roamGraph(floor), key = nearestRoamNode(g, point);
+  if (!key) return Math.PI / 2;
+  const at = (k) => g.nodes.get(k);
+  if (!onPlates(floor, ...point)) {
+    const seen = new Set([key]), q = [key];
+    for (let i = 0; i < q.length; i++) {
+      const p = at(q[i]);
+      if (onPlates(floor, p[0], p[1], -0.6) && Math.hypot(p[0] - point[0], p[1] - point[1]) > 0.3) return angleOf(point, p);
+      for (const n of g.adj.get(q[i]) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    }
+  }
+  let best = Math.PI / 2, far = -1;
+  for (const n of g.adj.get(key) || []) {
+    const dir = angleOf(at(key), at(n));
+    let cur = n, prev = key, len = Math.hypot(at(n)[0] - at(key)[0], at(n)[1] - at(key)[1]);
+    for (let i = 0; i < 40; i++) {
+      const nx = (g.adj.get(cur) || []).find((m) => m !== prev && Math.cos(angleOf(at(cur), at(m)) - dir) > 0.985);
+      if (!nx) break;
+      len += Math.hypot(at(nx)[0] - at(cur)[0], at(nx)[1] - at(cur)[1]); prev = cur; cur = nx;
+    }
+    if (len > far) { far = len; best = dir; }
+  }
+  return best;
 }
 
 export { TAU };

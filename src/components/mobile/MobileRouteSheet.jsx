@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { etaMinutes, formatMetres } from '../../utils/format.js';
 import { LiftIcon, EscalatorIcon, PlaceIcon } from '../icons.jsx';
 
@@ -10,10 +11,9 @@ const WalkDot = () => <span className="stepDot" aria-hidden="true" />;
 const STEP_ICON = { walk: WalkDot, lift: LiftIcon, escalator: EscalatorIcon, stairs: EscalatorIcon };
 const stepText = (s) => (s.type === 'walk' ? `Walk to ${s.toName}` : s.type === 'lift' ? `Lift ${s.coreId} · ${s.from} → ${s.to}` : s.type === 'stairs' ? `${s.name || 'Stairs'} · ${s.from} → ${s.to}` : `Escalator · ${s.from} → ${s.to}`);
 
-// Compact route summary. Collapsed: destination, time, distance, Start.
-// Expanded: travel mode and the full step list. Kept short so the route on
-// the map stays visible above it.
-export default function MobileRouteSheet({ destPlace, plan, totalDist, transportPref, onChangeTravelMode, onStart }) {
+// Compact route summary while the whole route is shown from above, just before the walk starts by itself.
+// Collapsed: destination, time, distance, Start (with the seconds left). Expanded: the full step list.
+export default function MobileRouteSheet({ destPlace, plan, totalDist, transportPref, onChangeTravelMode, onStart, countdown, onClose }) {
   const [open, setOpen] = useState(false);
   if (!destPlace || !plan) return null;
   const cross = plan.ok && plan.steps.some((s) => s.type !== 'walk');
@@ -21,9 +21,10 @@ export default function MobileRouteSheet({ destPlace, plan, totalDist, transport
 
   return (
     <div className={'mSheet mRouteSheet' + (open ? ' open' : '')} role="region" aria-label={`Route to ${destPlace.name}`}>
-      <button type="button" className="mSheetHandleBtn" aria-label={open ? 'Collapse route details' : 'Expand route details'} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="mSheetHandle" />
-      </button>
+      <div className="cardTools">
+        {plan.ok && !plan.same && <button type="button" aria-label={open ? 'Hide the steps' : 'Show the steps'} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button>}
+        <button type="button" aria-label="Close the route" onClick={onClose}><X size={18} /></button>
+      </div>
       <div className="mSheetTitle">
         <span className="mSheetIcon"><PlaceIcon place={destPlace} size={20} /></span>
         <div className="mSheetTitleText">
@@ -32,7 +33,7 @@ export default function MobileRouteSheet({ destPlace, plan, totalDist, transport
             ? <small>{plan.same ? plan.note : `${etaMinutes(totalDist) ?? 1} min · ${formatMetres(totalDist)} walk · ${destPlace.floor}`}</small>
             : <small className="err">{plan.error}</small>}
         </div>
-        {plan.ok && !plan.same && <button type="button" className="mStartBtn" onClick={onStart}>Start</button>}
+        {plan.ok && !plan.same && <button type="button" className="mStartBtn" onClick={onStart}>Start{countdown ? <i aria-hidden="true">{countdown}</i> : null}</button>}
       </div>
       {plan.note && !plan.same && <div className="mAdviseNote">{plan.note}</div>}
       {false && crossFloor && (

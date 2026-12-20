@@ -12,7 +12,7 @@ What it does, all in code so the character can be rebuilt and changed:
      One material with vertex colours: one draw call (two with the shadow pass).
   3. MakeHuman's game-engine skeleton (53 bones, Unreal-style names) placed from the shaped mesh's joint
      cubes, with MakeHuman's own skin weights.
-  4. Hand-authored Walk (1.0667 s, 1.35 m/s in place) and Idle (3.2 s) cycles, keyed on every frame.
+  4. A relaxed Walk (1.1 s, 1.2 m/s in place, feet solved onto the floor) and Idle (3.2 s) cycles, keyed on every frame.
   5. GLB (Y-up), metres, feet on the ground, facing -Y in Blender (= -Y in the app after its +90 deg X turn).
 
 Data: MPFB2 (https://github.com/makehumancommunity/mpfb2), assets CC0 1.0. No MPFB code is used.
@@ -292,6 +292,45 @@ def key_pose(frame, ang):
         pb.keyframe_insert('rotation_quaternion', frame=frame)
         if pb.name == 'pelvis': pb.keyframe_insert('location', frame=frame)
 
+# Sole points of each foot: heel (moves with the foot bone) and the ball / toe tip (move with the ball bone).
+SOLE = {}
+for side, sg in (('l', 1), ('r', -1)):
+    pts = [v.co for v in me.vertices if v.co.z < 0.02 and v.co.x * sg > 0]
+    by = BONE['ball_' + side][0].y
+    heel = [q for q in pts if q.y > by]; toe = [q for q in pts if q.y <= by]
+    SOLE[side] = [('foot_' + side, max(heel, key=lambda q: q.y).copy()), ('foot_' + side, min(heel, key=lambda q: q.y).copy()),
+                  ('ball_' + side, max(toe, key=lambda q: q.y).copy()), ('ball_' + side, min(toe, key=lambda q: q.y).copy())]
+def sole_points(side):
+    out = []
+    for bone, q in SOLE[side]:
+        out.append(pose.bones[bone].matrix @ arm_data.bones[bone].matrix_local.inverted() @ q)
+    return out
+def ground(frames):
+    """Lift / lower the hips on every frame so the lower foot just stands on the floor; then ease the curve."""
+    dz = []
+    for f in range(frames):
+        scene.frame_set(f)
+        dz.append(-min(q.z for side in 'lr' for q in sole_points(side)))
+    dz = [(dz[f - 1] + 2 * dz[f] + dz[(f + 1) % frames]) / 4 for f in range(frames)]
+    pb = pose.bones['pelvis']
+    for f in range(frames + 1):
+        scene.frame_set(f)
+        pb.location = pb.location + loc_local('pelvis', (0, 0, dz[f % frames]))
+        pb.keyframe_insert('location', frame=f)
+    return dz
+def stance_speed(frames):
+    """How fast the standing foot moves back under him (m/s): the pace at which his feet do not slide."""
+    zs, n = [], 0
+    ys = []
+    for f in range(frames + 1):
+        scene.frame_set(f); ys.append({s: (min(sole_points(s), key=lambda q: q.z).z, pose.bones['foot_' + s].matrix.translation.y) for s in 'lr'})
+    v = []
+    for f in range(frames):
+        for s, o in (('l', 'r'), ('r', 'l')):
+            ph = (f / frames + (0 if s == 'l' else 0.5)) % 1
+            if 0.10 < ph < 0.40: v.append((ys[f + 1][s][1] - ys[f][s][1]) * scene.render.fps)
+    return sum(v) / len(v), min(v), max(v)
+
 def base_arms(ang, l_swing=0.0, r_swing=0.0, l_elbow=12.0, r_elbow=12.0):
     ang['upperarm_l'] = [(Y, ARM_DOWN), (X, -l_swing)]
     ang['upperarm_r'] = [(Y, -ARM_DOWN), (X, -r_swing)]
@@ -301,26 +340,51 @@ def base_arms(ang, l_swing=0.0, r_swing=0.0, l_elbow=12.0, r_elbow=12.0):
         for f in FINGERS: ang[f'{f}_{side}'] = [(X, 24.0 if f.endswith('1') else 32.0 if f.endswith('2') else 24.0)]
         ang[f'thumb_02_{side}'] = [(X, 14.0)]; ang[f'thumb_03_{side}'] = [(X, 12.0)]
 
+# Relaxed walk, from measured level-walking joint curves (knots over one stride, 0 = that heel touches down):
+# the knee gives a little as the weight comes on, the trailing leg peels off the toes, the swing leg hangs loose.
+#            stride %:    0   .08   .18   .30   .42   .52   .62   .73   .84   .93
+GAIT_T = (0.0, 0.08, 0.18, 0.30, 0.42, 0.52, 0.62, 0.73, 0.84, 0.93)
+HIP    = (26., 25.,  17.,  5.,  -7., -13.,  -8.,  13.,  26.,  28.)      # + = thigh forward
+KNEE   = ( 5., 13.,  17., 12.,   7.,  13.,  37.,  58.,  40.,  10.)      # + = bent
+ANKLE  = ( 1., -5.,   2.,  7.,  10.,   5., -15.,  -6.,   1.,   3.)      # + = toes up
+TOES   = ( 0.,  0.,   0.,  0.,   4.,  22.,  16.,   0.,   0.,   0.)      # + = toes bent back on the floor
+def curve(K, t):
+    """Periodic cubic through the knots (no corner anywhere in the stride)."""
+    t %= 1.0
+    n = len(GAIT_T); i = max(k for k in range(n) if GAIT_T[k] <= t)
+    T = lambda k: GAIT_T[k % n] + k // n
+    P = lambda k: K[k % n]
+    h = T(i + 1) - T(i); u = (t - T(i)) / h
+    m0 = (P(i + 1) - P(i - 1)) / (T(i + 1) - T(i - 1)) * h
+    m1 = (P(i + 2) - P(i)) / (T(i + 2) - T(i)) * h
+    return (2*u**3 - 3*u**2 + 1) * P(i) + (u**3 - 2*u**2 + u) * m0 + (-2*u**3 + 3*u**2) * P(i + 1) + (u**3 - u**2) * m1
+
 def walk(phi):
+    """phi 0..2pi; the left heel touches down at phi = 0, the right one half a stride later."""
     ang = {}
-    for side, ph in (('l', phi), ('r', phi + math.pi)):
-        s, c = math.sin(ph), math.cos(ph)
-        thigh = 5.0 + 19.0 * s                                     # + = forward
-        knee = 4.0 + 58.0 * max(0.0, math.cos(ph + 0.3)) ** 1.3 + 9.0 * max(0.0, math.cos(ph - 2.1)) ** 4
-        ankle = 8.0 * s if s > 0 else 20.0 * s                     # + = toes up
-        ang['thigh_' + side] = [(X, -thigh)]
+    for side, t in (('l', phi / (2 * math.pi)), ('r', phi / (2 * math.pi) + 0.5)):
+        hip, knee, toes = curve(HIP, t), curve(KNEE, t), curve(TOES, t)
+        in_ = 4.2 if side == 'l' else -4.2                         # the rest pose stands with the feet wide apart: bring them under him
+        ang['thigh_' + side] = [(X, -hip), (Y, in_)]
         ang['calf_' + side] = [(X, knee)]
-        ang['foot_' + side] = [(X, -ankle - knee * 0.12)]
-        ang['ball_' + side] = [(X, 18.0 * max(0.0, -s) ** 2)]
-    ang['_pelvis_loc'] = (-0.011 * math.cos(phi), 0.0, 0.016 * math.cos(2 * phi) - 0.012)
-    ang['pelvis'] = [(Zx, 4.5 * math.sin(phi)), (Y, 2.5 * math.cos(phi))]
-    ang['spine_01'] = [(X, 3.0)]
-    ang['spine_02'] = [(Zx, -5.5 * math.sin(phi)), (X, 1.5)]
-    ang['spine_03'] = [(Zx, -2.0 * math.sin(phi))]
-    ang['neck_01'] = [(Zx, 2.5 * math.sin(phi)), (X, -1.5)]
-    ang['head'] = [(X, -1.0 * math.cos(2 * phi))]
-    arm_l, arm_r = -13.0 * math.sin(phi), 13.0 * math.sin(phi)     # opposite to the legs
-    base_arms(ang, arm_l, arm_r, 7.0 + 8.0 * max(0.0, -math.sin(phi)), 7.0 + 8.0 * max(0.0, math.sin(phi)))
+        ang['foot_' + side] = [(X, -curve(ANKLE, t)), (Y, -in_)]
+        ang['ball_' + side] = [(X, -toes)]
+    c, sn = math.cos(phi), math.sin(phi)                          # c = +1 when the left foot is in front
+    # Hips: turn with the leading leg (its side comes forward), sway over the standing foot, dip on the swing side.
+    # The height is solved per frame so the lower foot is always on the floor (see ground()).
+    ang['_pelvis_loc'] = (0.019 * math.sin(phi - 0.25), 0.0, 0.0)
+    ang['pelvis'] = [(X, 1.5), (Zx, -4.5 * c), (Y, 3.2 * math.sin(phi + 0.1))]
+    # Spine: undoes the dip, and turns the shoulders the other way, against the legs.
+    ang['spine_01'] = [(X, 1.0), (Zx, 3.0 * c), (Y, -1.7 * math.sin(phi))]
+    ang['spine_02'] = [(X, 1.5 + 0.6 * math.cos(2 * phi)), (Zx, 4.0 * c), (Y, -1.5 * math.sin(phi))]
+    ang['spine_03'] = [(Zx, 2.5 * c), (Y, -0.8 * math.sin(phi))]
+    ang['neck_01'] = [(X, -1.5), (Zx, -3.0 * c), (Y, 0.5 * math.sin(phi))]
+    ang['head'] = [(X, -1.2 - 0.8 * math.cos(2 * phi)), (Zx, -2.0 * c)]
+    # Arms swing from the shoulder, a touch behind the legs; the elbow follows the hand, later still.
+    cl, ce = math.cos(phi - 0.18), math.cos(phi - 0.55)
+    base_arms(ang, 0.5 - 16.0 * cl, 0.5 + 16.0 * cl, 13.0 - 9.0 * ce, 13.0 + 9.0 * ce)
+    ang['clavicle_l'] = [(Zx, 2.0 * cl)]; ang['clavicle_r'] = [(Zx, 2.0 * cl)]
+    ang['hand_l'] = [(X, -4.0 * ce)]; ang['hand_r'] = [(X, 4.0 * ce)]
     return ang
 
 def idle(phi):
@@ -329,9 +393,9 @@ def idle(phi):
     ang['_pelvis_loc'] = (0.006 * math.sin(phi), 0.0, -0.004)
     ang['pelvis'] = [(Y, 1.2 * math.sin(phi))]
     for side, sg in (('l', 1), ('r', -1)):
-        ang['thigh_' + side] = [(X, -2.0), (Y, sg * -1.0 * math.sin(phi))]
+        ang['thigh_' + side] = [(X, -2.0), (Y, sg * 3.0 - 1.0 * math.sin(phi))]
         ang['calf_' + side] = [(X, 4.0)]
-        ang['foot_' + side] = [(X, -2.0)]
+        ang['foot_' + side] = [(X, -2.0), (Y, sg * -3.0)]
     ang['spine_01'] = [(X, -1.0 - 0.8 * br)]
     ang['spine_02'] = [(X, -0.6 * br), (Zx, 1.5 * math.sin(phi))]
     ang['spine_03'] = [(X, -0.5 * br)]
@@ -343,12 +407,15 @@ def idle(phi):
 scene.render.fps = 30
 arm.animation_data_create()
 ACTIONS = {}
-for name, frames, fn in (('Walk', 32, walk), ('Idle', 96, idle)):
+for name, frames, fn in (('Walk', 33, walk), ('Idle', 96, idle)):
     act = bpy.data.actions.new(name)
     act.use_fake_user = True
     arm.animation_data.action = act
     for f in range(frames + 1):
         key_pose(f, fn(2 * math.pi * f / frames))
+    if name == 'Walk':
+        dz = ground(frames)
+        print('WALK hips rise %.1f mm; standing foot %.2f m/s (min %.2f, max %.2f)' % ((max(dz) - min(dz)) * 1000, *stance_speed(frames)))
     ACTIONS[name] = (act, frames)
     track = arm.animation_data.nla_tracks.new(); track.name = name
     track.strips.new(name, 0, act)
@@ -386,7 +453,7 @@ if a.previews:
     render(os.path.join(a.previews, 'side.png'), 0, 'Idle', (3.6, -0.3, 1.2))
     render(os.path.join(a.previews, 'face.png'), 0, 'Idle', (0.15, -1.0, 1.62), target=(0, 0, 1.58), size=(420, 420))
     render(os.path.join(a.previews, 'thirdperson.png'), 8, 'Walk', (0.55, 3.1, 1.95), target=(0, -0.8, 1.2), size=(640, 420))
-    for k, f in enumerate((0, 8, 16, 24)):
+    for k, f in enumerate((0, 4, 8, 12, 16, 20, 24, 28)):
         render(os.path.join(a.previews, f'walk{k}.png'), f, 'Walk', (3.4, -1.2, 1.1), size=(320, 520))
     for o in (sun, cam): bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.objects.remove(bpy.data.objects['floor'], do_unlink=True)

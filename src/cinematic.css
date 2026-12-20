@@ -47,7 +47,7 @@ body.cine .mNavThen{font-size:15px;font-weight:500}
 body.cine .mNavEta b{font-size:22px;font-weight:800}
 body.cine .mNavEta small{font-size:14px}
 body.cine .mBarPlay, body.cine .mBarIcon{font-size:16px;letter-spacing:.04em;text-transform:uppercase}
-body.cine .mNavCard .mPrimaryBtn, body.cine .arrival .route{background:var(--cine-sunset);box-shadow:0 6px 18px rgba(255,45,149,.35);font-family:var(--cine-font);font-size:19px;letter-spacing:.06em;text-transform:uppercase;color:#fff;border:0}
+body.cine .mNavCard .mPrimaryBtn{background:var(--cine-sunset);box-shadow:0 6px 18px rgba(255,45,149,.35);font-family:var(--cine-font);font-size:19px;letter-spacing:.06em;text-transform:uppercase;color:#fff;border:0}
 body.cine .mNavCard .mGhostBtn{font-family:var(--cine-font);font-size:17px;letter-spacing:.06em;text-transform:uppercase}
 body.cine .deskNavHead{background:var(--panel)!important;border:1px solid var(--line)}
 /* the walking card sits to the right of centre, like a game's mission panel, so it never covers the guide walking
@@ -56,12 +56,10 @@ body.cine .deskNav{left:auto;right:66px;transform:none}
 body.cine .deskNavTo{font-size:17px;letter-spacing:.02em}
 
 /* arrival: a big condensed title, like the end of a mission */
-body.cine .arrival h2{font-size:34px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1;
+body.cine .arrival h2{font-size:32px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1;
   background:linear-gradient(90deg,#ffd23f,#ff9a3d 60%,#ff2d95);-webkit-background-clip:text;background-clip:text;color:transparent}
-body.cine .arrival h2 .arrTick{background:var(--cine-amber);color:#151515}
-body.cine .arrival .arrPlace{font-size:22px;font-weight:700}
-body.cine .arrival{animation:cineArrive .7s cubic-bezier(.2,.8,.2,1) both}
-@keyframes cineArrive{from{opacity:0;transform:translate(-50%,14px) scale(.97)}to{opacity:1;transform:translate(-50%,0)}}
-body.cine .arrival.mobile{animation:cineIn .6s ease-out both}
+body.cine .arrival .arrTick{background:var(--cine-amber);color:#151515}
+body.cine .arrival .arrPlace{font-size:21px;font-weight:700}
+body.cine .arrival{background:var(--panel)}
 
-@media (prefers-reduced-motion:reduce){.cineObjective,body.cine .arrival,.cineBars i{animation:none;transition:none}}
+@media (prefers-reduced-motion:reduce){.cineObjective,.cineBars i{animation:none;transition:none}}

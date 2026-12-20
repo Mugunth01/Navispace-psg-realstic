@@ -58,9 +58,7 @@ for (const [sizeName, vp] of Object.entries(sizes)) {
     await page.waitForSelector('canvas', { timeout: 30000 });
     const firstCanvas = Date.now() - t0;
     if (sc.start) {
-      const btn = page.locator(vp.isMobile ? '.mStartBtn' : '.route.startNav').first();
-      await btn.waitFor({ timeout: 15000 }).catch(() => {});
-      await btn.click({ timeout: 30000, noWaitAfter: true }).catch((e) => errors.push('start button: ' + e.message));
+      await page.waitForSelector('.mNavCard', { timeout: 30000 }).catch((e) => errors.push('the walk did not start by itself: ' + e.message));
       await page.waitForTimeout(9000);
     } else await page.waitForTimeout(12000);
     const perf = await page.evaluate(() => window.__navispacePerf || null);

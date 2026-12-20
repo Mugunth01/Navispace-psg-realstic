@@ -1,14 +1,19 @@
 // The walls of one floor as 2D segments (for the third-person camera's collision test) and the rooms'
 // upper walls, built from the SAME rectangles HospitalRooms draws, so nothing moves: the map data stays
 // the source of truth. Pure functions, no React.
-import { OPEN_RE, WALL_T, INSET, DOOR_W, doorSide, pieces, ROOM_WALL_H, isCounterRoom, counterBooths } from '../HospitalRooms.jsx';
+import { OPEN_RE, WALL_T, INSET, DOOR_W, doorSide, pieces, ROOM_WALL_H, CEIL_H, isCounterRoom, counterBooths } from '../HospitalRooms.jsx';
 import { outdoor as fixtures } from '../../data/floors.js';
 import { ENTRY_H } from './perimeter.js';
 
-export const CEIL_H = 1.2;              // indoor ceiling: 3.0 m clear (1 unit = 2.5 m)
+export { CEIL_H };
+// The entrance hall's gallery hangs at the admin's height, or just over the ceiling of the rooms beside it.
+export const galleryElev = (meta) => Math.max(meta?.elev ?? 1.35, CEIL_H + 0.02);
+// A photo board over the walking line (the founders' busts): its lower edge is at least 2.9 m up, so nobody
+// walks into it and the camera passes underneath.
+export const boardZ = (p) => Math.max(1.16, p.elev || 0.95);
 export const DOOR_TOP = ROOM_WALL_H * 0.85;   // a doorway is lower than the wall: the camera ducks under its head
 
-const roomRect = (d) => ({ x0: d.x - d.w / 2 + INSET, x1: d.x + d.w / 2 - INSET, y0: d.y - d.d / 2 + INSET, y1: d.y + d.d / 2 - INSET });
+export const roomRect = (d) => ({ x0: d.x - d.w / 2 + INSET, x1: d.x + d.w / 2 - INSET, y0: d.y - d.d / 2 + INSET, y1: d.y + d.d / 2 - INSET });
 
 // The four wall centre lines of a room, as HospitalRooms lays them out.
 function sidesOf(r) {
@@ -28,7 +33,7 @@ const rectSegs = (r) => [
 
 export function halls(floor) {
   return fixtures.filter((o) => o.floor === floor && o.kind === 'balcony' && o.x1 > o.x0 && o.y1 > o.y0)
-    .map((o) => ({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, elev: o.meta?.elev ?? 1.35, depth: Math.max(0.3, o.meta?.depth ?? 1.0), sides: String(o.meta?.sides ?? o.meta?.open ?? 'NSEW').toUpperCase() }));   // a new admin balcony has { open: 'S' } until its sides are ticked
+    .map((o) => ({ x0: o.x0, x1: o.x1, y0: o.y0, y1: o.y1, elev: galleryElev(o.meta), depth: Math.max(0.3, o.meta?.depth ?? 1.0), sides: String(o.meta?.sides ?? o.meta?.open ?? 'NSEW').toUpperCase() }));   // a new admin balcony has { open: 'S' } until its sides are ticked
 }
 const inside = (x, y, r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
 

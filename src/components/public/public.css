@@ -327,15 +327,52 @@ html .arrival.mobile{width:auto;bottom:auto}
 /* desktop map controls: zoom, turn, reset (bottom-right of the map) */
 .mapCtl{position:absolute;right:14px;bottom:18px;z-index:6;display:flex;flex-direction:column;gap:6px}
 /* indoor / outdoor switch: bottom centre of the map while browsing */
-.ioSwitch{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;gap:3px;padding:4px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--shadow)}
-.ioSwitch button{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 16px;border:0;border-radius:10px;background:transparent;color:var(--muted,#8c9ab3);font:700 14px/1 Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
-.ioSwitch button.on{background:#2f80ff;color:#fff}
-.ioSwitch button:focus-visible{outline:2px solid #2f80ff;outline-offset:2px}
-body.cine .ioSwitch{background:rgba(12,15,21,.82);border-color:rgba(255,255,255,.12)}
-body.cine .ioSwitch button{font-family:'Barlow Condensed','Inter Variable',system-ui,sans-serif;font-size:17px;letter-spacing:.02em;color:#c5ccd8}
-body.cine .ioSwitch button.on{background:linear-gradient(90deg,#ff8a3d 0%,#ff2d95 55%,#8b5cf6 100%);color:#fff}
 /* a phone: turn and reset the map with buttons too (bottom right, above the switch line) */
 .mMapCtl{right:10px;bottom:72px}
 .mMapCtl button{width:42px;height:42px}
 .mapCtl button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--text);font:700 18px/1 Inter,system-ui,sans-serif;display:grid;place-items:center;box-shadow:var(--shadow);cursor:pointer}
 .mapCtl button:hover{border-color:#2f80ff}
+
+/* the hospital's logo on its own white plate */
+.psgLogo{flex:none;display:inline-flex;background:#fff;border-radius:7px;padding:2px 3px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.psgLogo img{display:block;width:auto;height:38px}
+.logo.hLogo{display:flex;align-items:center;gap:11px;padding:10px 14px 8px}
+.hLogoText{display:flex;flex-direction:column;line-height:1.2;color:var(--text)}
+.logo .hLogoText,.logo .hLogoText b{color:var(--text);font-size:17px;font-weight:800}
+.logo .hLogoText small{font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:0}
+.deskTabs{grid-template-columns:repeat(2,1fr);padding:0 14px 8px}
+.deskTabs button{flex-direction:row;justify-content:center;min-height:36px;padding:6px}
+header{height:46px}
+.deskPick .mRouteCard.inHeader{margin:0 0 12px;position:static;box-shadow:none;background:var(--panel2)}
+.mMenuNote{margin-top:8px;font-size:12px;line-height:1.35;color:var(--muted);max-width:190px}
+.mThemeSwitch button:disabled{opacity:.5}
+
+/* camera angle: + up, − down */
+.angleCtl{gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--glass);box-shadow:var(--shadow)}
+.angleCtl button{border:0!important;border-radius:0;box-shadow:none;background:transparent;font-size:21px}
+.angleCtl span{font:600 10.5px/1 'Inter Variable',Inter,system-ui,sans-serif;color:var(--muted);text-align:center;padding:1px 0}
+.mMapCtl.angleCtl{bottom:14px}
+
+/* the place search: full screen on a phone, inside the panel on a desktop */
+.placePicker{display:flex;flex-direction:column;padding:0 14px 14px}
+.placePicker.full{position:fixed;inset:0;z-index:30;background:var(--panel);padding:calc(8px + env(safe-area-inset-top,0px)) 12px env(safe-area-inset-bottom,0px)}
+.ppHead{display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.ppHead .mIconBtn{min-width:38px;margin-left:-6px;border:0;background:transparent;color:var(--text);display:grid;place-items:center;min-height:42px}
+.ppHead .srInput{flex:1;margin:0}
+.ppHead .srInput input{flex:1;min-width:0;width:100%;font-size:16px;color:var(--text)}
+.ppClear{border:0;background:transparent;color:var(--muted);width:30px;height:30px;display:grid;place-items:center}
+.placePicker .srFilters{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.placePicker.full .ppList{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 0 16px}
+.placePicker .hTiles{margin-bottom:4px}
+.placePicker .srIcon{color:var(--blue2)}
+
+/* arrived: a short message in the middle of the map, gone after three seconds */
+.map .arrival,.mMapArea .arrival{position:absolute;left:50%;top:42%;bottom:auto;transform:translate(-50%,-50%);width:min(300px,calc(100% - 48px));display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:20px 18px 18px;border-radius:18px;border:1px solid var(--line);text-align:center;animation:arrivePop 3s ease both}
+.arrival .arrTick{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#27c46b;color:#fff}
+.arrival h2,.arrival p{margin:0}
+.arrival .arrKind{font-size:18px;font-weight:700}
+.arrival .arrPlace,.arrival .arrKind{color:var(--text)}
+@keyframes arrivePop{0%{opacity:0;transform:translate(-50%,-44%) scale(.94)}9%{opacity:1;transform:translate(-50%,-50%)}91%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-52%)}}
+@media (prefers-reduced-motion:reduce){.map .arrival,.mMapArea .arrival{animation:none}}
+.deskMenuBtn{width:38px;height:34px;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text)}

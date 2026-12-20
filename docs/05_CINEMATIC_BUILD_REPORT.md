@@ -203,3 +203,29 @@ requests. Not tested on a real phone.
 Checked: 32/32 tests; both builds; screenshots desktop and phone (`shots/loading-gestures`, High tier); offline test 11/11;
 `?look=standard` and `?look=realistic` still render; the loading screen filmed frame by frame on a desktop and a phone.
 Not tested on a real phone (touch was tested with synthetic events in a desktop browser).
+
+## Update, 21 Dec: simpler app, new walk, a camera that stays with the guide
+
+| Asked for | What was done |
+|---|---|
+| Change the man's walk | New relaxed Walk clip in `tools/character/make_hero.py`: measured level-walking joint curves, hips and shoulders turning against each other (they used to turn the wrong way for the step), a narrower stance, loose arms, and the hips solved per frame so the standing foot is on the floor. Natural pace 1.18 m/s; the guide walks at 1.25 m/s, and his steps are capped at twice that rate at high speeds. |
+| Camera must not enter rooms, lifts or objects when turned | The old drag was OrbitControls with no wall test. `src/three/cinematic/followCam.js` now places the camera on every frame, dragging included: room walls and closed doors, outer walls, lifts, stairs, tall counters, the shrine, pillars, gates, the gallery beam and the photo board. Turned away from straight behind, it comes in to about 1.7 m. With no room behind him it rises and looks down over him. While walking it drifts back behind him 2.5 s after the last touch. Dragging the guide along the route is off in this look (it fought with turning). |
+| Ceiling a little higher, man the same size | 3.0 m to 3.6 m (`CEIL_H`). The gallery, facades (3.75 m storeys) and entrance glass follow it. The entrance hall's ceiling now covers the gallery too (the sky showed there). |
+| Photo must not touch the man | The founders' board hangs at least 2.9 m up (`boardZ`), whatever lower height the admin has set. |
+| Start and end picked: top view, 3 s, then walk | `App.jsx` (`countdown`). It waits while the search or a room page is open. The change of view is a short fade. |
+| Eye = top view; X; hide / show; reset only at the end | `MobileNavigationCard.jsx`, `MobileRouteSheet.jsx`. "Walk again" appears once he has reached the destination. |
+| "Glad to guide you", 3 s, no Done | `ArrivalCard.jsx`. Afterwards the destination becomes the start point, as that is where you are. |
+| Menu = Indoor / Outdoor only | Light theme, room colours and 3D detail are gone: always dark, by department, High. "Classic / By department" had no effect on the map before; the department colours now show on the floors and wall tops in the top view. |
+| High only | `tier.js`. No more automatic drop to Low or Plan. A device under 24 fps gets fewer pixels, in steps (`SharpnessGovernor.jsx`). `?tier=low|plan` still work for tests. |
+| + / − tilt, no rotate buttons | `AngleControl.jsx`. |
+| Follow view, Tour, Top view | With no route the man stands at the start point, facing the way in. Tour sets off by itself. |
+| Clean From / To search, no Search tab | One `PlacePicker.jsx` for phone and desktop; `MobileSearch` and `HospitalSearch` are removed. Tabs: Map, Events. |
+| PSG logo, smaller header and footer | `public/brand/psg-logo.webp` (from the hospital's file) in the header and on the loading screen. |
+| Small map: one of rooms / walkways light | Light walkways, dark rooms. |
+
+Checked: 35 tests (new: the camera over live routes, 12 directions and 3 tilts at each step: never through a wall,
+in a room or a lift, or inside the guide); rays from the guide to the camera through the real 3D scene on 13 routes;
+a scripted walk through the whole flow on a phone and a desktop size; a lift journey on a temporary map copy with an
+upstairs room; 11 offline checks; `?look=realistic` and `?look=standard`. **Not tested: real phones.** High only is the
+thing to watch there.
+

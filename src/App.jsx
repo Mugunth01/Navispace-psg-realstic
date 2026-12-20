@@ -1,5 +1,4 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { RotateCcw, RotateCw, Crosshair } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import Scene from './three/Scene.jsx';
 import DesktopPanel from './components/DesktopPanel.jsx';
@@ -9,20 +8,20 @@ import TransportStep from './components/TransportStep.jsx';
 import MobileShell from './components/mobile/MobileShell.jsx';
 import MobileNavigationCard from './components/mobile/MobileNavigationCard.jsx';
 import RoamBar from './components/RoamBar.jsx';
-import FloorBar, { NavHeaderControls, ViewSwitch } from './components/FloorBar.jsx';
+import AngleControl from './components/AngleControl.jsx';
+import FloorBar, { NavHeaderControls } from './components/FloorBar.jsx';
 import RoomPage from './components/hospital/RoomPage.jsx';
 import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, stairs as STAIRS, walkRects, onPlates } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, plates, stairs as STAIRS, walkRects, onPlates, nearestOnWalkways } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE, OFFLINE_COPY } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
 import { planJourney, stepFloor, walkOnFloor } from './utils/journey.js';
 import { WALK_SPEED_MPS, RIDE_MS, EXIT_MS } from './utils/guide.js';
-import { roamGraph, nearestRoamNode, stepRoam, buildTour, nearestTourIndex, startRoam, frontViewPose } from './utils/roam.js';
-import { loadTheme, saveTheme, loadColourMode, saveColourMode } from './utils/storage.js';
+import { roamGraph, nearestRoamNode, stepRoam, buildTour, nearestTourIndex, startRoam, faceIn, frontViewPose } from './utils/roam.js';
 import './components/public/public.css';
 
 // Bounding box of a set of [x,y] points → camera framing target.
@@ -147,7 +146,6 @@ function MallApp({ model }) {
   // 'walk' | 'cabin' (inside the lift, waiting for a floor) | 'ride' (doors shut, floor counter)
   //   | 'exit' (doors open, the guide steps out) | 'ready' (out of the lift, waiting for "Start walking")
   const [guidePhase, setGuidePhase] = useState('walk');
-  const [pov, setPov] = useState('follow');           // 'follow' (behind the guide) | 'first' (first person)
   const [liftExit, setLiftExit] = useState(null);     // where the lift doorway stands on the new floor
   const [rideTo, setRideTo] = useState(null);
   const [walkSpeed, setWalkSpeed] = useState(1);        // 1x | 2x | 4x
@@ -158,6 +156,9 @@ function MallApp({ model }) {
   const [panelCore, setPanelCore] = useState(null);
   const [sheet, setSheet] = useState(null);        // {type:'store', id} | {type:'offer', id} | {type:'promotion', id}
   const [tab, setTab] = useState('map');            // mobile tabs / desktop panel
+  const [picker, setPickerRaw] = useState(null);    // the place search: { mode: 'start' | 'dest', q } while open
+  const setPicker = (mode, q = '') => setPickerRaw(mode ? { mode, q } : null);
+  const [countdown, setCountdown] = useState(null); // seconds until the walk starts by itself (the route is shown from above meanwhile)
   // Other parts of the app (e.g. a game's "Use my points") can ask for a tab.
   useEffect(() => { const go = (e) => setTab(e.detail); window.addEventListener('navispace:open-tab', go); return () => window.removeEventListener('navispace:open-tab', go); }, []);
   // …or a store page (a notification about a favourite store, the favourites list).
@@ -178,18 +179,12 @@ function MallApp({ model }) {
     if (b?.floor && !huntMovedRef.current) { huntMovedRef.current = true; setFloor(b.floor); }   // go to the game's floor once
   }, []);
   const [viewMode, setViewMode] = useState(() => (params().get('view') === 'top' || (REALISTIC && getTier() === 'plan') ? '2d' : '3d'));   // ?view=top / the Plan tier open on the top plan
-  // Quality tier stepped down to Plan (slow device) or picked by the visitor: switch to the light 2D plan.
-  useEffect(() => { const on = (e) => { if (e.detail === 'plan') setViewMode('2d'); }; window.addEventListener('navispace:tier', on); return () => window.removeEventListener('navispace:tier', on); }, []);
-  // The outside view comes on by itself while walking between blocks; ?outside opens it directly (for demos).
-  // Outdoor or indoor view while browsing: by where you are (the start point: outside the buildings ->
-  // the campus from outside), unless you picked one (?outside, or the "Indoor map" button).
+  // Outdoor (the campus from outside) is picked in the menu, or with ?outside. Otherwise the view follows the guide,
+  // who stands at the start point, inside or out; picking Indoor brings him in. (The older looks have no guide
+  // standing there: they open outside when the start point is outside.)
   const [viewPref, setViewPref] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside') ? 'out' : null));
   const setOutdoorOn = (on) => setViewPref(on ? 'out' : 'in');
-  const [theme, setTheme] = useState(() => loadTheme());
-  const [colourMode, setColourModeRaw] = useState(() => loadColourMode());
-  function setColourMode(m) { setColourModeRaw(m); saveColourMode(m); }
   const [highlightType, setHighlightType] = useState(null);
-  useEffect(() => { document.documentElement.dataset.theme = theme; saveTheme(theme); }, [theme]);
 
   // ---- parking ----------------------------------------------------------
   const [saved, setSaved] = useState(null);
@@ -213,7 +208,7 @@ function MallApp({ model }) {
   // ---- route --------------------------------------------------------------
   const s = getPlace(start), d = getPlace(dest);
   const startOutside = useMemo(() => !!s && !onPlates(s.floor, s.x, s.y), [s]);
-  const outdoorOn = viewPref ? viewPref === 'out' : startOutside;
+  const outdoorOn = viewPref ? viewPref === 'out' : !CINEMATIC && startOutside;
   const firstStart = useRef(true);
   useEffect(() => { if (firstStart.current) { firstStart.current = false; return; } setViewPref(null); }, [start]);   // a new start point: by location again
   const storesFor = useCallback((f) => model.unitsByFloor[f] || [], [model]);
@@ -306,10 +301,33 @@ function MallApp({ model }) {
     if (guidePhase === 'ride') return;
     rideThen(f, () => setStart(`lift-${step.coreId}-${f}`));
   }
+  // Change between the top view and the follow view with a short fade: the camera never flies through walls.
+  function cutTo(mode) { if (viewMode !== mode) setFadeKey((k) => k + 1); setViewMode(mode); }
+  // A route is picked: show it from above, indoors, for three seconds, then start walking in the follow view. The
+  // seconds stop while the search or a room page is open, and start again for a changed start or destination.
+  useEffect(() => {
+    setCountdown(null);
+    if (navigatingRef.current || !plan?.ok || plan.same) return undefined;
+    exitRoam(); cutTo('2d');
+    const begin = () => setCountdown(3);
+    if (window.__navispaceSplashOpen) {              // opened from a link: after the loading screen
+      window.addEventListener('navispace:splash-exit', begin, { once: true });
+      return () => window.removeEventListener('navispace:splash-exit', begin);
+    }
+    begin();
+    return undefined;
+  }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startRef = useRef(null); startRef.current = startNavigation;
+  useEffect(() => {
+    if (countdown == null || picker || sheet || tab !== 'map') return undefined;
+    const t = window.setTimeout(() => { if (countdown > 1) setCountdown(countdown - 1); else startRef.current(); }, 1000);
+    return () => window.clearTimeout(t);
+  }, [countdown, picker, sheet, tab]);
   function startNavigation() {
     if (!plan?.ok || plan.same) return;
-    exitRoam();
+    exitRoam(); setCountdown(null);
     goToStep(0, plan.steps[0]?.type === 'lift' ? 'cabin' : 'walk');
+    if (plan.steps[0]?.type !== 'lift') cutTo('3d');
     setNavigating(true); setArrived(false); setSheet(null); setTab('map');
     api.track('navigate_start', { storeId: d?.storeId || undefined });
   }
@@ -317,20 +335,28 @@ function MallApp({ model }) {
     setArrived(true); setFloor(d.floor);
     api.track('navigate_arrive', { storeId: d?.storeId || undefined });
   }
+  // "Glad to guide you" stays for three seconds, then the route closes by itself.
+  const endRef = useRef(null); endRef.current = endJourney;
+  useEffect(() => {
+    if (!arrived) return undefined;
+    const t = window.setTimeout(() => endRef.current(), 3000);
+    return () => window.clearTimeout(t);
+  }, [arrived]);
   function exitNavigation() { clearTransportTimer(); setNavigating(false); setArrived(false); setOverview(false); setWalkPlaying(false); setWalkProgress(0); setGuidePhase('walk'); setLiftExit(null); setRideTo(null); }
-  // Journey over (arrived + Done, or End): back to a plain map of the floor you are on, no route, no pins.
+  // Journey over (arrived, or closed): back to the map of the floor you are on, no route, no pins. Having arrived,
+  // you are at the destination now: the guide stays there and the next route starts from it.
   function endJourney() {
     keepFloorRef.current = arrived && d ? d.floor : floor;
+    if (arrived && d && !d.hidden) { setStartRaw(d.id); setStartKnown(true); }
+    else if (navigating && viewMode !== '2d') setFadeKey((k) => k + 1);
     setSheet(null); setHighlightType(null); setDest(null); exitNavigation(); setPanelCore(null);
   }
   function clearRoute() { setDest(null); exitNavigation(); setPanelCore(null); }
   function swapEnds() { if (s && d && !d.hidden) { setStart(d.id); setDest(s.id); } }
-  function freeNavigateFloor(f) { setFloor(f); setTouring(false); }
-  // Eye = first person. Turning it on drops the top view; turning it off goes back to the guide (follow) view.
-  function changePov(next) { setPov(next); if (next === 'first') setViewMode('3d'); }
+  function freeNavigateFloor(f) { if (roam && f !== floor) exitRoam(); setFloor(f); setTouring(false); }
 
-  // ---- street view: look around the floor without a destination ------------
-  // ‹ › step along the corridors, "Tour this floor" takes a round of the whole floor
+  // ---- tour: look around the floor without a destination --------------------
+  // ‹ › step along the corridors, the tour itself takes a round of the whole floor
   // (pause / resume any time), and "Front view" on a store page stands you in front of it.
   const [roam, setRoam] = useState(null);      // { point, heading, tick, settle, eyeZ?, pitch?, fov?, label, placeId? }
   const [touring, setTouring] = useState(false);
@@ -339,7 +365,6 @@ function MallApp({ model }) {
   const tourRef = useRef({ floor: null, seq: null, i: 0 });
   const floorRef = useRef(floor); floorRef.current = floor;
   function exitRoam() { setRoam(null); setTouring(false); setToured(false); tourRef.current = { floor: null, seq: null, i: 0 }; }
-  function setViewModeSafe(m) { if (m === '2d') exitRoam(); setViewMode(m); }
   function toggleRoam() {
     if (roam) { exitRoam(); return; }
     if (navigatingRef.current) return;
@@ -347,7 +372,10 @@ function MallApp({ model }) {
     const r = startRoam(floor, near, [FLOOR_BOUNDS.x, FLOOR_BOUNDS.y]);
     if (!r) return;
     setViewMode('3d'); setSheet(null); setPanelCore(null); setTab('map');
-    setRoam({ point: r.point, heading: r.heading, tick: 1, settle: 0, label: 'Street view' });
+    setRoam({ point: r.point, heading: r.heading, tick: 1, settle: 0, label: 'Tour' });
+    const g = roamGraph(floor);
+    tourRef.current = { floor, seq: buildTour(g, nearestRoamNode(g, r.point)), i: 0 };
+    setToured(true); setTouring(true);               // the tour sets off at once; pause or step with the bar
   }
   // In a shop's front view, ‹ › go to the previous / next shopfront along the corridors.
   function frontStep(dir) {
@@ -362,7 +390,7 @@ function MallApp({ model }) {
   }
   function leaveFront() {
     const g = roamGraph(floor), key = nearestRoamNode(g, roam.point);
-    setRoam((r) => ({ ...r, point: g.nodes.get(key), tick: (r.tick || 0) + 1, eyeZ: undefined, pitch: 0, fov: undefined, placeId: null, label: 'Street view' }));
+    setRoam((r) => ({ ...r, point: g.nodes.get(key), tick: (r.tick || 0) + 1, eyeZ: undefined, pitch: 0, fov: undefined, placeId: null, label: 'Tour' }));
   }
   function roamStep(dir) {
     if (!roam) return;
@@ -373,7 +401,7 @@ function MallApp({ model }) {
     if (!m) return;
     setRoam((r) => {
       const fromFront = r.eyeZ != null;                  // leaving a shop's front view: back to eye level
-      return { ...r, point: m.point, heading: m.heading, settle: (r.settle || 0) + 1, label: 'Street view', placeId: null,
+      return { ...r, point: m.point, heading: m.heading, settle: (r.settle || 0) + 1, label: 'Tour', placeId: null,
         ...(fromFront ? { tick: (r.tick || 0) + 1, eyeZ: undefined, pitch: 0, fov: undefined } : {}) };
     });
   }
@@ -384,7 +412,7 @@ function MallApp({ model }) {
     if (!cur || Math.hypot(cur.point[0] - roam.point[0], cur.point[1] - roam.point[1]) > 2.5) {
       tourRef.current = { floor, seq: buildTour(g, nearestRoamNode(g, roam.point)), i: 0 };   // paused somewhere else: start a fresh round from here
     }
-    setRoam((r) => (r.eyeZ != null ? { ...r, tick: (r.tick || 0) + 1, eyeZ: undefined, pitch: 0, fov: undefined, placeId: null, label: 'Street view' } : r));
+    setRoam((r) => (r.eyeZ != null ? { ...r, tick: (r.tick || 0) + 1, eyeZ: undefined, pitch: 0, fov: undefined, placeId: null, label: 'Tour' } : r));
     setToured(true); setTouring(true);
   }
   useEffect(() => {
@@ -432,8 +460,8 @@ function MallApp({ model }) {
     setSheet(null);
     if (resumeWalkRef.current) { resumeWalkRef.current = false; if (navigatingRef.current) setWalkPlaying(true); }
   }
-  function directionsTo(id) { exitRoam(); resumeWalkRef.current = false; setSheet(null); setDest(id); setNavigating(false); setTab('map'); }
-  function startFrom(id) { setSheet(null); setStart(id); setTab('map'); }
+  function directionsTo(id) { exitRoam(); resumeWalkRef.current = false; setSheet(null); setDest(id); exitNavigation(); setTab('map'); }
+  function startFrom(id) { exitRoam(); setSheet(null); setStart(id); exitNavigation(); setTab('map'); }
   function pickOnMap(id) {
     const p = placeById.get(id);
     if (hunt && huntBoard) { setHuntPick({ storeId: p?.storeId || null, n: Date.now() }); return; }   // Panda Hunt: a tap checks the store
@@ -530,8 +558,10 @@ function MallApp({ model }) {
     if (s && s.floor === floor && (d || startKnown)) return { x: s.door?.[0] ?? s.x, y: s.door?.[1] ?? s.y, halfX: 7, halfY: 7 };
     // Opening view: the middle of the site. A phone shows the central part of the plan
     // (readable names; pan sideways for the wings), a desktop the whole floor.
+    const own = blocks.find((b) => b.floors.includes(floor));   // an upper floor: the block it belongs to
+    if (own && !isMobile) return { x: (own.x0 + own.x1) / 2, y: (own.y0 + own.y1) / 2, halfX: (own.x1 - own.x0) / 2, halfY: (own.y1 - own.y0) / 2 };
     if (isMobile) {   // a phone opens on the main block, centred (other blocks are a pan away)
-      const b = blocks[0];
+      const b = own || blocks[0];
       if (b) { const w = b.x1 - b.x0, h = b.y1 - b.y0; return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 - h * 0.05, halfX: w * 0.42, halfY: h * 0.42 }; }
       return { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y - FLOOR_BOUNDS.halfY * 0.2, halfX: FLOOR_BOUNDS.halfX * 0.6, halfY: FLOOR_BOUNDS.halfY * 0.5 };
     }
@@ -542,7 +572,24 @@ function MallApp({ model }) {
   const inset = navigating || tab !== 'map' || hunt ? 64 : 118;
   // Outdoor view only while browsing: picking a destination or walking a route goes back inside.
   const outdoorView = outdoorOn && !navigating && !dest && !roam && (viewPref === 'out' || viewMode !== '2d');   // the 2D plan is always the plan
+  // Follow view with no route: the guide stands at the start point (on another floor: in its nearest corridor) and
+  // the camera is behind him, looking into the building.
+  const idlePose = useMemo(() => {
+    if (!CINEMATIC) return null;
+    const at = s && s.floor === floor ? s.door || [s.x, s.y] : null;
+    let near = at;
+    if (at && viewPref === 'in' && !onPlates(floor, ...at)) {        // asked for indoors, but the start is outside: just inside, then
+      const inside = [...roamGraph(floor).nodes.values()].filter((p) => onPlates(floor, p[0], p[1], -0.6));
+      near = inside.sort((p, q) => Math.hypot(p[0] - at[0], p[1] - at[1]) - Math.hypot(q[0] - at[0], q[1] - at[1]))[0] || at;
+    }
+    const point = near ? nearestOnWalkways(floor, near).point : startRoam(floor, null, [FLOOR_BOUNDS.x, FLOOR_BOUNDS.y])?.point;
+    if (point) return { point, heading: faceIn(floor, point) };
+    const hall = plates.filter((p) => p.floor === floor).sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0))[0];   // a floor with no corridors yet: the middle of it
+    return hall ? { point: [(hall.x0 + hall.x1) / 2, (hall.y0 + hall.y1) / 2], heading: Math.PI / 2 } : null;
+  }, [s, floor, viewPref, FLOOR_BOUNDS]);
+  const standing = !!idlePose && !navigating && !roam && !dest && !sheet && !panelCore && !highlightType && !outdoorView && viewMode !== '2d';
   const camState = useMemo(() => {
+    if (standing) return { mode: 'walk', idle: true, point: idlePose.point, heading: idlePose.heading, walkId: 'idle', focus, moving: false, remaining: 99 };
     if (roam && !navigating) {
       return { mode: 'walk', pov: 'first', roam: true, point: roam.point, heading: roam.heading, walkId: `roam-${floor}`, viewId: floor,
         tick: roam.tick, settle: roam.settle, eyeZ: roam.eyeZ, pitch: roam.pitch, fov: roam.fov, moving: touring, remaining: 99, focus };
@@ -551,7 +598,7 @@ function MallApp({ model }) {
       // Stay where the walk ended (in front of the door, facing along the corridor): no swing round.
       if (step?.type === 'walk' && step.floor === floor && step.path?.length > 1 && viewMode !== '2d') {
         const end = pointAlongPath(trimDoorLink(step.path), 1);
-        return { mode: 'walk', point: end.point, heading: end.heading, walkId: stepIdx, focus, pov, moving: false, remaining: 0 };
+        return { mode: 'walk', point: end.point, heading: end.heading, walkId: stepIdx, focus, moving: false, remaining: 0 };
       }
       return { mode: 'arrival', focus: { x: d.x, y: d.y, halfX: 5.5, halfY: 5.5 } };
     }
@@ -563,7 +610,7 @@ function MallApp({ model }) {
         const pose = walkPose.point ? walkPose : pointAlongPath(step.path, 0);
         const base = { point: pose.point, heading: pose.heading, z: pose.z || 0, walkId: stepIdx, focus };
         if (guidePhase === 'exit' || guidePhase === 'ready') return { mode: 'exit', ...base, exitFrom: liftExit?.core };
-        return { mode: 'walk', ...base, pov, moving: walkPlaying, remaining: step.length * (1 - walkProgress) };
+        return { mode: 'walk', ...base, moving: walkPlaying, remaining: step.length * (1 - walkProgress) };
       }
       if (step.type !== 'walk' && floor === step.from) {
         const door = route ? route.at(-1) : [step.x, step.y];
@@ -578,7 +625,7 @@ function MallApp({ model }) {
       return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * 0.9, halfY: FLOOR_BOUNDS.halfY * 0.55 } };
     }
     return { mode: 'overview', focus };
-  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, dest, isMobile]);
+  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, isMobile, standing, idlePose]);
   const cam = useMemo(() => ({ inset, ...camState }), [camState, inset]);      // a view's own inset (the phone's outdoor view: none) wins
 
   // Where you are: FROM, or while navigating, the start of the current step.
@@ -593,9 +640,9 @@ function MallApp({ model }) {
       if (step.type !== 'walk' && step.from === floor) return route ? route.at(-1) : [step.x, step.y];
       return null;
     }
-    if (arrived) return null;
+    if (arrived || standing) return null;              // the guide stands there
     return s && s.floor === floor ? s.door || [s.x, s.y] : null;
-  }, [navigating, arrived, step, floor, s, route, walkPose, guidePhase, viewMode]);
+  }, [navigating, arrived, step, floor, s, route, walkPose, guidePhase, viewMode, standing]);
 
   // "You are here" only when we actually know it (QR scan or a chosen FROM);
   // otherwise name the assumed start, e.g. "Main Entrance".
@@ -603,9 +650,6 @@ function MallApp({ model }) {
   const youLabel = viewMode === '2d' ? '' : navigating && step
     ? (stepIdx === 0 && startKnown ? 'You are here' : step.type === 'walk' ? step.fromName : `${step.type === 'lift' ? `Lift ${step.coreId}` : step.type === 'stairs' ? (step.name || 'Stairs') : 'Escalator'}`)
     : startKnown ? 'You are here' : `${s?.name || 'Start'}`;
-  const [searchQuery, setSearchQuery] = useState('');
-  function quickSearch(q) { setSearchQuery(q); setTab('search'); }
-  function showRestrooms() { setTab('map'); if (isParking(floor)) setFloor('G'); setHighlightType('restroom'); }
   const dist = walkHere ? Math.round(walkHere.length * M) : 0;
   const totalDist = plan?.ok ? Math.round(plan.total * M) : 0;
   const shownDestId = d && floor === d.floor ? d.id : null;
@@ -682,13 +726,13 @@ function MallApp({ model }) {
       ref={sceneRef}
       floor={floor} storesList={storesList} parking={parkingHere} route={arrived ? null : route} destId={shownDestId} onPick={pickOnMap}
       onPickSlot={pickSlot} selectedSlotId={selectedSlot?.slotId} savedSlotId={saved?.slot_id}
-      onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} theme={theme} destLabel={destLabel} destAt={destAt}
+      onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
-      isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null} colourMode={colourMode}
+      isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null}
       youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
-      walkProgress={walkProgress} walkPose={walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
+      walkProgress={walkProgress} walkPose={standing ? idlePose : walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
-      scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
+      scrubPath={!CINEMATIC && navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
       liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to, floors: step.floors } : null}
       hunt={hunt && huntBoard && floor === huntBoard.floor ? huntBoard : null}
       pin={navigating && arrived && d && floor === d.floor ? { x: d.x, y: d.y, label: d.name } : null}
@@ -712,15 +756,14 @@ function MallApp({ model }) {
     );
   }
   const arrival = navigating && arrived && d ? (
-    <ArrivalCard place={d} isMobile={isMobile} offers={[]}
-      onOffer={openOffer} onDone={endJourney} />
+    <ArrivalCard place={d} />
   ) : null;
   const navCard = navigating && !arrived ? (
     <MobileNavigationCard plan={plan} stepIdx={stepIdx} step={step} floor={floor} steps={steps} dist={dist} transport={transport}
       onNext={() => goToStep(stepIdx + 1)} onArrive={arrive} onExit={endJourney} overview={overview} setOverview={setOverview}
       onBackToStep={() => goToStep(stepIdx)} desktop={!isMobile} walkPlaying={walkPlaying} walkRemaining={walkRemaining}
       onToggleWalk={() => { if (walkProgress >= 0.995) { setWalkProgress(0); setWalkPlaying(true); } else setWalkPlaying((v) => !v); }} onRestartWalk={() => { setWalkProgress(0); setWalkPlaying(true); setGuidePhase('walk'); }}
-      pov={pov} setPov={changePov} walkSpeed={walkSpeed} setWalkSpeed={setWalkSpeed} guidePhase={guidePhase} onStartWalking={startWalkingFromLift}
+      topView={viewMode === '2d'} onToggleTop={() => cutTo(viewMode === '2d' ? '3d' : '2d')} walkSpeed={walkSpeed} setWalkSpeed={setWalkSpeed} guidePhase={guidePhase} onStartWalking={startWalkingFromLift}
       liftDoor={liftDoor} onPickFloor={pickLiftFloor} />
   ) : null;
   const huntHud = hunt && !navigating && !sheetEl ? (
@@ -733,32 +776,26 @@ function MallApp({ model }) {
       front={!!roam.placeId} onLeaveFront={leaveFront}
       onDetails={roam.placeId ? () => setSheet({ type: 'store', id: roam.placeId }) : null} />
   ) : null;
-  // View drop-down: Standard / Street / Top normally; Follow / First person / Top while walking a route.
-  const viewValue = navigating ? (viewMode === '2d' ? 'top' : pov === 'first' ? 'first' : 'follow') : roam ? 'street' : viewMode === '2d' ? 'top' : 'std';
-  const viewOptions = navigating
-    ? [['follow', 'Follow view'], ['first', 'First person'], ['top', 'Top view']]
-    : [['std', 'Standard view'], ['street', 'Street view'], ['top', 'Top view']];
+  // How you look at the map: Follow / Tour / Top, and Follow / Top while walking a route.
+  const viewValue = navigating ? (viewMode === '2d' ? 'top' : 'follow') : roam ? 'tour' : viewMode === '2d' ? 'top' : 'follow';
+  const viewOptions = navigating ? [['follow', 'Follow view'], ['top', 'Top view']] : [['follow', CINEMATIC ? 'Follow view' : 'Standard view'], ['tour', 'Tour'], ['top', 'Top view']];
   function pickView(v) {
-    if (navigating) {
-      if (v === 'top') setViewModeSafe('2d');
-      else if (v === 'first') changePov('first');
-      else { setViewMode('3d'); setPov('follow'); }
-      return;
-    }
-    if (v === 'top') { setViewModeSafe('2d'); return; }
-    if (v === 'street') { if (viewMode === '2d') setViewMode('3d'); if (!roam) toggleRoam(); return; }
-    if (roam) exitRoam();
-    setViewMode('3d');
+    if (navigating) { cutTo(v === 'top' ? '2d' : '3d'); return; }
+    if (v === 'tour') { if (!roam) { setFadeKey((k) => k + 1); toggleRoam(); } return; }
+    if (v === 'top') { exitRoam(); cutTo('2d'); return; }
+    if (roam) { setFadeKey((k) => k + 1); exitRoam(); }
+    setHighlightType(null); setPanelCore(null); setSheet(null);
+    cutTo('3d');
   }
   const floorBar = (
     <FloorBar floor={floor} setFloor={freeNavigateFloor} navigating={navigating}
-      viewValue={viewValue} viewOptions={viewOptions} onView={(v) => { setOutdoorOn(false); pickView(v); }}
+      viewValue={viewValue} viewOptions={isMobile ? viewOptions : null} onView={pickView}
       outdoor={outdoorView} />
   );
-  // Indoor / outdoor while browsing (not with a route on screen: the route is always shown inside).
-  const ioSwitch = !navigating && !roam && !dest && !hunt ? <ViewSwitch outdoor={outdoorView} onChange={setOutdoorOn} /> : null;
+  // The menu: indoor or outdoor (not while a route is on screen: it is always shown inside).
+  const menu = { outdoor: outdoorOn, onOutdoor: (on) => { exitRoam(); setOutdoorOn(on); cutTo('3d'); }, locked: navigating || !!dest };
   const navHeaderCtl = navigating ? (
-    <NavHeaderControls floor={floor} destFloor={d?.floor} viewValue={viewValue} viewOptions={viewOptions} onView={pickView} />
+    <NavHeaderControls floor={floor} destFloor={d?.floor} />
   ) : null;
   const shared = {
     model, places: listed, getPlace, start, setStart, dest, setDest, startPlace: s, destPlace: d, onSwap: swapEnds, clearRoute,
@@ -769,8 +806,7 @@ function MallApp({ model }) {
     onSearch: (q, results) => api.track('search', { q: q.slice(0, 60), results }),
     onPromoView: (p) => api.track('promotion_view', { storeId: p.store_id, promotionId: p.id }),
     demo: DATA_MODE === 'demo',
-    directionsTo, searchQuery, quickSearch, showRestrooms,
-    savedCar: saved, onReturnToVehicle: returnToVehicle, onNearest: goNearest,
+    directionsTo, onSelectStart: startFrom, picker, setPicker, countdown, menu, onNearest: goNearest, onShowLifts: () => { setTab('map'); setHighlightType('lift'); },
     qrNote: qrError ? <div className="qrNote" role="alert">That QR code isn't recognised — starting from Main Entrance.<button type="button" onClick={() => setQrError(false)}>OK</button></div>
       : linkError ? <div className="qrNote" role="alert">A place in this link wasn't found — it may have been renamed. Please pick it from the list.<button type="button" onClick={() => setLinkError(false)}>OK</button></div> : null,
   };
@@ -782,13 +818,10 @@ function MallApp({ model }) {
       <>
       <MobileShell
         {...shared}
-        scene={sceneElement} sceneRef={sceneRef} floorTitle={floorBar} navHeaderCtl={navHeaderCtl} ioSwitch={ioSwitch}
-        theme={theme} setTheme={setTheme} viewMode={viewMode} setViewMode={setViewModeSafe}
+        scene={sceneElement} sceneRef={sceneRef} floorTitle={floorBar} navHeaderCtl={navHeaderCtl} viewMode={viewMode} inLift={cam.mode === 'lift'}
         roaming={!!roam || !!hunt} roamBar={roamBar || huntHud} hunting={!!hunt}
-        colourMode={colourMode} setColourMode={setColourMode}
-        onSelectDestination={directionsTo} onSelectStart={startFrom}
-        sheet={sheetEl} navCard={navCard} arrival={arrival} onExitNavigation={endJourney}
-        setHighlightType={setHighlightType}
+        onSelectDestination={directionsTo}
+        sheet={sheetEl} navCard={navCard} arrival={arrival}
       />
       {fade}
       </>
@@ -800,26 +833,16 @@ function MallApp({ model }) {
     <div className="app">
       <DesktopPanel {...shared} />
       <main>
-        <TopBar viewMode={viewMode} setViewMode={setViewModeSafe} theme={theme} setTheme={setTheme} colourMode={colourMode} setColourMode={setColourMode}
-          navigating={navigating} overview={overview} setOverview={setOverview} demo={DATA_MODE === 'demo'} />
+        <TopBar viewValue={outdoorView ? '' : viewValue} viewOptions={viewOptions} onView={(v) => { setViewPref(null); pickView(v); }} menu={menu} demo={DATA_MODE === 'demo'} />
         <div className="map">
           {shared.qrNote}
           {floorBar}
-          {ioSwitch}
           {navHeaderCtl && <div className="deskNavHead"><span className="deskNavTo">Navigating to <b>{d?.name}</b></span>{navHeaderCtl}</div>}
-          {!roam && !navigating && !outdoorOn && <div className="legend">
+          {!roam && !navigating && viewMode === '2d' && <div className="legend">
             <span className="lg lift">Lift</span><span className="lg stairs">Stairs</span>
           </div>}
           {sceneElement}
-          {!roam && (
-            <div className="mapCtl" role="group" aria-label="Map controls">
-              <button type="button" onClick={() => sceneRef.current?.zoomBy(0.75)} aria-label="Zoom in" title="Zoom in">+</button>
-              <button type="button" onClick={() => sceneRef.current?.zoomBy(1.33)} aria-label="Zoom out" title="Zoom out">−</button>
-              <button type="button" onClick={() => sceneRef.current?.look(-Math.PI / 8, 0)} aria-label="Turn left" title="Turn left"><RotateCcw size={16} aria-hidden="true" /></button>
-              <button type="button" onClick={() => sceneRef.current?.look(Math.PI / 8, 0)} aria-label="Turn right" title="Turn right"><RotateCw size={16} aria-hidden="true" /></button>
-              <button type="button" onClick={() => sceneRef.current?.recenter()} aria-label="Reset view" title="Reset view"><Crosshair size={16} aria-hidden="true" /></button>
-            </div>
-          )}
+          {!roam && !arrival && viewMode !== '2d' && cam.mode !== 'lift' && <AngleControl sceneRef={sceneRef} />}
           {roamBar}
           {huntHud}
           {!navigating && transport && floor === step.from && <div className="liftPanel">{transport}</div>}

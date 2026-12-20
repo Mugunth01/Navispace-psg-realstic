@@ -15,18 +15,19 @@ import RealFurniture from './realistic/RealFurniture.jsx';
 import { walkRects } from '../data/floors.js';
 
 export const ROOM_WALL_H = 0.9;
+export const CEIL_H = 1.44;             // indoor ceiling (cinematic look): 3.6 m clear (1 unit = 2.5 m)
 export const WALL_T = 0.09;   // wall thickness
 export const INSET = 0.05;    // gap to the neighbour's wall
 export const DOOR_W = 0.85;
 const LINTEL_H = 0.12;
-const CINE_FURN = new Set(['mainrec', 'counter', 'billing', 'pharmacy', 'waiting', 'dining']);
+export const CINE_FURN = new Set(['mainrec', 'counter', 'billing', 'pharmacy', 'waiting', 'dining']);
 const noRay = () => null;
 export const OPEN_RE = /waiting|holding area|resuscitation|billing counters|reception/i;   // open halls: no walls round them
 // Cinematic look: billing / cash counters are a room behind a service counter: the counter is their front
 // (no door), and a corridor drawn through the hall stays open between the counter rooms.
 export const COUNTER_RE = /billing|cashier|cash counter/i;
 export const isCounterRoom = (d) => CINEMATIC && !d.decor && d.categoryId !== 'stall' && COUNTER_RE.test(d.name || '');
-const isOpenHall = (d) => OPEN_RE.test(d.name || '') && !isCounterRoom(d);
+export const isOpenHall = (d) => OPEN_RE.test(d.name || '') && !isCounterRoom(d);
 // Rectangle minus rectangle, as up to four rectangles.
 function cutRect(r, h) {
   if (h.x0 >= r.x1 || h.x1 <= r.x0 || h.y0 >= r.y1 || h.y1 <= r.y0) return [r];
@@ -222,7 +223,7 @@ function counterRoom(solid, glass, signs, r, cat) {
 
 export function buildRooms(stores, wallColor) {
   const solid = newBuf(), glass = newBuf(), pick = newBuf(), doorQ = newBuf(), owner = [], signs = [];
-  const wall = new THREE.Color(wallColor), cap = new THREE.Color(wallColor).multiplyScalar(0.86);
+  const wall = new THREE.Color(wallColor), wallCap = new THREE.Color(wallColor).multiplyScalar(0.86);
   const rooms = stores.map((d) => {
     const x0 = d.x - d.w / 2 + INSET, x1 = d.x + d.w / 2 - INSET, y0 = d.y - d.d / 2 + INSET, y1 = d.y + d.d / 2 - INSET;
     return { d, x0, x1, y0, y1 };
@@ -230,6 +231,7 @@ export function buildRooms(stores, wallColor) {
   rooms.forEach((r, idx) => {
     const { d, x0, x1, y0, y1 } = r;
     const cat = d.decor ? '#cfc9bd' : d.color || '#c9d3de';
+    const cap = CINEMATIC && !d.decor ? tint(cat, 0).multiplyScalar(0.8) : wallCap;      // the wall tops, seen from above: the department's colour
     if (d.decor && !(CINEMATIC && d.door)) {
       // Staff / service areas: a plain low block, not a room you walk into.
       pushBox(solid, d.x, d.y, 0.2, x1 - x0, y1 - y0, 0.4, tint(cat, 0.1), tint(cat, 0.35));
@@ -247,7 +249,7 @@ export function buildRooms(stores, wallColor) {
       return;
     }
     if (d.categoryId === 'stall') { stallBooth(solid, glass, signs, r); pushQuad(pick, x0, y0, x1, y1, ROOM_WALL_H, null); owner.push(idx); return; }
-    pushQuad(solid, x0, y0, x1, y1, 0.015, tint(cat, 0.5));
+    pushQuad(solid, x0, y0, x1, y1, 0.015, tint(cat, CINEMATIC ? 0 : 0.5));
     const ds = doorSide({ ...r, door: d.door });
     const H = ROOM_WALL_H, T = WALL_T, h2 = T / 2;
     const lintel = tint(cat, -0.0).multiplyScalar(0.92);
@@ -582,9 +584,9 @@ function Furniture({ rooms, floor, only = null, people = true }) {
   return <instancedMesh frustumCulled={false} key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
 }
 
-export default function HospitalRooms({ stores, destId, selectedId, onPick, theme, late = true, noPick = false }) {
+export default function HospitalRooms({ stores, destId, selectedId, onPick, late = true, noPick = false }) {
   const tier = useTier();
-  const wallColor = theme === 'light' ? '#fbfaf7' : '#f4f1ea';
+  const wallColor = '#f4f1ea';
   const built = useMemo(() => buildRooms(stores, wallColor), [stores, wallColor]);
   useEffect(() => () => { for (const g of [built.solid, built.glass, built.pick, built.doors]) g.dispose(); }, [built]);
   const labels = useMemo(() => buildLabels(built.rooms), [built]);
@@ -592,7 +594,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
   const signs = useMemo(() => buildDoorSigns(built.signs), [built]);
   useEffect(() => () => { if (signs) { signs.geo.dispose(); signs.texture.dispose(); } }, [signs]);
   const mats = useMemo(() => ({
-    solid: REALISTIC ? floorWallSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { floorTint: 0.42 }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
+    solid: REALISTIC ? floorWallSurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { floorTint: CINEMATIC ? 0.85 : 0.42 }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }),
     glass: new THREE.MeshStandardMaterial({ color: '#bfe2f2', transparent: true, opacity: 0.38, roughness: 0.08, metalness: 0.1, depthWrite: false }),
     pick: new THREE.MeshBasicMaterial({ visible: false }),
     door: new THREE.MeshStandardMaterial({ map: woodDoorTexture(), roughness: 0.6 }),
@@ -601,7 +603,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
   // Cinematic look: inside, under the ceiling, the names lying on the wall tops would float in mid-air
   // (the door signs name the rooms there).
   const labelRef = useRef();
-  useFrame(({ camera }) => { if (CINEMATIC && labelRef.current) labelRef.current.visible = camera.position.z > 1.18; });
+  useFrame(({ camera }) => { if (CINEMATIC && labelRef.current) labelRef.current.visible = camera.position.z > CEIL_H - 0.02; });
   const roomAt = (e) => { const i = e.faceIndex == null ? -1 : built.owner[Math.floor(e.faceIndex / 2)]; return built.rooms[i]?.d; };
   return (
     <group>
@@ -636,8 +638,8 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, them
               <meshBasicMaterial color={dest ? '#e5484d' : '#2f80ff'} transparent opacity={0.28} depthWrite={false} />
             </mesh>
             {dest && r.d.door && (
-              <mesh position={[r.d.door[0], r.d.door[1], 0.06]} renderOrder={19}>
-                <circleGeometry args={[0.32, 24]} /><meshBasicMaterial color="#e5484d" depthTest={false} />
+              <mesh position={[r.d.door[0], r.d.door[1], CINEMATIC ? 0.03 : 0.06]} renderOrder={19}>
+                <circleGeometry args={[0.32, 24]} /><meshBasicMaterial color="#e5484d" depthTest={CINEMATIC} />
               </mesh>
             )}
           </group>

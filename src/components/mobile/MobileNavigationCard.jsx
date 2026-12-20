@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigation, Map as MapIcon, Eye, Pause, Play, RotateCcw } from 'lucide-react';
+import { Navigation, Map as MapIcon, Eye, Pause, Play, RotateCcw, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { WALK_SPEED_MPS } from '../../utils/guide.js';
 
 // Card shown while navigating. One card per journey step:
@@ -10,8 +10,9 @@ import { WALK_SPEED_MPS } from '../../utils/guide.js';
 // keep their room: no help paragraphs, one row of icon controls.
 const SPEED_MIN = 0.5, SPEED_MAX = 4, SPEED_STEP = 0.5;
 
-export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps, dist, transport, onNext, onArrive, onExit, overview, setOverview, onBackToStep, desktop, walkPlaying, walkRemaining, onToggleWalk, onRestartWalk, pov = 'follow', setPov, walkSpeed = 1, setWalkSpeed, guidePhase = 'walk', onStartWalking, liftDoor = null, onPickFloor }) {
+export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps, dist, transport, onNext, onArrive, onExit, overview, setOverview, onBackToStep, desktop, walkPlaying, walkRemaining, onToggleWalk, onRestartWalk, topView = false, onToggleTop, walkSpeed = 1, setWalkSpeed, guidePhase = 'walk', onStartWalking, liftDoor = null, onPickFloor }) {
   const [moreFloors, setMoreFloors] = useState(false);
+  const [hidden, setHidden] = useState(false);          // tucked away: only the thin bar with what is left to walk
   if (!plan?.ok || !step) return null;
   const last = stepIdx === plan.steps.length - 1;
   const leaving = guidePhase === 'exit' || guidePhase === 'ready';
@@ -19,6 +20,22 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
   const minutes = Math.max(1, Math.ceil(walkRemaining / WALK_SPEED_MPS / 60));   // a person's real walking time; the guide's speed doesn't change it
   const started = walkRemaining !== dist;
   const stepSpeed = (k) => setWalkSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round((walkSpeed + k * SPEED_STEP) * 2) / 2)));
+
+  const atEnd = walkRemaining === 0 && started;
+  const tools = (
+    <span className="cardTools">
+      <button type="button" aria-label={hidden ? 'Show the route box' : 'Hide the route box'} aria-expanded={!hidden} onClick={() => setHidden(!hidden)}>{hidden ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</button>
+      <button type="button" aria-label="Close the route" onClick={onExit}><X size={18} /></button>
+    </span>
+  );
+  // What needs an answer is never tucked away: a lift or stairs to take, or the end of the walk.
+  if (hidden && step.type === 'walk' && onStepFloor && !leaving && !liftDoor && !atEnd) {
+    return (
+      <div className={'mNavCard mini' + (desktop ? ' desktop' : '')} role="region" aria-label="Navigation">
+        <div className="mNavTop"><span className="mNavMini"><b>{walkRemaining} m</b> · {minutes} min<span> · {steps[0] || `Walk to ${step.toName}`}</span></span>{tools}</div>
+      </div>
+    );
+  }
 
   return (
     <div className={'mNavCard' + (desktop ? ' desktop' : '')} role="region" aria-label="Navigation">
@@ -29,6 +46,7 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
             {overview ? <>Walk view</> : <><MapIcon size={14} aria-hidden="true" /> Overview</>}
           </button>
         )}
+        {tools}
       </div>
       {!onStepFloor ? (
         <div className="mNavInstruction"><span>Your current step is on {step.type === 'walk' ? step.floor : step.from}.</span>
@@ -64,13 +82,13 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
             </div>
           ) : (
             <div className="mNavBar" role="group" aria-label="Walking controls">
-              {!(walkRemaining === 0 && started) && (
+              {!atEnd && (
                 <button type="button" className="mBarPlay" onClick={onToggleWalk} aria-pressed={walkPlaying}>
                   {walkPlaying ? <Pause size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
                   <span>{walkPlaying ? 'Pause' : started ? 'Resume' : 'Start'}</span>
                 </button>
               )}
-              <button type="button" className="mBarIcon" onClick={onRestartWalk} aria-label="Restart walk" title="Restart"><RotateCcw size={17} aria-hidden="true" /></button>
+              {atEnd && last && <button type="button" className="mBarPlay" onClick={onRestartWalk}><RotateCcw size={17} aria-hidden="true" /><span>Walk again</span></button>}
               {setWalkSpeed && (
                 <span className="mSpeed" role="group" aria-label="Walking speed">
                   <button type="button" onClick={() => stepSpeed(-1)} disabled={walkSpeed <= SPEED_MIN} aria-label="Slower">−</button>
@@ -78,8 +96,8 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
                   <button type="button" onClick={() => stepSpeed(1)} disabled={walkSpeed >= SPEED_MAX} aria-label="Faster">+</button>
                 </span>
               )}
-              {setPov && <button type="button" className="mBarIcon" aria-pressed={pov === 'first'} onClick={() => setPov(pov === 'first' ? 'follow' : 'first')}
-                aria-label={pov === 'first' ? 'Switch to follow view' : 'Switch to first person'} title={pov === 'first' ? 'Follow view' : 'First person'}><Eye size={17} aria-hidden="true" /></button>}
+              <button type="button" className="mBarIcon" aria-pressed={topView} onClick={onToggleTop} aria-label={topView ? 'Back to follow view' : 'See the route from above'}
+                title={topView ? 'Follow view' : 'Top view'}><Eye size={17} aria-hidden="true" /></button>
             </div>
           )}
           <div className="mNavActions">
@@ -89,7 +107,6 @@ export default function MobileNavigationCard({ plan, stepIdx, step, floor, steps
                 {!last && !liftDoor && <button type="button" className="mPrimaryBtn" onClick={onNext}>I'm at {step.toName}</button>}
                 {last && <button type="button" className="mPrimaryBtn" onClick={onArrive}>I've arrived</button>}
               </>}
-            <button type="button" className="mGhostBtn" onClick={onExit}>End</button>
           </div>
         </>
       ) : transport}

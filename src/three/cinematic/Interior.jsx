@@ -108,7 +108,7 @@ export function buildInterior(floor, stores) {
   for (const h of hs) {
     const top = h.elev + CEIL_H, D = h.depth, has = (k) => h.sides.includes(k);
     const inner = { x0: has('W') ? h.x0 + D : h.x0, x1: has('E') ? h.x1 - D : h.x1, y0: has('S') ? h.y0 + D : h.y0, y1: has('N') ? h.y1 - D : h.y1 };
-    down(high, inner, top);                                                            // the hall's own ceiling
+    down(high, h, top);                                                                // the hall's own ceiling, over the gallery too
     for (const q of subtractRect(h, inner)) down(low, q, h.elev - 0.006);             // under the gallery
     // the hall's walls above the ordinary ceiling, facing into the hall
     strip(sides, [h.x0, h.y0], [h.x1, h.y0], CEIL_H, top, [0, 1]);

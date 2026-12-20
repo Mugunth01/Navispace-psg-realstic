@@ -13,8 +13,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { loadModelFile, previewSafe } from '../realistic/models.js';
 
 export const UNIT = 1 / 2.5;                         // metres -> map units
-// The Walk clip covers ~1.14 m per cycle in 1.07 s, i.e. its natural pace is ~1.07 m/s.
-export const WALK_CLIP_MPS = 1.07;
+// The Walk clip's standing foot moves back at 1.18 m/s: at that pace his feet do not slide (make_hero.py prints it).
+export const WALK_CLIP_MPS = 1.18;
 const EXT = import.meta.env.VITE_MODEL_EXT || 'glb';
 
 let heroP = null;

@@ -1,28 +1,25 @@
-import React, { useState } from 'react';
-import { RotateCcw, RotateCw, Crosshair } from 'lucide-react';
+import React from 'react';
 import MobileHeader from './MobileHeader.jsx';
-import MobileSearch from './MobileSearch.jsx';
+import PlacePicker from '../PlacePicker.jsx';
+import AngleControl from '../AngleControl.jsx';
 import MobileRouteSheet from './MobileRouteSheet.jsx';
 import MobileTabs from './MobileTabs.jsx';
-import HospitalSearch from '../hospital/HospitalSearch.jsx';
 import EventsPanel from '../hospital/EventsPanel.jsx';
 const ParkingPanel = () => null;
 const PromoSlider = () => null;
 const isParking = () => false;
 import './mobile.css';
 
-// Phone layout. Navigation state lives in App.jsx (shared with desktop);
-// this owns only which picker is open. Bottom tabs: Map / Search / Offers / Rewards. The home sheet shows
-// only the promotion slider, and never pops over an active navigation.
+// Phone layout. All state lives in App.jsx (shared with desktop). Bottom tabs: Map / Events; the place search
+// opens from the start / destination box in the header.
 export default function MobileShell(props) {
   const {
-    model, scene, sceneRef, floorTitle, theme, setTheme, viewMode, setViewMode, colourMode, setColourMode,
+    model, scene, sceneRef, floorTitle, viewMode, menu,
     places, onSelectDestination, onSelectStart, startPlace, destPlace, onSwap, clearRoute,
-    transportPref, setTransportPref, plan, totalDist, onStartNavigation, navigating, onExitNavigation,
-    tab, setTab, sheet, navCard, arrival, demo, setHighlightType, savedCar, onReturnToVehicle, onNearest,
+    transportPref, setTransportPref, plan, totalDist, onStartNavigation, navigating, countdown, picker, setPicker,
+    tab, setTab, sheet, navCard, arrival, demo, onShowLifts, onNearest,
     roaming, roamBar,
   } = props;
-  const [picker, setPicker] = useState(null);   // 'start' | 'dest' | null
   const onMap = tab === 'map' || tab === 'parking';
   const onDeck = isParking(props.floor);
   const showParking = tab === 'parking' || (tab === 'map' && onDeck && !sheet && !navigating && !destPlace && !props.arrival && !!props.parking?.selectedSlot);
@@ -30,32 +27,23 @@ export default function MobileShell(props) {
 
   return (
     <div className={'mShell' + (navigating ? ' navigating' : '')}>
-      <MobileHeader title={model.settings?.hospital_name} theme={theme} setTheme={setTheme} navigating={navigating} destName={destPlace?.name} onExitNavigation={onExitNavigation}
-        colourMode={colourMode} setColourMode={setColourMode} demo={demo} navControls={props.navHeaderCtl}
+      <MobileHeader title={model.settings?.hospital_name} navigating={navigating} destName={destPlace?.name} menu={menu} demo={demo} navControls={props.navHeaderCtl}
         route={onMap && !navigating && tab === 'map' && !props.hunting ? { startPlace, destPlace, onSwap, onClearDest: clearRoute,
           onEditStart: () => setPicker('start'), onEditDest: () => setPicker('dest') } : null} />
 
       <div className="mMapArea">
         {scene}
         {onMap && <div className={'mFloorTitle' + (tab === 'map' && !navigating ? '' : ' high')}>{floorTitle}</div>}
-        {tab === 'map' && !navigating && !sheet && !destPlace && !roaming && props.ioSwitch}
-        {tab === 'map' && !navigating && !sheet && !roaming && (
-          <div className="mapCtl mMapCtl" role="group" aria-label="Turn the map">
-            <button type="button" onClick={() => sceneRef?.current?.look(-Math.PI / 8, 0)} aria-label="Turn left"><RotateCcw size={18} aria-hidden="true" /></button>
-            <button type="button" onClick={() => sceneRef?.current?.look(Math.PI / 8, 0)} aria-label="Turn right"><RotateCw size={18} aria-hidden="true" /></button>
-            <button type="button" onClick={() => sceneRef?.current?.recenter()} aria-label="Reset view"><Crosshair size={18} aria-hidden="true" /></button>
-          </div>
-        )}
+        {tab === 'map' && !sheet && !roaming && !arrival && !props.inLift && viewMode !== '2d' && <AngleControl sceneRef={sceneRef} className="mMapCtl" />}
         {props.qrNote}
         {tab === 'map' && roamBar}
 
-        {(tab === 'search' || tab === 'events') && (
-          <div className="mPanel" role="region" aria-label={tab === 'search' ? 'Search' : 'Events'}>
-            {tab === 'search'
-              ? <HospitalSearch key={props.searchQuery} initialQuery={props.searchQuery} model={model} autoFocus={false} onRoom={(u) => props.openStore(u)} onDirections={onSelectDestination} onNearest={onNearest} />
-              : <EventsPanel model={model} onRoom={(u) => props.openStore(u)} onDirections={onSelectDestination} />}
+        {tab === 'events' && (
+          <div className="mPanel" role="region" aria-label="Events">
+            <EventsPanel model={model} onRoom={(u) => props.openStore(u)} onDirections={onSelectDestination} />
           </div>
         )}
+        {tab === 'map' && arrival}
       </div>
 
       {showParking && (
@@ -66,7 +54,7 @@ export default function MobileShell(props) {
 
       {tab === 'map' && !sheet && !navigating && destPlace && (
         <MobileRouteSheet destPlace={destPlace} plan={plan} totalDist={totalDist}
-          transportPref={transportPref} onChangeTravelMode={setTransportPref} onStart={onStartNavigation} />
+          transportPref={transportPref} onChangeTravelMode={setTransportPref} onStart={onStartNavigation} countdown={countdown} onClose={clearRoute} />
       )}
       {tab === 'map' && !sheet && navCard}
       {showAds && (
@@ -74,16 +62,12 @@ export default function MobileShell(props) {
           <PromoSlider promotions={model.promotions} onPromotion={props.openPromotion} onPromoView={props.onPromoView} />
         </div>
       )}
-      {tab === 'map' && arrival}
-
       {sheet}
 
       {picker && (
-        <MobileSearch mode={picker === 'start' ? 'start' : 'destination'} places={places} model={model}
-          savedCar={savedCar} onReturnToVehicle={() => { setPicker(null); onReturnToVehicle(); }}
-          onNearest={(kind) => { setPicker(null); onNearest(kind); }}
-          onClose={() => setPicker(null)} onHighlightFacility={setHighlightType}
-          onSelect={(id) => { (picker === 'start' ? onSelectStart : onSelectDestination)(id); setPicker(null); }} />
+        <PlacePicker full mode={picker.mode} places={places} model={model} onClose={() => setPicker(null)}
+          onNearest={(kind) => { setPicker(null); onNearest(kind); }} onShowLifts={() => { setPicker(null); onShowLifts(); }}
+          onSelect={(id) => { setPicker(null); (picker.mode === 'start' ? onSelectStart : onSelectDestination)(id); }} />
       )}
 
       {!navigating && <MobileTabs tab={tab} setTab={setTab} />}

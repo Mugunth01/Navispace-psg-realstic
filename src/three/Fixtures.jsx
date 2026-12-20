@@ -5,6 +5,8 @@ import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { outdoor, SHELL } from '../data/floors.js';
 import { ROOM_WALL_H } from './HospitalRooms.jsx';
+import { galleryElev } from './cinematic/walls.js';
+import { CINEMATIC } from './realistic/look.js';
 
 const noRay = () => null;
 const MAT = {
@@ -51,7 +53,7 @@ function psgPanel() {
 // railing with glass PSG panels along that edge. The middle stays open. The gallery floor is
 // see-through so the rooms below stay readable from above.
 function Balcony({ o }) {
-  const E = o.meta?.elev ?? 1.35, D = Math.max(0.3, o.meta?.depth ?? 1.0);
+  const E = CINEMATIC ? galleryElev(o.meta) : o.meta?.elev ?? 1.35, D = Math.max(0.3, o.meta?.depth ?? 1.0);
   const sides = String(o.meta?.sides ?? (o.meta?.open ? o.meta.open : 'NSEW')).toUpperCase();
   const tex = useMemo(() => psgPanel(), []);
   const x0 = o.x0, x1 = o.x1, y0 = o.y0, y1 = o.y1;

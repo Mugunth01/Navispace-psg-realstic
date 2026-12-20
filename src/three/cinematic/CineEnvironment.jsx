@@ -29,6 +29,7 @@ export const CINE_SKY = { zenith: '#2c5ea6', mid: '#86a8d4', horizon: '#ffc79b',
 const SUN_DIR = new THREE.Vector3(-0.8, -0.35, 0.42).normalize();   // low in the west-south-west, ~26 deg up
 const TOP_DIR = new THREE.Vector3(0.18, 0.1, 1).normalize();        // indoors: from the ceiling
 const OUT = { col: new THREE.Color('#ffc287'), int: 3.6, sky: new THREE.Color('#9db9e4'), gnd: new THREE.Color('#5c4f40'), hemi: 0.5, env: 0.32 };
+const PLAN = { dir: new THREE.Vector3(-0.35, -0.28, 1).normalize(), col: new THREE.Color('#fff4e4'), int: 2.5, sky: new THREE.Color('#ffffff'), gnd: new THREE.Color('#b9b2a6'), hemi: 0.75, env: 0.06 };   // the top view: high, neutral light, short shadows and no glare on the polished floor
 const WHITE = new THREE.Color('#ffffff');
 const IN = { col: new THREE.Color('#fff1de'), int: 1.5, sky: new THREE.Color('#fff6ea'), gnd: new THREE.Color('#b3a690'), hemi: 1.25, env: 0.8 };
 
@@ -102,7 +103,7 @@ class GradeEffect extends Effect {
 }
 
 function Post({ mobile }) {
-  const { gl, scene, camera, size } = useThree();
+  const { gl, scene, camera, size, viewport } = useThree();
   const composer = useMemo(() => {
     const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: mobile ? 0 : 4 });
     c.addPass(new RenderPass(scene, camera));
@@ -113,7 +114,7 @@ function Post({ mobile }) {
     c.addPass(new EffectPass(camera, ...effects));
     return c;
   }, [gl, scene, camera, mobile]);
-  useEffect(() => { composer.setSize(size.width, size.height); }, [composer, size.width, size.height]);
+  useEffect(() => { composer.setSize(size.width, size.height); }, [composer, size.width, size.height, viewport.dpr]);      // also when the sharpness changes
   useEffect(() => () => composer.dispose(), [composer]);
   useFrame((_, dt) => {
     // count every pass of the frame (the ?perf badge reads gl.info)
@@ -126,7 +127,7 @@ function Post({ mobile }) {
 
 // eye / floor: at eye level (walking, street view) inside or outside is where the camera actually is: over
 // a building and under its ceiling = inside. Elsewhere the campus view (outdoor) decides.
-export default function CineEnvironment({ outdoor = false, low = false, mobile = false, eye = false, floor = null }) {
+export default function CineEnvironment({ outdoor = false, low = false, mobile = false, eye = false, floor = null, plan = false }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const controls = useThree((s) => s.controls);
@@ -175,6 +176,7 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     // Low tier: no image-based light, so the sky fill carries more and the sun is less orange
     if (low) { H.intensity *= THREE.MathUtils.lerp(2.8, 1.7, k); L.color.lerp(WHITE, 0.3); }
     scene.environmentIntensity = THREE.MathUtils.lerp(OUT.env, IN.env, k);
+    if (plan) { dir.copy(PLAN.dir); L.color.copy(PLAN.col); L.intensity = PLAN.int; H.color.copy(PLAN.sky); H.groundColor.copy(PLAN.gnd); H.intensity = PLAN.hemi; scene.environmentIntensity = PLAN.env; }
     if (low) { L.position.copy(t).addScaledVector(dir, 60); L.target.position.copy(t); L.target.updateMatrixWorld(); return; }
     // The shadow box sits round the point you look at, sized to the view, snapped to its texels so
     // edges don't crawl as the camera moves.

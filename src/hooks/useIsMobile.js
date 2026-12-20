@@ -6,7 +6,7 @@
 //
 // jsdom (this project's test environment) does not implement matchMedia —
 // window.matchMedia is undefined there. That is intentional and already the
-// pattern used elsewhere in this codebase (see utils/storage.js loadTheme):
+// pattern used elsewhere in this codebase:
 // treat it as "can't tell, assume desktop" rather than throwing, so the
 // existing component-tree tests keep exercising the desktop UI unchanged.
 import { useEffect, useState } from 'react';

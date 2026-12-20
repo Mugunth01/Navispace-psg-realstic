@@ -5,7 +5,7 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { REALISTIC, CINEMATIC } from './realistic/look.js';
-import { perimeter, onLine } from './cinematic/perimeter.js';
+import { forecourt, perimeter, onLine } from './cinematic/perimeter.js';
 import { CEIL_H, halls } from './cinematic/walls.js';
 import { tex } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
@@ -13,7 +13,7 @@ import FacadeWindows from './realistic/FacadeWindows.jsx';
 import { EntranceCanopies } from './cinematic/Entrances.jsx';
 import { plates, footprint, BOUNDS, blocks, outdoor } from '../data/floors.js';
 
-export const STOREY_H = 1.4;     // 3.5 m
+export const STOREY_H = 1.5;     // 3.75 m: the roof of a single-storey wing stays above its ceiling
 const STOREYS = 4;
 
 function canvasTex(w, h, draw) {
@@ -229,19 +229,7 @@ function graniteTex() {
   });
 }
 function MainPortico({ o, H, mats }) {
-  // which edge touches the building (the back of the portico)
-  const onB = (x, y) => plates.some((p) => p.floor === o.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
-  const back = onB((o.x0 + o.x1) / 2, o.y1 + 0.3) ? 'N' : onB((o.x0 + o.x1) / 2, o.y0 - 0.3) ? 'S' : onB(o.x0 - 0.3, (o.y0 + o.y1) / 2) ? 'W' : 'E';
-  // Only the part outside the building is the forecourt: the admin's portico runs a little way into the
-  // floor plate, and the building's front (its glass, cinematic/Entrances.jsx) stands on the plate edge.
-  const own = plates.filter((p) => p.floor === o.floor && p.x1 > o.x0 && p.x0 < o.x1 && p.y1 > o.y0 && p.y0 < o.y1);
-  let { x0, x1, y0, y1 } = o;
-  if (own.length) {
-    if (back === 'N') y1 = Math.min(y1, ...own.map((p) => p.y0)) - 0.12;
-    if (back === 'S') y0 = Math.max(y0, ...own.map((p) => p.y1)) + 0.12;
-    if (back === 'E') x1 = Math.min(x1, ...own.map((p) => p.x0)) - 0.12;
-    if (back === 'W') x0 = Math.max(x0, ...own.map((p) => p.x1)) + 0.12;
-  }
+  const { x0, x1, y0, y1, back, pillars: spots } = forecourt(o);
   const w = Math.max(0.2, x1 - x0), d = Math.max(0.2, y1 - y0);
   const PH = Math.min(H - 0.4, STOREY_H * 2);
   const tex = useMemo(() => {
@@ -252,14 +240,7 @@ function MainPortico({ o, H, mats }) {
   useEffect(() => () => { tex.c.dispose(); tex.g.dispose(); }, [tex]);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const horizBack = back === 'N' || back === 'S';
-  const frontY = back === 'N' ? y0 : y1, frontX = back === 'E' ? x0 : x1;
-  const pillars = [];
-  const n = Math.max(2, Math.round((horizBack ? w : d) / 2.6));
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) / n;
-    const px = horizBack ? x0 + t * w : frontX, py = horizBack ? frontY : y0 + t * d;
-    pillars.push(<mesh key={'p' + i} position={[px, py, PH / 2]} material={PORT.pillar} castShadow><boxGeometry args={[0.36, 0.36, PH]} /></mesh>);
-  }
+  const pillars = spots.map(([px, py], i) => <mesh key={'p' + i} position={[px, py, PH / 2]} material={PORT.pillar} castShadow><boxGeometry args={[0.36, 0.36, PH]} /></mesh>);
   return (
     <group raycast={() => null}>
       <mesh position={[cx, cy, 0.012]}><planeGeometry args={[w, d]} /><meshStandardMaterial map={tex.g} roughness={0.25} metalness={0.05} /></mesh>

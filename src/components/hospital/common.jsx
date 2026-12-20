@@ -24,11 +24,3 @@ export function roomSub(model, p) {
 }
 
 export const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/\p{Mn}/gu, '');
-export function searchRooms(model, q) {
-  const t = norm(q).trim();
-  const units = Object.values(model.unitsByFloor).flat().filter((u) => u.mapped && !u.hidden);
-  if (!t) return units;
-  const score = (u) => (norm(u.name).startsWith(t) ? 0 : norm(u.name).split(/\s+/).some((w) => w.startsWith(t)) ? 1 : 2);
-  return units.filter((u) => [u.name, u.store?.category?.name, u.store?.keywords, u.nameTa].some((x) => norm(x).includes(t)))
-    .sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-}

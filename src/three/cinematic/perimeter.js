@@ -7,7 +7,7 @@
 // glass either side, and, where a portico stands against the building, a glass front along it. Pure
 // functions: the indoor walls, the glass entrances, the outdoor shell and the camera all use the same
 // runs, doors and glass, so inside and outside always match.
-import { footprint, walkRects, walkwaySegments, anchorPlaces, outdoor, layoutVersion } from '../../data/floors.js';
+import { plates, footprint, walkRects, walkwaySegments, anchorPlaces, outdoor, layoutVersion } from '../../data/floors.js';
 
 const G = 0.12;            // plates closer than this count as joined (the admin's plates rarely meet exactly)
 const STEP = 0.2;          // sampling step along an edge
@@ -225,4 +225,26 @@ export function namedDoors(runs, floor) {
     if (best && (!named.has(best.key) || named.get(best.key).d > best.d)) named.set(best.key, { ...a, d: best.d });
   }
   return named;
+}
+
+// The covered forecourt of a main portico: its rectangle outside the building and where its pillars stand
+// (Exterior.jsx draws it; the camera keeps clear of the pillars).
+export function forecourt(o) {
+  // which edge touches the building (the back of the portico)
+  const onB = (x, y) => plates.some((p) => p.floor === o.floor && x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1);
+  const back = onB((o.x0 + o.x1) / 2, o.y1 + 0.3) ? 'N' : onB((o.x0 + o.x1) / 2, o.y0 - 0.3) ? 'S' : onB(o.x0 - 0.3, (o.y0 + o.y1) / 2) ? 'W' : 'E';
+  // Only the part outside the building is the forecourt: the admin's portico runs a little way into the
+  // floor plate, and the building's front (its glass, cinematic/Entrances.jsx) stands on the plate edge.
+  const own = plates.filter((p) => p.floor === o.floor && p.x1 > o.x0 && p.x0 < o.x1 && p.y1 > o.y0 && p.y0 < o.y1);
+  let { x0, x1, y0, y1 } = o;
+  if (own.length) {
+    if (back === 'N') y1 = Math.min(y1, ...own.map((p) => p.y0)) - 0.12;
+    if (back === 'S') y0 = Math.max(y0, ...own.map((p) => p.y1)) + 0.12;
+    if (back === 'E') x1 = Math.min(x1, ...own.map((p) => p.x0)) - 0.12;
+    if (back === 'W') x0 = Math.max(x0, ...own.map((p) => p.x1)) + 0.12;
+  }
+  const w = Math.max(0.2, x1 - x0), d = Math.max(0.2, y1 - y0), horiz = back === 'N' || back === 'S';
+  const n = Math.max(2, Math.round((horiz ? w : d) / 2.6));
+  const pillars = Array.from({ length: n }, (_, i) => { const t = (i + 0.5) / n; return horiz ? [x0 + t * w, back === 'N' ? y0 : y1] : [back === 'E' ? x0 : x1, y0 + t * d]; });
+  return { x0, x1, y0, y1, back, pillars };
 }

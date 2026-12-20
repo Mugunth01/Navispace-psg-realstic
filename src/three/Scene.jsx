@@ -17,20 +17,21 @@ import Exterior from './Exterior.jsx';
 import { kindOf } from '../components/hospital/EventsPanel.jsx';
 import { signTexture, tileTexture, floorText, asphaltTexture } from './textures.js';
 import PerfProbe from './realistic/PerfProbe.jsx';
-import { PERF, REALISTIC, FORCED_TIER, CINEMATIC } from './realistic/look.js';
+import { PERF, REALISTIC, CINEMATIC } from './realistic/look.js';
 import { HumanModel, WALK_CLIP_MPS } from './cinematic/Human.jsx';
 import Interior, { PerimeterWalls } from './cinematic/Interior.jsx';
 import { perimeter, namedDoors } from './cinematic/perimeter.js';
 import { GlassEntrances } from './cinematic/Entrances.jsx';
 import CineEnvironment, { CINE_SKY } from './cinematic/CineEnvironment.jsx';
-import { CEIL_H, wallSegments, clearAlong, pushOff, perimeterSegments } from './cinematic/walls.js';
+import { CEIL_H, clearAlong, boardZ } from './cinematic/walls.js';
+import { CINE, PITCH_MIN, PITCH_MAX, cameraWalls, followPose } from './cinematic/followCam.js';
 import MergeStatic from './realistic/MergeStatic.jsx';
 import RealisticEnvironment from './realistic/Environment.jsx';
-import TierGovernor from './realistic/TierGovernor.jsx';
+import SharpnessGovernor from './realistic/SharpnessGovernor.jsx';
 import Walkers from './realistic/Walkers.jsx';
 import Landmark from './realistic/Landmark.jsx';
 import DestBeam from './realistic/DestBeam.jsx';
-import { useTier, getTier } from './realistic/tier.js';
+import { useSharpness, useTier, getTier } from './realistic/tier.js';
 import { preloadModels, modelsSettled } from './realistic/models.js';
 if (REALISTIC && getTier() === 'high') preloadModels();
 import { floorWallSurface } from './realistic/surfaces.js';
@@ -72,20 +73,16 @@ const WALK_AHEAD = 3.0;
 const WALK_EYE = 0.4;                      // look ahead at about head height, not down at the floor
 const FP_FOV = 74;
 const FP_FOV_MIN = 40, FP_FOV_MAX = 100;
-const WALK_MIN_DIST = CINEMATIC ? 1.15 : 2, WALK_MAX_DIST = CINEMATIC ? 14 : 34;   // third-person zoom range while walking (never close enough to cut into the guide)
-// Follow-view height offset while walking (cinematic): + lowers the camera, - raises it. The low end keeps the
-// camera above the guide's shoulders, so he is never seen from below or through.
-const WALK_PITCH_MIN = -0.45, WALK_PITCH_MAX = CINEMATIC ? 0.2 : 0.45;
-// Cinematic third-person camera (game style): a few steps behind the guide, a little above his head and
-// off his right shoulder, looking just past him down the corridor. Walls push it in; ceilings hold it down.
-// Set high enough to look over his head down the corridor (the way ahead and the signs stay in view), still
-// well under the 3 m ceiling.
-const CINE = { dist: 1.5, distMobile: 1.7, camZ: 1.0, lookZ: 0.48, ahead: 0.7, shoulder: 0.16, fov: 54, fovPortrait: 70 };
-const cineFov = (size) => (size.width / Math.max(1, size.height) < 1 ? CINE.fovPortrait : CINE.fov);
-const cineState = { guideHidden: false };      // the camera is inside the guide's head: hide him for that moment
+const WALK_MIN_DIST = CINEMATIC ? CINE.min : 2, WALK_MAX_DIST = CINEMATIC ? CINE.max : 34;   // third-person zoom range while walking
+const WALK_PITCH_MIN = CINEMATIC ? PITCH_MIN : -0.45, WALK_PITCH_MAX = CINEMATIC ? PITCH_MAX : 0.45;
+// Cinematic third-person camera (game style): a few steps behind the guide, a little above his head and off his
+// right shoulder, looking just past him down the corridor (52-54 deg lens; wider on a portrait phone). Where it may
+// stand is decided in cinematic/followCam.js.
+const FOLLOW_FOV = 54, FOLLOW_FOV_PORTRAIT = 70;
+const cineFov = (size) => (size.width / Math.max(1, size.height) < 1 ? FOLLOW_FOV_PORTRAIT : FOLLOW_FOV);
 const LIFT_FOV = 66;                                   // wide-angle, like looking round a real lift car
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-function goalFor(cam, viewMode, size, isMobile, fov) {
+function goalFor(cam, viewMode, size, isMobile, fov, walls = null) {
   const top = viewMode === '2d';
   // Inside the lift cabin: just behind the guide, doors ahead. Drag to look around.
   if (!top && cam?.mode === 'lift') {
@@ -108,15 +105,10 @@ function goalFor(cam, viewMode, size, isMobile, fov) {
   }
   const walk = !top && cam?.mode === 'walk' && cam.point;
   if (walk && CINEMATIC && cam.pov !== 'first') {
-    const h = cam.heading ?? Math.PI / 2, dx = Math.cos(h), dy = Math.sin(h), rx = dy, ry = -dx, gz = cam.z || 0;
-    const d = isMobile ? CINE.distMobile : CINE.dist, [px, py] = cam.point;
-    return {
-      pos: [px - dx * d + rx * CINE.shoulder, py - dy * d + ry * CINE.shoulder, CINE.camZ + gz],
-      target: [px + dx * CINE.ahead + rx * CINE.shoulder * 0.5, py + dy * CINE.ahead + ry * CINE.shoulder * 0.5], tz: CINE.lookZ + gz, free: true,
-      // On a desktop lift the picture a little, so the guide walks in the middle of the view, clear of the radar,
-      // the objective and the walking card along the bottom (a phone's camera is further back and keeps him clear).
-      offset: isMobile ? 0 : -Math.round(size.height * 0.16),
-    };
+    const f = followPose({ walls, px: cam.point[0], py: cam.point[1], gz: cam.z || 0, yaw: cam.heading ?? Math.PI / 2, want: isMobile ? CINE.distMobile : CINE.dist, base: isMobile ? CINE.distMobile : CINE.dist });
+    // On a desktop lift the picture a little, so the guide walks in the middle of the view, clear of the radar,
+    // the objective and the walking card along the bottom (a phone's camera is further back and keeps him clear).
+    return { pos: [f.x, f.y, f.z], target: [f.tx, f.ty], tz: f.tz, free: true, offset: isMobile || cam.idle ? 0 : -Math.round(size.height * 0.16) };
   }
   if (walk) {
     const h = cam.heading ?? Math.PI / 2, dx = Math.cos(h), dy = Math.sin(h);
@@ -151,13 +143,14 @@ function applyOffset(camera, size, offset) {
 }
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null }) {
-  const { camera, controls, size, gl } = useThree();
+function CameraRig({ route, cam, viewMode, isMobile, apiRef, walls = null, floor = null }) {
+  const { camera, controls, size, gl, scene } = useThree();
   const cineDistRef = useRef(null);                     // cinematic: how far out the walls let the camera go (eased)
   const cineZRef = useRef(null);                        // cinematic: the camera's height, eased (ducking under a door head is never a jump)
-  const cineYawRef = useRef(0);                         // cinematic: swing to the side when boxed in
+  const cineTurnRef = useRef(0);                        // cinematic: 0 behind him at the normal distance .. 1 turned, close to him
+  const cineTouchRef = useRef({ on: false, last: -1e9 });   // cinematic: the visitor is turning the view, and when they last did
   const overRef = useRef(true);                         // cinematic: the camera is over a building (under its ceiling)
-  if (PERF && typeof window !== 'undefined') window.__navispaceCam = { camera, controls, cam };   // ?perf: inspect the camera from tests
+  if (PERF && typeof window !== 'undefined') window.__navispaceCam = { camera, controls, cam, scene, walls, followPose, floor, route, THREE };   // ?perf: inspect the camera from tests
   const anim = useRef(null), first = useRef(true);
   const flyRef = useRef(null);                         // the opening sweep, waiting for the loading screen to open
   const walkPointRef = useRef(null);
@@ -178,7 +171,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
   const settleRef = useRef(0);                          // last arrow step: the head turns back to the corridor
   const liftLock = useRef(false);                       // cabin view stays exactly framed until you drag
   const baseDist = CINEMATIC ? (isMobile ? CINE.distMobile : CINE.dist) : isMobile ? 5.6 : 4.2;
-  const goal = exitClear(goalFor(cam, viewMode, size, isMobile, FOV_Y_DEG), walls);
+  const goal = exitClear(goalFor(cam, viewMode, size, isMobile, FOV_Y_DEG, walls), walls);
   const isWalk = viewMode !== '2d' && cam?.mode === 'walk' && cam.point;
   const isFP = !!isWalk && cam.pov === 'first';
   // Overview/transit/arrival states animate to their framed target. Walking is
@@ -212,16 +205,6 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
   // still settling, so a pinch never snaps back or loses its last bit of motion.
   const captureWalkView = () => {
     if (cam?.heading == null || !cam?.point) return;
-    if (CINEMATIC) {
-      // invert the follow camera below: view direction, distance from the guide, height
-      walkOffsetRef.current = angleDiff(Math.atan2(controls.target.y - camera.position.y, controls.target.x - camera.position.x), headingRef.current);
-      const d = THREE.MathUtils.clamp(Math.hypot(camera.position.x - cam.point[0], camera.position.y - cam.point[1]), WALK_MIN_DIST, WALK_MAX_DIST);
-      walkDistRef.current = d;
-      walkPolarOffsetRef.current = THREE.MathUtils.clamp((CINE.camZ + Math.max(0, d - baseDist) * 0.42 + (cam.z || 0) - camera.position.z) / (Math.max(1, d) * 0.8), WALK_PITCH_MIN, WALK_PITCH_MAX);
-      walkPanRef.current = { x: 0, y: 0 };
-      cineDistRef.current = 1;
-      return;
-    }
     const dx = controls.target.x - camera.position.x;
     const dy = controls.target.y - camera.position.y;
     walkOffsetRef.current = angleDiff(Math.atan2(dy, dx), headingRef.current);
@@ -335,6 +318,35 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
     };
   }, [gl, controls]);
 
+  // Following the guide (cinematic): one finger or the left mouse button turns the view round him, the wheel
+  // zooms. The gesture only changes the wanted direction; cineFollow below decides where the camera may stand
+  // on every single frame, so it cannot be dragged into a room, a lift or a counter.
+  const follow3 = CINEMATIC && !!isWalk && !isFP;
+  useEffect(() => {
+    if (!follow3) return undefined;
+    const el = gl.domElement, touch = cineTouchRef.current;
+    let id = null, x = 0, y = 0;
+    const down = (e) => {
+      if (id != null || (e.pointerType === 'mouse' && e.button !== 0)) { if (e.pointerType !== 'mouse') id = -1; return; }   // a second finger: the two-finger gestures take over
+      id = e.pointerId; x = e.clientX; y = e.clientY; touch.on = true; touch.last = performance.now();
+    };
+    const move = (e) => {
+      if (e.pointerId !== id) return;
+      lookRef.current((e.clientX - x) * 0.0058, (e.clientY - y) * -0.0026);
+      x = e.clientX; y = e.clientY;
+    };
+    const up = () => { id = null; touch.on = false; touch.last = performance.now(); };
+    const wheel = (e) => { e.preventDefault(); zoomByRef.current(e.deltaY > 0 ? 1.08 : 0.92); };
+    el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('blur', up);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); window.removeEventListener('blur', up);
+      el.removeEventListener('wheel', wheel); touch.on = false;
+    };
+  }, [follow3, gl]);
+
   // First person: drag = look around (our own yaw/pitch, the eye stays put);
   // two fingers = pinch to zoom the field of view; wheel zooms on a desktop.
   useEffect(() => {
@@ -387,11 +399,24 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
     if (controls) { try { if (Array.isArray(controls._pointers)) controls._pointers.length = 0; if (controls._pointerPositions) for (const k of Object.keys(controls._pointerPositions)) delete controls._pointerPositions[k]; } catch { /* ignore */ } }
     const mode = cam?.mode;
     const prevMode = prevModeRef.current;
-    if (flyRef.current) { window.removeEventListener('navispace:splash-exit', flyRef.current); flyRef.current = null; }
+    // Opening fly-in: start high above the site, then sweep down to the framed view. While the loading
+    // screen is up, the sweep starts as it opens, so the two read as one move.
+    const flyIn = () => {
+      camera.position.set(SHELL.cx, SHELL.cy - 0.5, 150);     // straight above the middle of the site
+      controls.target.set(SHELL.cx, SHELL.cy, 0); controls.update();
+      if (typeof window !== 'undefined' && window.__navispaceSplashOpen) {
+        const start = () => { flyRef.current = null; go(goalRef.current, false, 2200); };
+        flyRef.current = start;
+        window.addEventListener('navispace:splash-exit', start, { once: true });
+      } else go(goalRef.current, false, 2200);
+    };
+    const pendingFly = flyRef.current;
+    if (pendingFly) { window.removeEventListener('navispace:splash-exit', pendingFly); flyRef.current = null; }
     if (isWalk) {
       // Entering walk mode: establish the view once. Do not re-frame on every
       // path sample, otherwise the user's look/rotation is lost.
-      const entering = !wasWalkRef.current || !walkPointRef.current || prevPovRef.current !== cam.pov;
+      const far = walkPointRef.current && Math.hypot(cam.point[0] - walkPointRef.current[0], cam.point[1] - walkPointRef.current[1]) > 2;   // put somewhere else (another start point)
+      const entering = !wasWalkRef.current || !walkPointRef.current || prevPovRef.current !== cam.pov || (CINEMATIC && far) || !!pendingFly;
       if (entering) {
         headingRef.current = cam.heading ?? 0;
         walkOffsetRef.current = 0; walkPolarOffsetRef.current = 0; walkPanRef.current = { x: 0, y: 0 }; walkDistRef.current = null; walkSettleRef.current = 0;
@@ -401,11 +426,13 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
           anim.current = null;
         } else {
           setFov(CINEMATIC ? cineFov(size) : FOV_Y_DEG);
-          cineDistRef.current = null;
-          go(goal, prevMode !== 'exit');          // after stepping out of a lift, swing round behind the guide
+          cineDistRef.current = null; cineZRef.current = null; cineTurnRef.current = 0;
+          if (CINEMATIC && (first.current || pendingFly) && controls) flyIn();
+          else go(goal, prevMode !== 'exit');          // after stepping out of a lift, swing round behind the guide
         }
         walkPointRef.current = [...cam.point];
       }
+      if (controls) first.current = false;
       if (isFP && cam.roam) {
         // A "jump" (entering street view, a shop's front view) resets how you are looking;
         // an arrow step just lets your head turn back to the corridor.
@@ -424,15 +451,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
       eyeRef.current = null; tickRef.current = null;
       setFov(mode === 'lift' ? LIFT_FOV : viewMode !== '2d' && cam?.fov ? cam.fov : FOV_Y_DEG);     // a view may ask for a wider lens
       if (first.current && mode === 'overview' && controls) {
-        // Opening fly-in: start high above the site, then sweep down to the framed view. While the loading
-        // screen is up, the sweep starts as it opens, so the two read as one move.
-        camera.position.set(SHELL.cx, SHELL.cy - 0.5, 150);     // straight above the middle of the site
-        controls.target.set(SHELL.cx, SHELL.cy, 0); controls.update();
-        if (typeof window !== 'undefined' && window.__navispaceSplashOpen) {
-          const start = () => { flyRef.current = null; go(goalRef.current, false, 2200); };
-          flyRef.current = start;
-          window.addEventListener('navispace:splash-exit', start, { once: true });
-        } else go(goal, false, 2200);
+        flyIn();
       } else go(goal, first.current || mode === 'lift' || prevMode === 'lift');
       if (controls) first.current = false;      // controls arrive a frame later: keep the fly-in for that run
     }
@@ -441,49 +460,28 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
     prevPovRef.current = cam?.pov;
   }, [key, controls]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Game-style follow: behind and above the guide, off his right shoulder. The line from the guide to the
-  // camera is tested against the floor's walls (room walls and the buildings' outer walls, glass included):
-  // the camera comes in at once when a wall is in the way and eases back out; through a doorway (a room
-  // door or an entrance's sliding doors) it ducks under the door head, eased; over a building it stays
-  // under the ceiling until you zoom right out (then it rises through and the ceiling hides).
+  // Game-style follow: behind and above the guide, off his right shoulder. followPose() keeps the camera on his side
+  // of every wall, door, lift, staircase and counter; turned away from straight behind, it comes in close to him,
+  // so it swings round him inside the corridor. While he walks it drifts back behind him a little after the last touch.
   const cineFollow = (delta) => {
-    const want = walkDistRef.current ?? baseDist, gz = cam.z || 0, [px, py] = cam.point;
-    // Boxed in (a narrow passage between rooms, a counter close behind him): swing round to the side with
-    // the most room instead of pressing into his back. Eased, and back behind him once there is space.
-    const h0 = headingRef.current + walkOffsetRef.current;
-    if (walls?.length) {
-      const room = (dyaw) => { const hh = h0 + dyaw; return clearAlong(walls, px, py, px - Math.cos(hh) * want, py - Math.sin(hh) * want).t * want; };
-      let best = 0, bestR = room(0);
-      if (bestR < 0.9) for (const a of [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) { const r = room(a); if (r > bestR + 0.25) { bestR = r; best = a; } }
-      cineYawRef.current += (best - cineYawRef.current) * (1 - Math.exp(-delta * 1.8));
-    }
-    const h = h0 + cineYawRef.current, dx = Math.cos(h), dy = Math.sin(h), rx = dy, ry = -dx;
-    if (Math.abs(camera.fov - cineFov(size)) > 0.01 && !walkManualRef.current) setFov(cineFov(size));
-    let z = CINE.camZ + Math.max(0, want - baseDist) * 0.42 - walkPolarOffsetRef.current * Math.max(1, want) * 0.8 + gz;
-    const cx = px - dx * want + rx * CINE.shoulder, cy = py - dy * want + ry * CINE.shoulder;
-    const hit = walls?.length ? clearAlong(walls, px, py, cx, cy) : { t: 1, door: false };
-    const prev = cineDistRef.current ?? hit.t;
-    const k = hit.t < prev ? hit.t : prev + (hit.t - prev) * (1 - Math.exp(-delta * 3.2));
-    cineDistRef.current = k;
-    const p = { x: px + (cx - px) * k, y: py + (cy - py) * k };
-    if (walls?.length) pushOff(walls, p, 0.13);
-    const close = Math.hypot(p.x - px, p.y - py);
-    if (close < 1.0) z = Math.max(z, THREE.MathUtils.lerp(z, CEIL_H - 0.16 + Math.min(0, gz), THREE.MathUtils.clamp((1.0 - close) / 0.6, 0, 1)));
-    overRef.current = floor ? !outsideNow(floor, p.x, p.y, !overRef.current) : true;
-    if (overRef.current) {
-      // Under this floor's ceiling, wherever the guide is: climbing a staircase he rises to the half
-      // landing (gz 0.56) and the camera must not follow him up through the ceiling (the rooms' upper
-      // walls and the ceiling would vanish and the outside show over the walls).
-      const free = THREE.MathUtils.smoothstep(want, 3.0, 3.6);
-      z = THREE.MathUtils.lerp(Math.min(z, CEIL_H - 0.1 + Math.min(0, gz)), z, free);
-    }
-    if (hit.head != null) z = Math.min(z, hit.head - 0.08 + gz);
-    const z0 = cineZRef.current;
-    const zz = z0 == null || Math.abs(z0 - z) > 2.5 ? z : z0 + (z - z0) * (1 - Math.exp(-delta * (z < z0 ? 10 : 4)));
-    cineZRef.current = zz;
-    camera.position.set(p.x, p.y, Math.max(zz, 0.3 + gz));
-    controls.target.set(px + dx * CINE.ahead + rx * CINE.shoulder * 0.5, py + dy * CINE.ahead + ry * CINE.shoulder * 0.5, CINE.lookZ + gz);
-    cineState.guideHidden = Math.hypot(p.x - px, p.y - py) < 0.3;
+    const [px, py] = cam.point, touch = cineTouchRef.current, now = performance.now(), free = now - touch.last;
+    if (cam.moving && !touch.on && free > 2500) walkOffsetRef.current *= Math.exp(-delta * 1.6);
+    const turned = THREE.MathUtils.clamp((Math.abs(walkOffsetRef.current) - 0.25) / 0.6, 0, 1);
+    const wantTurn = Math.max(turned, touch.on || free < 350 ? 1 : 0);
+    cineTurnRef.current += (wantTurn - cineTurnRef.current) * (1 - Math.exp(-delta * (wantTurn > cineTurnRef.current ? 9 : 2.5)));
+    const normal = walkDistRef.current ?? baseDist, want = THREE.MathUtils.lerp(normal, Math.min(normal, CINE.turn), cineTurnRef.current);
+    const yaw = headingRef.current + walkOffsetRef.current;
+    if (Math.abs(camera.fov - cineFov(size)) > 0.01) setFov(cineFov(size));
+    const f = followPose({ walls, px, py, gz: cam.z || 0, yaw, want, base: baseDist, pitch: walkPolarOffsetRef.current, indoors: overRef.current, keep: cineDistRef.current, rate: 1 - Math.exp(-delta * 3.2) });
+    cineDistRef.current = f.k;
+    overRef.current = floor ? !outsideNow(floor, f.x, f.y, !overRef.current) : true;
+    const z0 = cineZRef.current, jump = z0 == null || Math.abs(z0 - f.z) > 2.5;
+    let z = jump ? f.z : z0 + (f.z - z0) * (1 - Math.exp(-delta * (f.z < z0 ? 10 : 5)));
+    if (f.up > 0) z = Math.max(z, f.z);                 // rising over him is never late: the camera is already close
+    cineZRef.current = z;
+    camera.position.set(f.x, f.y, z);
+    controls.target.set(f.tx, f.ty, f.tz);
+    camera.lookAt(controls.target);
   };
 
   useFrame((state, delta) => {
@@ -549,6 +547,11 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
         camera.position.x += ddx; camera.position.y += ddy;
         controls.target.x += ddx; controls.target.y += ddy;
       }
+      if (CINEMATIC) {
+        cineFollow(delta);
+        walkPointRef.current = [...cam.point];
+        return;
+      }
       const steering = walkManualRef.current || performance.now() < walkSettleRef.current;
       if (steering) {
         controls.update();                                  // user gesture (or its damping tail) drives the camera
@@ -557,12 +560,6 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
         if (camera.position.z < floorZ) { camera.position.z = floorZ; controls.update(); }
         captureWalkView();
         walkPointRef.current = [...cam.point];
-        return;
-      }
-      if (CINEMATIC) {
-        cineFollow(delta);
-        walkPointRef.current = [...cam.point];
-        controls.update();
         return;
       }
       {
@@ -647,6 +644,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
     if (isWalk) {                                         // follow camera rebuilds itself from these offsets every frame
       walkOffsetRef.current = angleDiff(walkOffsetRef.current + dyaw, 0);
       walkPolarOffsetRef.current = THREE.MathUtils.clamp(walkPolarOffsetRef.current + dpitch, WALK_PITCH_MIN, WALK_PITCH_MAX);
+      if (dyaw) cineTouchRef.current.last = performance.now();
       return;
     }
     const off = camera.position.clone().sub(controls.target);
@@ -670,7 +668,7 @@ function CameraRig({ cam, viewMode, isMobile, apiRef, walls = null, floor = null
         go(goalRef.current, true);
         walkPointRef.current = [...cam.point];
         walkOffsetRef.current = 0; walkPolarOffsetRef.current = 0; walkPanRef.current = { x: 0, y: 0 }; walkDistRef.current = null; walkSettleRef.current = 0;
-        cineDistRef.current = null;
+        cineDistRef.current = null; cineZRef.current = null;
       } else {
         go(goalRef.current, false);
       }
@@ -1320,6 +1318,13 @@ function gateSpot(e, u) {
 // Entrance / exit: glass sliding doors in a slim dark frame on the building line, the name on a
 // lit sign over the doors and a mat. Exits are narrower with a green running-man
 // sign; the inside face says EXIT (or NO EXIT for an entry-only door).
+// A gate standing free of any wall, for the follow camera: its glass each side, and the sign over the way through.
+function gateWalls(e) {
+  const out = e.rot == null ? gateOutward(e) : [Math.sin((e.rot * Math.PI) / 180), -Math.cos((e.rot * Math.PI) / 180)];
+  const [x, y] = e.rot == null ? gateSpot(e, out) : [e.x, e.y], W = e.main || /main/i.test(e.name) ? 2.6 : e.exit ? 1.3 : 1.8;
+  const seg = (a, b, more) => ({ ax: x + out[1] * a, ay: y - out[0] * a, bx: x + out[1] * b, by: y - out[0] * b, len: Math.abs(b - a), ...more });
+  return [seg(-W / 2 - 0.05, -W * 0.22), seg(W * 0.22, W / 2 + 0.05), seg(-W * 0.22, W * 0.22, { door: true, pass: true, head: 1.0 })];
+}
 function EntranceGate({ e, onPick, eye = false, bare = false }) {
   // facing set in the admin (degrees, 0 = outside is down the admin plan) wins over the automatic one
   const out = useMemo(() => (e.rot == null ? gateOutward(e) : [Math.sin((e.rot * Math.PI) / 180), -Math.cos((e.rot * Math.PI) / 180)]), [e]);
@@ -1392,37 +1397,18 @@ function usePhotoTexture(url) {
   useEffect(() => () => tex?.dispose(), [tex]);
   return tex;
 }
-// A board hung high over the walking line (the founders' busts, about 1.7 m up). In the cinematic follow view,
-// as the guide walks under it or the camera comes up to it, it fades to a ghost and back: the guide never
-// walks through it in view, and the camera neither ducks under it nor cuts into it. Its place and height stay
-// as the admin set them.
-const _fwd = new THREE.Vector3();
+// A board hung high over the walking line (the founders' busts). In the cinematic look it hangs at least 2.9 m up
+// (boardZ), clear of the guide's head, and the camera passes underneath.
 function LedgeBoard({ p, tex, aspect, yaw, onClick, hp, label, pop }) {
-  const W = p.w, H = Math.min(W * aspect, 1.2), z0 = Math.max(0.6, p.elev || 0.95);
-  const mats = useMemo(() => {
-    const m = { wood: SHRINE_MAT.wood.clone(), brass: SHRINE_MAT.brass.clone(), photo: tex ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: '#d9dde3' }) };
-    for (const k in m) m[k].transparent = true;
-    return m;
-  }, [tex]);
-  useEffect(() => () => { for (const k in mats) mats[k].dispose(); }, [mats]);
-  const op = useRef(1);
-  useFrame(({ camera }) => {
-    const c = Math.cos(yaw), sn = Math.sin(yaw);
-    const away = (x, y) => { const dx = x - p.x, dy = y - p.y; return Math.hypot(Math.max(0, Math.abs(dx * c + dy * sn) - W / 2), -dx * sn + dy * c); };
-    camera.getWorldDirection(_fwd); _fwd.z = 0; _fwd.normalize();
-    // the camera, and the guide about 1.6 ahead of it
-    const d = Math.min(away(camera.position.x, camera.position.y), away(camera.position.x + _fwd.x * 1.6, camera.position.y + _fwd.y * 1.6));
-    const want = CINEMATIC && camera.position.z < z0 + H + 0.4 ? THREE.MathUtils.clamp((d - 0.45) / 1.0, 0.12, 1) : 1;
-    op.current += (want - op.current) * 0.18;
-    const o = op.current > 0.985 ? 1 : op.current;
-    for (const k in mats) { mats[k].opacity = o; mats[k].depthWrite = o === 1; }
-  });
+  const W = p.w, H = Math.min(W * aspect, 1.2), z0 = CINEMATIC ? boardZ(p) : Math.max(0.6, p.elev || 0.95);
+  const photo = useMemo(() => (tex ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: '#d9dde3' })), [tex]);
+  useEffect(() => () => photo.dispose(), [photo]);
   return (
     <group position={[p.x, p.y, 0]} rotation={[0, 0, yaw]} onClick={onClick} {...hp}>
-      <mesh position={[0, -0.03, z0 + H / 2]} material={mats.wood} castShadow><boxGeometry args={[W + 0.2, 0.05, H + 0.16]} /></mesh>
-      <mesh position={[0, 0.0, z0 + H / 2]} rotation={[-Math.PI / 2, 0, Math.PI]} material={mats.photo}><planeGeometry args={[W, H]} /></mesh>
-      <mesh position={[0, 0.06, z0 - 0.02]} material={mats.wood}><boxGeometry args={[W + 0.3, 0.16, 0.04]} /></mesh>
-      <mesh position={[0, 0.14, z0 - 0.02]} material={mats.brass}><boxGeometry args={[W + 0.3, 0.01, 0.045]} /></mesh>
+      <mesh position={[0, -0.03, z0 + H / 2]} material={SHRINE_MAT.wood} castShadow><boxGeometry args={[W + 0.2, 0.05, H + 0.16]} /></mesh>
+      <mesh position={[0, 0.0, z0 + H / 2]} rotation={[-Math.PI / 2, 0, Math.PI]} material={photo}><planeGeometry args={[W, H]} /></mesh>
+      <mesh position={[0, 0.06, z0 - 0.02]} material={SHRINE_MAT.wood}><boxGeometry args={[W + 0.3, 0.16, 0.04]} /></mesh>
+      <mesh position={[0, 0.14, z0 - 0.02]} material={SHRINE_MAT.brass}><boxGeometry args={[W + 0.3, 0.01, 0.045]} /></mesh>
       {label}
       {pop}
     </group>
@@ -1484,7 +1470,7 @@ function PhotoPoint({ p, fp }) {
   if (p.style === 'ledge') {
     // Mounted high on the wall (e.g. the founders' busts above the corridor opening): dark wood
     // panel, the photo, a gold ledge under it. elev = height of the ledge above the floor.
-    const H = Math.min(p.w * aspect, 1.2), z0 = Math.max(0.6, p.elev || 0.95);
+    const H = Math.min(p.w * aspect, 1.2), z0 = CINEMATIC ? boardZ(p) : Math.max(0.6, p.elev || 0.95);
     const label = !fp && hov && p.title && <Html center zIndexRange={[3, 1]} position={[0, 0.1, z0 + H + 0.3]} style={tag('#6d3fbf')}>{p.title}</Html>;
     return <LedgeBoard p={p} tex={tex} aspect={aspect} yaw={yaw} onClick={toggle} hp={hp} label={label} pop={pop} />;
   }
@@ -1611,12 +1597,12 @@ function StartPin({ x, y, label }) {
 }
 // Where this floor's walk ends when it isn't the destination (a lift or
 // escalator): a small dark marker and chip, no pin.
-function TransferMarker({ x, y, label, at }) {
-  const common = { depthTest: false, depthWrite: false, transparent: true };
+function TransferMarker({ x, y, label, at, small = false }) {        // small: at eye level it lies on the floor, behind the guide's legs
+  const common = { depthTest: small, depthWrite: false, transparent: true };
   return (
-    <group position={[x, y, 0.2]}>
+    <group position={[x, y, small ? 0.03 : 0.2]}>
       <mesh renderOrder={ROUTE_ORDER + 4}><circleGeometry args={[0.29, 32]} /><meshBasicMaterial color="#ffffff" {...common} /></mesh>
-      <mesh renderOrder={ROUTE_ORDER + 5}><circleGeometry args={[0.2, 32]} /><meshBasicMaterial color="#0e9f4f" {...common} /></mesh>
+      <mesh position={[0, 0, 0.004]} renderOrder={ROUTE_ORDER + 5}><circleGeometry args={[0.2, 32]} /><meshBasicMaterial color="#0e9f4f" {...common} /></mesh>
       {label && <Html center position={at ? [at[0] - x, at[1] - y, 2.3 - 0.2] : [0, 0, 1.2]} zIndexRange={[4, 2]} style={{ ...chip('#0e1a2e'), border: '1px solid #0e9f4f' }}>{label}</Html>}
     </group>
   );
@@ -1966,7 +1952,6 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
   const rig = usePandaRig();
   const [stepping, setStepping] = useState(false);     // cinematic: drives the human's Walk / Idle blend
   const steppingRef = useRef(false);
-  const body = useRef();
   const phaseStart = useRef(performance.now());
   const [labelOn, setLabelOn] = useState(true);
   const labelRef = useRef(true);
@@ -1992,7 +1977,6 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       // A life-size person standing on the floor (feet at the model's origin); from the top view, 4x.
       group.current.position.set(px, py, 0.014 + (phase === 'walk' ? pose?.z || 0 : 0));
       group.current.scale.setScalar(big ? 4 : 1);
-      if (body.current) body.current.visible = !cineState.guideHidden;
       if (steppingRef.current !== walking) { steppingRef.current = walking; setStepping(walking); }
     } else {
       group.current.position.set(px, py, 0.12 + (phase === 'walk' ? pose?.z || 0 : 0));   // up a ramp / a flight of stairs
@@ -2004,7 +1988,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
   return (
     <group ref={group} visible={visible} renderOrder={ROUTE_ORDER + 20}>
       {CINEMATIC
-        ? <group ref={body}><HumanModel moving={stepping} pace={(WALK_SPEED_MPS * speed) / WALK_CLIP_MPS} /></group>
+        ? <HumanModel moving={stepping} pace={Math.min(2, (WALK_SPEED_MPS * speed) / WALK_CLIP_MPS)} />
         : <PandaModel rig={rig} />}
       <Html center position={[0, 0, CINEMATIC ? 0.95 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
@@ -2217,8 +2201,8 @@ function PandaScrub({ pose, path, onScrub }) {
 
 const Scene = forwardRef(function Scene({
   floor, storesList, parking, route, destId, onPick, onPickSlot, onLift, onCore, activeCore,
-  highlightType, viewMode, cam, theme = 'dark', destLabel, destAt, startLabel,
-  isMobile = false, offerIds, selectedId, youAreHere, youLabel, pin, events, colourMode = 'neutral', selectedSlotId, savedSlotId, walkPose, guidePhase = 'walk', stepGuidePose = null, navigating = false, arrived = false,
+  highlightType, viewMode, cam, destLabel, destAt, startLabel,
+  isMobile = false, offerIds, selectedId, youAreHere, youLabel, pin, events, selectedSlotId, savedSlotId, walkPose, guidePhase = 'walk', stepGuidePose = null, navigating = false, arrived = false,
   liftTrip = null, liftExit = null, guideMoving = false, guideSpeed = 1, hunt = null, outdoor = false, hospitalName = '',
   scrubPath = null, onScrub = null,
 }, ref) {
@@ -2236,27 +2220,20 @@ const Scene = forwardRef(function Scene({
     const h = cam.heading ?? 0;
     return segHitsRect([px, py], [px + Math.cos(h) * 18, py + Math.sin(h) * 18], r, 0.6);
   };                       // street / front view: no props between the eye and the shopfronts
-  const pal = PALETTE[theme] || PALETTE.dark;
-  // The game camera's walls: the rooms' walls and both faces of the buildings' outer walls (glass included,
-  // the sliding doors are the way through). The same set whichever side the camera is on, so nothing
-  // switches as it passes through an entrance.
-  // Photo boards hung over a walking line (the founders' busts in the entrance hall) are passed under
-  // like a door head: the camera ducks below the board and the board stays in view.
-  const camWalls = useMemo(() => {
-    if (!CINEMATIC) return null;
-    const runs = perimeter(floor, route);
-    // (a photo board hung over the walking line is not in this list: it fades as the camera reaches it)
-    return [...wallSegments(storesList || [], floor), ...perimeterSegments(runs, -0.08), ...perimeterSegments(runs, 0.06)];
-  }, [storesList, floor, route]);
+  const pal = PALETTE.dark;
   // Entrances that are a glass door in the outer wall: their gate is only the tap target (the door, its
   // name and EXIT sign are the glass entrance's).
   const doorEntrances = useMemo(() => (CINEMATIC ? new Set([...namedDoors(perimeter(floor, route), floor).values()].map((p) => p.id)) : null), [floor, route]);
+  // Everything the game camera must stay clear of on this floor (cinematic/followCam.js). The same set whichever
+  // side of an entrance the camera is on, so nothing switches as it passes through.
+  const camWalls = useMemo(() => (CINEMATIC ? [...cameraWalls(storesList, floor, route), ...entrances.filter((e) => e.floor === floor && !doorEntrances.has(e.id)).flatMap(gateWalls)] : null), [storesList, floor, route, doorEntrances]);
   const tier = useTier();
   const hi = REALISTIC && tier === 'high';
   const [late, setLate] = useState(false);
   const grounds = entrances.some((e) => e.floor === floor);
   useEffect(() => () => { document.body.style.cursor = 'auto'; }, [floor]);
-  const dpr = isMobile ? Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) : [1.5, 2];   // never below 1.5x: sharper edges and text on 1x screens
+  // 1.5x to 2x: sharper edges and text on 1x screens; less only on a device that can't keep up (SharpnessGovernor)
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) * useSharpness();
   const top = viewMode === '2d';
   const inCabin = cam?.mode === 'lift' && !top;
   const atExit = cam?.mode === 'exit' && !top;
@@ -2276,21 +2253,21 @@ const Scene = forwardRef(function Scene({
   const inOverview = cam?.mode === 'overview' && !top;
   // Restrooms carry no floating icon (it cluttered the top / standard views); search still highlights them.
   const guidePose = cam?.mode === 'walk' || cam?.mode === 'exit' ? walkPose : cam?.mode === 'transit' ? stepGuidePose : (stepGuidePose || walkPose);
-  const guideShown = !!(navigating && !arrived && !fp && !inCabin && (!top || cam?.mode === 'exit')
+  const guideShown = !!((navigating || cam?.idle) && (CINEMATIC || !arrived) && !fp && !inCabin && (!top || cam?.mode === 'exit')
     && (((cam?.mode === 'walk' || cam?.mode === 'exit' || inOverview) && guidePose?.point) || (cam?.mode === 'transit' && stepGuidePose)));
   return (
     <Canvas flat={!REALISTIC} shadows={CINEMATIC && hi ? 'percentage' : false} dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[CINEMATIC ? CINE_SKY.horizon : outdoor ? '#a9c4dc' : pal.bg]} />
-      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} eye={eyeLevel} floor={floor} />
+      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} eye={eyeLevel} floor={floor} plan={top} />
         : REALISTIC ? <RealisticEnvironment outdoor={outdoor} low={tier !== 'high'} /> : (<>
         <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
         {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
         <directionalLight position={[-12, -16, 40]} intensity={pal.sun} />
       </>)}
-      <CameraRig cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls} floor={CINEMATIC ? floor : null} />
+      <CameraRig route={route} cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls} floor={CINEMATIC ? floor : null} />
       {PERF && <PerfProbe tier={REALISTIC ? tier : 'standard'} />}
       <ReadySignal />
-      {REALISTIC && !FORCED_TIER && <TierGovernor />}
+      {REALISTIC && <SharpnessGovernor />}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
@@ -2328,7 +2305,7 @@ const Scene = forwardRef(function Scene({
       <MergeStatic enabled={REALISTIC}><Fixtures floor={floor} kinds={walking && !CINEMATIC ? ['wall'] : ['wall', 'balcony']} /></MergeStatic>{/* the gallery overhead would block the old high follow view; the cinematic camera walks under it */}
       {CINEMATIC && <Interior floor={floor} stores={storesList} />}
       {CINEMATIC && <PerimeterWalls floor={floor} route={route} />}
-      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} theme={theme} late={late} noPick={outdoor} />
+      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} late={late} noPick={outdoor} />
       <MergeStatic enabled={REALISTIC}><LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} /></MergeStatic>
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>
@@ -2370,12 +2347,12 @@ const Scene = forwardRef(function Scene({
       {route && startLabel && !walking && <StartPin x={route[0][0]} y={route[0][1]} label={startLabel} />}
       {route && (destId
         ? <DestPin x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} small={walking} />
-        : <TransferMarker x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} at={destAt} />)}
+        : <TransferMarker x={route.at(-1)[0]} y={route.at(-1)[1]} label={destLabel} at={destAt} small={CINEMATIC && walking} />)}
 
       <MapControls makeDefault enabled={!fp} enableDamping dampingFactor={0.12} screenSpacePanning={false} {...orbit}
-        enablePan={!inCabin && !(CINEMATIC && walking)}
+        enablePan={!inCabin && !(CINEMATIC && walking)} enableRotate={!(CINEMATIC && walking)} enableZoom={!(CINEMATIC && walking)}
         minAzimuthAngle={-Infinity} maxAzimuthAngle={Infinity}
-        minPolarAngle={inCabin ? 1.05 : 0.02} maxPolarAngle={inCabin ? 1.75 : CINEMATIC && walking ? 1.38 : 1.45}
+        minPolarAngle={inCabin ? 1.05 : 0.02} maxPolarAngle={inCabin ? 1.75 : 1.45}
         minDistance={inCabin ? 1.0 : atExit ? 2 : walking ? WALK_MIN_DIST : 6} maxDistance={inCabin ? 1.6 : walking ? WALK_MAX_DIST : 220} zoomToCursor={!inCabin && !walking} />
     </Canvas>
   );

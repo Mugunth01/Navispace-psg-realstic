@@ -35,8 +35,7 @@
 .mMapArea{flex:1; min-height:0; position:relative; overflow:hidden; background:var(--ink)}
 .mMapArea{touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overscroll-behavior:contain}
 .mMapArea canvas{display:block; touch-action:none} /* no page zoom / scroll fighting the map's pinch + drag, even when a finger lands on a label */
-.mPanel,.mSearchOverlay,.mSearchResults,.mSheet,.pubSheet,.mStepList{touch-action:pan-y}
-.mSearchInputWrap input,.parkField input{user-select:text; -webkit-user-select:text}
+.mPanel,.ppList,.mSheet,.pubSheet,.mStepList{touch-action:pan-y}
 
 /* ---------- Floating search card + full-screen search (item 8) ---------- */
 .mSearchCard{
@@ -46,18 +45,6 @@
   padding:0 14px; box-shadow:var(--shadow); color:var(--muted); font-size:14px; text-align:left;
 }
 .mSearchIcon{font-size:16px}
-.mSearchOverlay{position:fixed; inset:0; z-index:30; background:var(--panel); display:flex; flex-direction:column;
-  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
-.mSearchBar{flex:none; display:flex; align-items:center; gap:6px; padding:6px 8px; border-bottom:1px solid var(--line)}
-.mSearchResults{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch}
-.mSearchHint{padding:18px 16px; color:var(--muted); font-size:13px}
-.mSearchRow{width:100%; min-height:56px; display:flex; align-items:center; gap:12px; padding:8px 16px; border:0; border-bottom:1px solid var(--line); background:transparent; text-align:left; color:var(--text)}
-.mSearchRow:active{background:var(--panel2)}
-.mSearchRowIcon{width:34px; height:34px; flex:none; border-radius:9px; background:var(--panel2); display:grid; place-items:center; font-size:16px}
-.mSearchRowMain{display:flex; flex-direction:column; min-width:0}
-.mSearchRowMain b{font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-.mSearchRowMain small{font-size:12px; color:var(--muted)}
-.mSearchRowFacility .mSearchRowIcon{background:var(--on); color:var(--onText)}
 
 /* ---------- Floating map controls (item 15) ---------- */
 .mMapControls{position:absolute; right:12px; top:10px; z-index:8; display:flex; flex-direction:column; gap:10px; align-items:center}
@@ -151,8 +138,6 @@
 
 /* ---------- Route sheet (compact, collapsible) ---------- */
 .mRouteSheet{padding:0 14px 12px}
-.mSheetHandleBtn{display:block; width:100%; border:0; background:transparent; padding:6px 0 4px}
-.mSheetHandleBtn .mSheetHandle{margin:0 auto}
 .mRouteSheet .mSheetTitle{margin-bottom:10px}
 .mSheetTitleText{flex:1; min-width:0}
 .mSheetTitleText b{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -174,18 +159,12 @@
 .mStoreSheet{padding-top:14px}
 .mEditBanner{position:absolute; left:50%; transform:translateX(-50%); bottom:10px; z-index:3; background:#f59f00; color:#1b1300; font-weight:800; font-size:12px; border-radius:16px; padding:7px 12px; white-space:nowrap}
 .mMenuItem{width:100%; min-height:40px; border:1px solid var(--line); background:var(--panel2); color:var(--text); border-radius:10px; font-weight:700; font-size:13px; text-align:left; padding:0 10px}
-.mSearchTitle{font-weight:800; font-size:15px}
-.mSearchInputWrap{padding:10px 12px; border-bottom:1px solid var(--line)}
-.mSearchInputWrap input{width:100%; min-height:46px; background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:0 14px; color:var(--text); outline:none; font-size:15px}
-.mSearchInputWrap input:focus{border-color:var(--blue)}
-.mSearchSection{padding:12px 16px 6px; font-size:11px; font-weight:800; letter-spacing:.5px; color:var(--muted); text-transform:uppercase}
 
 /* ---------- Segmented control (Lift / Escalator) ---------- */
 .mSeg{display:flex; background:var(--ink); border:1px solid var(--line); border-radius:12px; padding:3px; gap:3px}
 .mSeg button{flex:1; min-height:40px; display:flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:9px; background:transparent; color:var(--muted); font-weight:600; font-size:14px}
 .mSeg button.on{background:var(--raise); color:#fff}
 .mSheetIcon{color:var(--blue2)}
-.mSearchRowIcon{color:var(--blue2)}
 .mNavArrow{color:var(--blue2); flex:none}
 
 
@@ -231,10 +210,6 @@
 .qaFire svg{color:#2fbf71}
 .qaCar{flex:1.5 1 0;background:var(--blue);border-color:var(--blue);color:#fff}
 .qaCar svg{color:#fff}
-.mQuickBlock{border-bottom:1px solid var(--line);padding-bottom:4px}
-.mQuickRow .mSearchRowMain b{font-size:14.5px}
-.mQuickCar{background:var(--on)}
-.mQuickCar .mSearchRowIcon{background:var(--blue);color:#fff}
 .mParkingSheet{padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 
 .mShell:not(.navigating) .mMapControls.belowCard{top:128px}
@@ -248,27 +223,43 @@
 .mRouteField{min-height:40px;padding:2px 8px}
 .mRouteText b{font-size:13.5px}
 .mRouteText small{font-size:9.5px}
-.mPickFilters{padding:6px 0 4px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
-.mChipRow{display:flex;gap:6px;overflow-x:auto;padding:0 12px;scrollbar-width:none}
-.mChipRow::-webkit-scrollbar{display:none}
-.mChip{flex:none;height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:12.5px;font-weight:700;white-space:nowrap}
-.mChip.on{background:var(--blue);border-color:var(--blue);color:#fff}
 
-/* v6: mall-style header (same as the Brookefields app): logo + name row, then a full-width start / destination card */
-.mHeaderBox{flex:none; position:relative; z-index:12; background:var(--panel); border-bottom:1px solid var(--line); padding-bottom:10px}
-.mHeaderBox .mHeader{min-height:56px; padding:6px 6px 6px 14px; gap:12px; border-bottom:0; background:transparent}
-.mLogo{flex:none; width:40px; height:40px; border-radius:11px; display:grid; place-items:center; color:#fff; font-weight:800; font-size:18px;
-  background:linear-gradient(135deg,#3b82f6,#7c3aed); box-shadow:0 2px 8px rgba(59,130,246,.35)}
-.mHeaderBox .mHeaderTitles b{font-size:17px; line-height:1.2}
-.mHeaderBox .mHeaderTitles small{font-size:12px; display:flex; align-items:center; gap:6px}
-.mRouteCard.inHeader{position:static; margin:0 10px; box-shadow:none; background:var(--panel2); border-radius:14px; padding:2px 6px 2px 4px}
-.mRouteCard.inHeader .mRouteField{min-height:46px; padding:4px 12px}
-.mRouteCard.inHeader .mRouteText b{font-size:15.5px}
-.mRouteCard.inHeader .mRouteDivider{margin:0 10px 0 38px}
+/* header: the hospital's logo, its name and the menu in one slim row, then the start / destination box */
+.mHeaderBox{flex:none; position:relative; z-index:12; background:var(--panel); border-bottom:1px solid var(--line); padding-bottom:6px}
+.mHeader{min-height:44px; padding:3px 6px 3px 10px; gap:10px}
+.mHeaderBox .mHeader{border-bottom:0; background:transparent}
+.mHeader .psgLogo img{height:34px}
+.mHeader .mIconBtn{min-width:40px; min-height:38px}
+.mHeaderBox .mHeaderTitles b{font-size:15px; line-height:1.15}
+.mHeaderBox .mHeaderTitles small{font-size:11px; display:flex; align-items:center; gap:6px}
+.mRouteCard.inHeader{position:static; margin:0 8px; box-shadow:none; background:var(--panel2); border-radius:12px; padding:0 4px 0 2px}
+.mRouteCard.inHeader .mRouteField{min-height:38px; padding:2px 10px}
+.mRouteCard.inHeader .mRouteText b{font-size:14.5px}
+.mRouteCard.inHeader .mRouteDivider{margin:0 10px 0 36px}
 .mRouteCard.inHeader .mSwapBtn{background:transparent; color:var(--muted)}
 /* floor + view drop-downs: top right of the map, under the header */
 .mShell .mFloorTitle, .mShell .mFloorTitle.high{left:auto; right:10px; top:12px}
 .mShell .mFloorTitle .floorBar{align-items:flex-end}
-/* bottom tabs: three equal tabs edge to edge, no empty column */
-.mShell .mTabs{grid-template-columns:repeat(3,1fr)}
-.mShell .mTabs button{min-height:52px}
+/* bottom tabs: two equal tabs, one slim row */
+.mShell .mTabs{grid-template-columns:repeat(2,1fr)}
+.mShell .mTabs button{min-height:42px;flex-direction:row;gap:7px;font-size:13px}
+
+/* route box: hide / show and close, top right */
+.cardTools{display:inline-flex;gap:4px;flex:none;margin:-4px -6px -2px 6px}
+.cardTools button{width:36px;height:32px;display:grid;place-items:center;border:0;border-radius:9px;background:var(--panel2);color:var(--text)}
+.cardTools button:active{background:var(--raise)}
+.mRouteSheet{padding:10px 12px 12px}
+.mRouteSheet .cardTools{position:absolute;right:16px;top:12px;z-index:1}
+.mRouteSheet .mSheetTitle{margin-bottom:0;display:grid;grid-template-columns:auto 1fr;gap:8px 10px}
+.mRouteSheet .mSheetTitleText{padding-right:84px}
+.mRouteSheet .mStartBtn{grid-column:1 / -1;min-height:42px;display:flex;align-items:center;justify-content:center;gap:9px}
+.mStartBtn i{font-style:normal;min-width:24px;height:24px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.22);font-size:14px}
+.mRouteSheet .mAdviseNote{margin:10px 0 0}
+.mNavCard .mNavActions:empty{display:none}
+.mNavCard .mNavActions{grid-template-columns:1fr}
+.mNavCard.mini{padding:8px 12px}
+.mNavCard.mini .mNavTop{margin:0}
+.mNavMini{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600}
+.mNavMini b{font-size:18px;font-weight:800}
+.mNavMini span{color:var(--muted)}
+.mNavCard .mNavProgress{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
