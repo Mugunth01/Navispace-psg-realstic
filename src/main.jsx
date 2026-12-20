@@ -8,6 +8,7 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import './style.css';
 import './cinematic.css';
 import { CINEMATIC } from './three/realistic/look.js';
+import { splashStage, closeSplash } from './splash.js';
 
 if (CINEMATIC) document.body.classList.add('cine');      // the game-style HUD (cinematic.css)
 
@@ -17,10 +18,13 @@ const root = createRoot(document.getElementById('root'));
 const fontReady = document.fonts?.load ? document.fonts.load("600 13px 'Inter Variable'").catch(() => {}) : Promise.resolve();
 // The app code downloads in parallel with the data; nothing in it reads the
 // layout until it renders, so the order of evaluation does not matter.
-Promise.all([boot(), import('./App.jsx'), Promise.race([fontReady, new Promise((r) => setTimeout(r, 1200))])])
-  .then(([, { default: App }]) => root.render(<App />))
+splashStage(null, 0.2);
+const data = boot().then((b) => { splashStage('Building the 3D hospital', 0.55); return b; });
+Promise.all([data, import('./App.jsx'), Promise.race([fontReady, new Promise((r) => setTimeout(r, 1200))])])
+  .then(([, { default: App }]) => { root.render(<App />); splashStage(null, 0.8); })   // the map closes the loading screen when it is on screen
   .catch((e) => {
     console.error(e);
+    closeSplash({ failed: true });
     document.getElementById('root').innerHTML = '<p style="padding:24px;font-family:sans-serif">Could not load the hospital map. Please refresh.</p>';
   });
 

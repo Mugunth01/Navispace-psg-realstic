@@ -189,3 +189,17 @@ Checked: 32/32 tests (new: balcony sides, staff-room doors, billing counter room
 `npm run build`; screenshots desktop and phone (`shots/room-doors`, High tier); offline test 11/11;
 `?look=standard` and `?look=realistic` still render; the Pages build served under its folder loads with no failed
 requests. Not tested on a real phone.
+
+## Update, 20 Dec (morning): loading screen, indoor/outdoor switch, phone gestures, walking camera
+
+| Asked for | Done |
+|---|---|
+| A loading animation with our logo and PSG's, only until the map opens | `index.html` draws it before any script loads: a route draws itself through a small floor plan to a destination pin, under the NaviSpace mark and name and "PSG Hospitals, Coimbatore", with the real loading stage and a thin progress line. `src/splash.js` closes it when the 3D map is on screen (`ReadySignal` in Scene: a few frames drawn and, on High, the model files in; never later than 9 s after the map starts, 20 s overall), after at least 1.3 s. It closes as a circle into the pin while the opening camera sweep comes down onto the campus. Reduced motion: no drawing, a plain fade. `?perf` and `?nosplash` skip it (all the test scripts use `?perf`). The PSG side is the name in type: the hospital's official logo file is needed to put the logo itself there (see the comment in `index.html`). |
+| An outdoor option when indoors | An Indoor / Outdoor switch at the bottom centre of the map while browsing, on a phone and a desktop (it replaces the "Indoor map" button). |
+| The phone's outdoor view not clear, in the middle | The phone frames the campus in the middle of the map (the old top inset pushed it down), a little more from above (46°) and with a wider lens (44°), so all three blocks are in view. |
+| Easy turning and moving on a phone | Two fingers: a twist turns from about 7° and the map then follows the fingers one to one; a pinch zooms; the map moves with the fingers while pinching or turning; both fingers sliding sideways move the map; sliding up or down still tilts. One finger still moves the map. Turn left, turn right and reset buttons on the phone. Tested with touch events: a 20° twist turned the map 20°, a pinch out zoomed from 216 to 123, a 90 px two-finger slide moved it 11 units. |
+| No overlaps while walking; the camera not going close to the guide | The camera stays at least 1.15 units (about 3 m) behind the guide and above his shoulders, and cannot be dragged round to look from below. When walls push it in, it rises and looks down over him instead of pressing into his back. On a desktop the picture is lifted a little and the walking card sits right of centre, so the guide walks in the middle, clear of the card, the radar and the objective. The founders' board hung over the entrance-hall walking line (about 1.7 m up, lower than the guide's head) fades as he walks under it, instead of the camera ducking under it. |
+
+Checked: 32/32 tests; both builds; screenshots desktop and phone (`shots/loading-gestures`, High tier); offline test 11/11;
+`?look=standard` and `?look=realistic` still render; the loading screen filmed frame by frame on a desktop and a phone.
+Not tested on a real phone (touch was tested with synthetic events in a desktop browser).

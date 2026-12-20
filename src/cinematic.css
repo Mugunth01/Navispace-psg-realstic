@@ -50,6 +50,9 @@ body.cine .mBarPlay, body.cine .mBarIcon{font-size:16px;letter-spacing:.04em;tex
 body.cine .mNavCard .mPrimaryBtn, body.cine .arrival .route{background:var(--cine-sunset);box-shadow:0 6px 18px rgba(255,45,149,.35);font-family:var(--cine-font);font-size:19px;letter-spacing:.06em;text-transform:uppercase;color:#fff;border:0}
 body.cine .mNavCard .mGhostBtn{font-family:var(--cine-font);font-size:17px;letter-spacing:.06em;text-transform:uppercase}
 body.cine .deskNavHead{background:var(--panel)!important;border:1px solid var(--line)}
+/* the walking card sits to the right of centre, like a game's mission panel, so it never covers the guide walking
+   in the middle of the view (the radar and the objective are on the left) */
+body.cine .deskNav{left:auto;right:66px;transform:none}
 body.cine .deskNavTo{font-size:17px;letter-spacing:.02em}
 
 /* arrival: a big condensed title, like the end of a mission */

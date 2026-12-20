@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RotateCcw, RotateCw, Crosshair } from 'lucide-react';
 import MobileHeader from './MobileHeader.jsx';
 import MobileSearch from './MobileSearch.jsx';
 import MobileRouteSheet from './MobileRouteSheet.jsx';
@@ -37,6 +38,14 @@ export default function MobileShell(props) {
       <div className="mMapArea">
         {scene}
         {onMap && <div className={'mFloorTitle' + (tab === 'map' && !navigating ? '' : ' high')}>{floorTitle}</div>}
+        {tab === 'map' && !navigating && !sheet && !destPlace && !roaming && props.ioSwitch}
+        {tab === 'map' && !navigating && !sheet && !roaming && (
+          <div className="mapCtl mMapCtl" role="group" aria-label="Turn the map">
+            <button type="button" onClick={() => sceneRef?.current?.look(-Math.PI / 8, 0)} aria-label="Turn left"><RotateCcw size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={() => sceneRef?.current?.look(Math.PI / 8, 0)} aria-label="Turn right"><RotateCw size={18} aria-hidden="true" /></button>
+            <button type="button" onClick={() => sceneRef?.current?.recenter()} aria-label="Reset view"><Crosshair size={18} aria-hidden="true" /></button>
+          </div>
+        )}
         {props.qrNote}
         {tab === 'map' && roamBar}
 

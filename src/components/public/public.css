@@ -326,5 +326,16 @@ html .arrival.mobile{width:auto;bottom:auto}
 .mSpeed output{min-width:38px;text-align:center;font:700 13px Inter,system-ui,sans-serif;color:var(--text)}
 /* desktop map controls: zoom, turn, reset (bottom-right of the map) */
 .mapCtl{position:absolute;right:14px;bottom:18px;z-index:6;display:flex;flex-direction:column;gap:6px}
+/* indoor / outdoor switch: bottom centre of the map while browsing */
+.ioSwitch{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;gap:3px;padding:4px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--shadow)}
+.ioSwitch button{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 16px;border:0;border-radius:10px;background:transparent;color:var(--muted,#8c9ab3);font:700 14px/1 Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.ioSwitch button.on{background:#2f80ff;color:#fff}
+.ioSwitch button:focus-visible{outline:2px solid #2f80ff;outline-offset:2px}
+body.cine .ioSwitch{background:rgba(12,15,21,.82);border-color:rgba(255,255,255,.12)}
+body.cine .ioSwitch button{font-family:'Barlow Condensed','Inter Variable',system-ui,sans-serif;font-size:17px;letter-spacing:.02em;color:#c5ccd8}
+body.cine .ioSwitch button.on{background:linear-gradient(90deg,#ff8a3d 0%,#ff2d95 55%,#8b5cf6 100%);color:#fff}
+/* a phone: turn and reset the map with buttons too (bottom right, above the switch line) */
+.mMapCtl{right:10px;bottom:72px}
+.mMapCtl button{width:42px;height:42px}
 .mapCtl button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--text);font:700 18px/1 Inter,system-ui,sans-serif;display:grid;place-items:center;box-shadow:var(--shadow);cursor:pointer}
 .mapCtl button:hover{border-color:#2f80ff}

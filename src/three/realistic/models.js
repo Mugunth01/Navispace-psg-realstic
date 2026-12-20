@@ -132,4 +132,6 @@ export function assetBox(list) {
 
 // Start fetching every group as soon as the realistic High tier is known, while the first frames render.
 // The cinematic look draws architecture, gardens, the public counters and the parked vehicles: no people to fetch.
+// Every model file asked for so far has loaded (or failed): the loading screen waits for this on the High tier.
+export const modelsSettled = () => Promise.allSettled([...groups.values()]);
 export function preloadModels() { for (const g of CINEMATIC ? ['props', 'kit', 'vehicles', 'landmarks'] : ['props', 'kit', 'people', 'landmarks', 'vehicles']) loadGroup(g); }

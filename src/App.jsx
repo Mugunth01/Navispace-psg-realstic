@@ -9,7 +9,7 @@ import TransportStep from './components/TransportStep.jsx';
 import MobileShell from './components/mobile/MobileShell.jsx';
 import MobileNavigationCard from './components/mobile/MobileNavigationCard.jsx';
 import RoamBar from './components/RoamBar.jsx';
-import FloorBar, { NavHeaderControls } from './components/FloorBar.jsx';
+import FloorBar, { NavHeaderControls, ViewSwitch } from './components/FloorBar.jsx';
 import RoomPage from './components/hospital/RoomPage.jsx';
 import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
@@ -571,12 +571,15 @@ function MallApp({ model }) {
       }
     }
     if (outdoorView) {
-      // Outside view: the whole campus from a low three-quarter angle, like the aerial photo.
-      return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * (isMobile ? 0.62 : 0.9), halfY: FLOOR_BOUNDS.halfY * 0.55 } };
+      // Outside view: the whole campus from a low three-quarter angle, like the aerial photo. On a phone the
+      // buildings sit in the middle of the map (nothing covers its top any more), seen a little more from above
+      // and with a wider lens, so the tall, narrow screen holds all three blocks.
+      if (isMobile) return { mode: 'overview', outdoor: true, inset: 0, polar: 46 * Math.PI / 180, fov: 44, fill: 0.8, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.26, halfX: FLOOR_BOUNDS.halfX * 0.62, halfY: FLOOR_BOUNDS.halfY * 0.5 } };
+      return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * 0.9, halfY: FLOOR_BOUNDS.halfY * 0.55 } };
     }
     return { mode: 'overview', focus };
   }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, pov, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, dest, isMobile]);
-  const cam = useMemo(() => ({ ...camState, inset }), [camState, inset]);
+  const cam = useMemo(() => ({ inset, ...camState }), [camState, inset]);      // a view's own inset (the phone's outdoor view: none) wins
 
   // Where you are: FROM, or while navigating, the start of the current step.
   const youAreHere = useMemo(() => {
@@ -750,8 +753,10 @@ function MallApp({ model }) {
   const floorBar = (
     <FloorBar floor={floor} setFloor={freeNavigateFloor} navigating={navigating}
       viewValue={viewValue} viewOptions={viewOptions} onView={(v) => { setOutdoorOn(false); pickView(v); }}
-      outdoor={outdoorView} onIndoor={() => setOutdoorOn(false)} />
+      outdoor={outdoorView} />
   );
+  // Indoor / outdoor while browsing (not with a route on screen: the route is always shown inside).
+  const ioSwitch = !navigating && !roam && !dest && !hunt ? <ViewSwitch outdoor={outdoorView} onChange={setOutdoorOn} /> : null;
   const navHeaderCtl = navigating ? (
     <NavHeaderControls floor={floor} destFloor={d?.floor} viewValue={viewValue} viewOptions={viewOptions} onView={pickView} />
   ) : null;
@@ -777,7 +782,7 @@ function MallApp({ model }) {
       <>
       <MobileShell
         {...shared}
-        scene={sceneElement} sceneRef={sceneRef} floorTitle={floorBar} navHeaderCtl={navHeaderCtl}
+        scene={sceneElement} sceneRef={sceneRef} floorTitle={floorBar} navHeaderCtl={navHeaderCtl} ioSwitch={ioSwitch}
         theme={theme} setTheme={setTheme} viewMode={viewMode} setViewMode={setViewModeSafe}
         roaming={!!roam || !!hunt} roamBar={roamBar || huntHud} hunting={!!hunt}
         colourMode={colourMode} setColourMode={setColourMode}
@@ -800,6 +805,7 @@ function MallApp({ model }) {
         <div className="map">
           {shared.qrNote}
           {floorBar}
+          {ioSwitch}
           {navHeaderCtl && <div className="deskNavHead"><span className="deskNavTo">Navigating to <b>{d?.name}</b></span>{navHeaderCtl}</div>}
           {!roam && !navigating && !outdoorOn && <div className="legend">
             <span className="lg lift">Lift</span><span className="lg stairs">Stairs</span>
