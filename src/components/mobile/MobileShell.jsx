@@ -34,7 +34,7 @@ export default function MobileShell(props) {
       <div className="mMapArea">
         {scene}
         {onMap && <div className={'mFloorTitle' + (tab === 'map' && !navigating ? '' : ' high')}>{floorTitle}</div>}
-        {tab === 'map' && !sheet && !roaming && !arrival && !props.inLift && viewMode !== '2d' && <AngleControl sceneRef={sceneRef} className="mMapCtl" />}
+        {tab === 'map' && !sheet && !roaming && !arrival && !navigating && !props.inLift && viewMode !== '2d' && <AngleControl sceneRef={sceneRef} className="mMapCtl" />}
         {props.qrNote}
         {tab === 'map' && roamBar}
 

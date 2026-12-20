@@ -732,7 +732,7 @@ function MallApp({ model }) {
       youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
       walkProgress={walkProgress} walkPose={standing ? idlePose : walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
-      scrubPath={!CINEMATIC && navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
+      scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
       liftTrip={step?.type === 'lift' ? { from: step.from, to: rideTo || step.to, floors: step.floors } : null}
       hunt={hunt && huntBoard && floor === huntBoard.floor ? huntBoard : null}
       pin={navigating && arrived && d && floor === d.floor ? { x: d.x, y: d.y, label: d.name } : null}
@@ -842,7 +842,7 @@ function MallApp({ model }) {
             <span className="lg lift">Lift</span><span className="lg stairs">Stairs</span>
           </div>}
           {sceneElement}
-          {!roam && !arrival && viewMode !== '2d' && cam.mode !== 'lift' && <AngleControl sceneRef={sceneRef} />}
+          {!roam && !arrival && !navigating && viewMode !== '2d' && cam.mode !== 'lift' && <AngleControl sceneRef={sceneRef} />}
           {roamBar}
           {huntHud}
           {!navigating && transport && floor === step.from && <div className="liftPanel">{transport}</div>}

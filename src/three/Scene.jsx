@@ -743,7 +743,7 @@ function wallPieces(floor) {
 
 // Realistic look: one shared marble floor for plates, the slab and the corridors (corridors a shade brighter).
 let floorMatR = null, walkMatR = null;
-const realFloorMat = () => floorMatR || (floorMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
+const realFloorMat = () => floorMatR || (floorMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2, plainShade: 0.84 }));
 const realWalkMat = () => walkMatR || (walkMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
 export { realFloorMat };
 
@@ -2235,6 +2235,7 @@ const Scene = forwardRef(function Scene({
   // 1.5x to 2x: sharper edges and text on 1x screens; less only on a device that can't keep up (SharpnessGovernor)
   const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) * useSharpness();
   const top = viewMode === '2d';
+  const planTop = CINEMATIC && top && !outdoor;   // indoor top view: a flat, light plan (the campus top view stays full 3D)
   const inCabin = cam?.mode === 'lift' && !top;
   const atExit = cam?.mode === 'exit' && !top;
   const fp = cam?.mode === 'walk' && cam.pov === 'first' && !top;
@@ -2258,7 +2259,7 @@ const Scene = forwardRef(function Scene({
   return (
     <Canvas flat={!REALISTIC} shadows={CINEMATIC && hi ? 'percentage' : false} dpr={dpr} camera={{ position: [0, -30, 24], fov: FOV_Y_DEG, up: UP, near: 0.3, far: 450 }} gl={{ antialias: true }}>
       <color attach="background" args={[CINEMATIC ? CINE_SKY.horizon : outdoor ? '#a9c4dc' : pal.bg]} />
-      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} eye={eyeLevel} floor={floor} plan={top} />
+      {CINEMATIC ? <CineEnvironment outdoor={outdoor} low={tier !== 'high'} mobile={isMobile} eye={eyeLevel} floor={floor} plan={planTop} />
         : REALISTIC ? <RealisticEnvironment outdoor={outdoor} low={tier !== 'high'} /> : (<>
         <hemisphereLight args={['#ffffff', '#c3ccd8', pal.hemi]} />
         {/* No shadow maps: over a campus this size they showed as jagged dark wedges and flicker. */}
@@ -2273,7 +2274,7 @@ const Scene = forwardRef(function Scene({
       <PanLimit disabled={inCabin} />
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       <MergeStatic enabled={REALISTIC}>
-      {late && grounds && <Outdoor floor={floor} />}
+      {late && grounds && <Outdoor floor={floor} plain={planTop} />}
       {late && grounds && <Fixtures floor={floor} kinds={['arch']} />}
       {!CINEMATIC && outdoor && late && <Exterior floor={FLOORS[0]?.[0] || floor} hospitalName={hospitalName} route={null} />}
       </MergeStatic>
@@ -2305,7 +2306,7 @@ const Scene = forwardRef(function Scene({
       <MergeStatic enabled={REALISTIC}><Fixtures floor={floor} kinds={walking && !CINEMATIC ? ['wall'] : ['wall', 'balcony']} /></MergeStatic>{/* the gallery overhead would block the old high follow view; the cinematic camera walks under it */}
       {CINEMATIC && <Interior floor={floor} stores={storesList} />}
       {CINEMATIC && <PerimeterWalls floor={floor} route={route} />}
-      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} late={late} noPick={outdoor} />
+      <HospitalRooms stores={storesList} destId={destId} selectedId={selectedId} onPick={onPick} late={late} noPick={outdoor} plan={planTop} />
       <MergeStatic enabled={REALISTIC}><LiftBanks floor={floor} activeCore={activeCore} highlight={highlightType === 'lift'} onClick={onLift} /></MergeStatic>
       {escHere && escalators.map((e) => (
         <group key={e.id} visible={!escInTheWay(e)}><Escalator e={e} highlight={highlightType === 'escalator'} active={activeCore === e.id} onClick={(id) => onCore?.('escalator', id)} /></group>

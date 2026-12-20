@@ -64,17 +64,37 @@ export function toBundle(db, source) {
   };
 }
 
+// With a saved copy: one small request (the map's version and the current events, short timeout). Same version:
+// the saved copy opens with fresh events, nothing else downloads. 'new': the hospital published a newer map.
+// null: the check could not be made in time (weak or no signal).
+async function sameVersion(snap, timeoutMs = 1500) {
+  if (!URL_ || !KEY || !snap?.version) return null;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const get = (t, q) => fetch(`${URL_}/rest/v1/${t}?${q}`, { headers: { apikey: KEY }, signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error(`${t}: ${r.status}`); return r.json(); });
+  try {
+    const now = new Date().toISOString();
+    const [settings, events] = await Promise.all([
+      get('nav_settings', 'select=updated_at'),
+      get('nav_events', `select=*&active=eq.true&ends_at=gt.${encodeURIComponent(now)}&order=starts_at`),
+    ]);
+    return settings[0]?.updated_at === snap.version ? { ...snap.data, events } : 'new';
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
 let bundle = null;
 // Load once, install the geometry, keep the bundle for App.
 export async function boot() {
   let db, source = 'live';
-  // Online first (visitors always get the latest map), with the phone's saved copy as the offline fallback.
+  // Cache first: the phone's saved copy opens the map unless the hospital published a newer one (checked with one
+  // small request on every open, i.e. each refresh or QR scan). A new map downloads once and is saved; offline,
+  // or when the check can't be made, the saved copy opens.
   const snap = import.meta.env.MODE === 'test' ? null : await loadSnapshot();
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   try {
     if (offline && snap) throw new Error('offline');
-    db = await fetchLive(snap ? 3500 : 6000);       // with a saved copy, don't keep a visitor waiting on a weak signal
-    saveSnapshot(db);
+    const check = snap && import.meta.env.VITE_DATA_MODE !== 'demo' ? await sameVersion(snap) : 'new';
+    if (check === null) throw new Error('no answer in time');
+    if (check === 'new') { db = await fetchLive(); saveSnapshot(db); } else db = check;
   } catch (e) {
     if (snap?.data && import.meta.env.VITE_DATA_MODE !== 'demo') {
       db = snap.data; source = 'offline'; OFFLINE_COPY = { version: snap.version, savedAt: snap.savedAt };

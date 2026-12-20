@@ -14,6 +14,6 @@ says what the realistic build added and what is still open. On the `cinematic-ga
 - `?look=standard` must keep working (the old look), and on `cinematic-game` so must `?look=realistic` (the realistic
   look); `?perf` shows FPS and draw calls; the app always runs on the High tier, `?tier=low|plan` forces a lighter one for tests.
 - The follow camera is placed only by `src/three/cinematic/followCam.js`: add anything tall and new to `cameraWalls()`.
-- The guide character (`public/models/hero.glb`) is not a Sculta model: it is built by `tools/character/make_hero.py`
+- The guide character (`public/models/navi.glb`) is not a Sculta model: it is built by `tools/character/make_navi.py`
   (Blender `bpy` + MakeHuman CC0 data), see docs/05.
 - Say plainly what you could not test (real phones above all).

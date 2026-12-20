@@ -584,7 +584,8 @@ function Furniture({ rooms, floor, only = null, people = true }) {
   return <instancedMesh frustumCulled={false} key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
 }
 
-export default function HospitalRooms({ stores, destId, selectedId, onPick, late = true, noPick = false }) {
+// plan: the indoor top view of the cinematic look, a flat plan: the light box furniture instead of the models.
+export default function HospitalRooms({ stores, destId, selectedId, onPick, late = true, noPick = false, plan = false }) {
   const tier = useTier();
   const wallColor = '#f4f1ea';
   const built = useMemo(() => buildRooms(stores, wallColor), [stores, wallColor]);
@@ -621,7 +622,7 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, late
       {late && (CINEMATIC
         // cinematic look: the public counters and seating only (reception desk, counters, billing, pharmacy, waiting
         // and dining halls), never anyone sitting at them
-        ? (tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} />)
+        ? (tier === 'high' && !plan ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} only={CINE_FURN} people={false} />)
         : (REALISTIC && tier === 'high' ? <RealFurniture rooms={built.rooms} floor={stores[0]?.floor} /> : <Furniture rooms={built.rooms} floor={stores[0]?.floor} />))}
       <mesh geometry={built.pick} material={mats.pick} raycast={noPick ? noRay : THREE.Mesh.prototype.raycast}
         onClick={(e) => { const d = roomAt(e); if (d) { e.stopPropagation(); onPick(d.id); } }}

@@ -23,12 +23,12 @@ const tables = {
   nav_walkways: seed.walkways, nav_start_points: seed.start_points, nav_outdoor: seed.outdoor, nav_events: [], nav_photo_points: seed.photo_points,
   nav_blocks: seed.blocks, nav_categories: [],
 };
-let apiHits = 0;
+let apiHits = 0; const apiTables = [];
 const api = createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'apikey, content-type');
   if (req.method === 'OPTIONS') { res.end(); return; }
   const t = (req.url.match(/^\/rest\/v1\/([a-z_]+)/) || [])[1];
-  apiHits++;
+  apiHits++; apiTables.push(t);
   res.setHeader('Content-Type', 'application/json');
   res.end(JSON.stringify(tables[t] || []));
 });
@@ -68,7 +68,19 @@ check('app shell, models and textures in the cache', cached.n > 20 && cached.glb
 await page.screenshot({ path: join(OUT, '1-online.png') });
 await ctx.close();                                     // full browser restart
 
-// 2) Everything off: app server and data API stopped, browser offline
+// 2) Online again, map unchanged: it opens from the saved copy after one small version check (no full download)
+apiTables.length = 0;
+ctx = await launch();
+page = ctx.pages()[0] || await ctx.newPage();
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForSelector('canvas', { timeout: 30000 });
+await page.waitForTimeout(6000);
+const asked = [...new Set(apiTables)].sort().join(', ');
+check('reopen online with the same map: only the version check is downloaded', asked === 'nav_events, nav_settings', asked);
+check('reopen online with the same map: no offline note', !(await page.locator('.offPill').count()));
+await ctx.close();
+
+// 3) Everything off: app server and data API stopped, browser offline
 app.kill(); await new Promise((r) => api.close(r));
 const hitsBefore = apiHits;
 ctx = await launch();

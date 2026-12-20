@@ -71,7 +71,7 @@ function curvedRoad(b, pts, width, arrows) {
 
 // ---- Floor plates -----------------------------------------------------------
 let plateMatR = null;
-const realFloorMat = () => plateMatR || (plateMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
+const realFloorMat = () => plateMatR || (plateMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2, plainShade: 0.84 }));
 export function Plates({ floor, pal }) {
   const { top, side } = useMemo(() => {
     const t = buf(), s = buf(), edge = C(pal.slabEdge);
@@ -352,7 +352,7 @@ function Instances({ items, geometry, material, at }) {
 }
 const arrowAt = (a) => [a[0], a[1], -0.03, a[2], 1];
 
-export function Outdoor({ floor }) {
+export function Outdoor({ floor, plain = false }) {
   const tier = useTier();
   const real = REALISTIC && tier === 'high';
   const o = useMemo(() => buildOutdoor(floor, false, real), [floor, real]);
@@ -362,7 +362,7 @@ export function Outdoor({ floor }) {
       <mesh geometry={o.ground} material={MAT.ground} receiveShadow raycast={noRay} renderOrder={-4} />
       <mesh geometry={o.roofs} material={MAT.roof} raycast={noRay} renderOrder={4} />
       <Instances items={o.arrows} geometry={ARROW} material={MAT.arrow} at={arrowAt} />
-      {real && <OutdoorModels floor={floor} vehicles={o.vehicles} />}
+      {real && <group visible={!plain}><OutdoorModels floor={floor} vehicles={o.vehicles} /></group>}{/* the top view is a clean plan: no trees, lamps or cars */}
       {o.labels.map((l, i) => (
         <mesh key={i} position={[l.x, l.y, l.z ?? -0.025]} rotation={[0, 0, l.rot]} raycast={noRay}>
           <planeGeometry args={[l.w, l.d]} />

@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { PLAIN } from '../realistic/surfaces.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, SMAAEffect, Effect,
@@ -29,7 +30,7 @@ export const CINE_SKY = { zenith: '#2c5ea6', mid: '#86a8d4', horizon: '#ffc79b',
 const SUN_DIR = new THREE.Vector3(-0.8, -0.35, 0.42).normalize();   // low in the west-south-west, ~26 deg up
 const TOP_DIR = new THREE.Vector3(0.18, 0.1, 1).normalize();        // indoors: from the ceiling
 const OUT = { col: new THREE.Color('#ffc287'), int: 3.6, sky: new THREE.Color('#9db9e4'), gnd: new THREE.Color('#5c4f40'), hemi: 0.5, env: 0.32 };
-const PLAN = { dir: new THREE.Vector3(-0.35, -0.28, 1).normalize(), col: new THREE.Color('#fff4e4'), int: 2.5, sky: new THREE.Color('#ffffff'), gnd: new THREE.Color('#b9b2a6'), hemi: 0.75, env: 0.06 };   // the top view: high, neutral light, short shadows and no glare on the polished floor
+const PLAN = { dir: new THREE.Vector3(-0.2, -0.3, 1).normalize(), col: new THREE.Color('#ffffff'), int: 1.15, sky: new THREE.Color('#ffffff'), gnd: new THREE.Color('#ffffff'), hemi: 1.75, env: 0 };   // the top view: flat, even light like a printed plan (no shadows, no post-processing)
 const WHITE = new THREE.Color('#ffffff');
 const IN = { col: new THREE.Color('#fff1de'), int: 1.5, sky: new THREE.Color('#fff6ea'), gnd: new THREE.Color('#b3a690'), hemi: 1.25, env: 0.8 };
 
@@ -146,6 +147,11 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     }
     return () => { if (scene.environment === env) scene.environment = null; env?.dispose(); pmrem?.dispose(); };
   }, [gl, scene, low]);
+  useEffect(() => {                                  // the top view is a clean plan: plain surfaces, true colours
+    PLAIN.value = plan ? 1 : 0;
+    gl.toneMapping = plan ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    return () => { PLAIN.value = 0; };
+  }, [gl, plan]);
   useEffect(() => {
     gl.shadowMap.enabled = !low;
     gl.shadowMap.type = THREE.PCFShadowMap;           // three r186 filters PCF softly (PCFSoft was folded into it)
@@ -199,10 +205,10 @@ export default function CineEnvironment({ outdoor = false, low = false, mobile =
     <>
       <SkyDome />
       <hemisphereLight ref={hemi} args={[OUT.sky, OUT.gnd, OUT.hemi]} />
-      <directionalLight ref={sun} intensity={OUT.int} color={OUT.col} castShadow={!low}
+      <directionalLight ref={sun} intensity={OUT.int} color={OUT.col} castShadow={!low && !plan}
         shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-bias={-0.0004} shadow-normalBias={0.025} />
-      {!low && <ShadowFlags />}
-      {!low && <Post mobile={mobile} />}
+      {!low && !plan && <ShadowFlags />}
+      {!low && !plan && <Post mobile={mobile} />}
     </>
   );
 }

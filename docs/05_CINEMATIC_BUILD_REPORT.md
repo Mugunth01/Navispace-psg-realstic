@@ -96,12 +96,12 @@ The normal build still loads `.glb` files exactly as before. Checked under a str
 python3.13 -m venv ~/.venv-blender && ~/.venv-blender/bin/pip install bpy==5.3.1
 git clone --depth 1 https://github.com/makehumancommunity/mpfb2 ~/ext/mpfb2
 # build (about 5 minutes on 2 CPU cores, previews included), then compress and validate
-~/.venv-blender/bin/python -I tools/character/make_hero.py -- --data ~/ext/mpfb2/src/mpfb/data \
-  --out public/models/hero.glb --previews tools/character/previews --samples 16
-node tools/character/optimize.mjs public/models/hero.glb
+~/.venv-blender/bin/python -I tools/character/make_navi.py -- --data ~/ext/mpfb2/src/mpfb/data \
+  --out public/models/navi.glb --previews /tmp/navi --samples 12
+node tools/character/optimize.mjs public/models/navi.glb
 ```
 
-In `make_hero.py`: body shape is `TARGETS` (section 1), skin and clothing colours are `COL`, clothing thickness is `OFFSET`, and the walk and idle cycles are in the animation section (`ARM_DOWN` and the functions after it).
+The guide is now the cartoon hero Navi (see the update of 21 Dec, later). In `make_navi.py`: body shape is `TARGETS`, colours are `COL`, the suit pattern is `bake()`, the hair is `hairline()` / `thick()`, the glasses `LENS` / `gsurf()`, the collar and cape `M_` / `cape_body()`. Rig, Walk and Idle (with the cape's sway) are in `navi_anim.py`, run by `make_navi.py`.
 
 ## Update, 19 Dec evening: live map, indoor/outdoor by location, closed buildings
 
@@ -229,3 +229,20 @@ a scripted walk through the whole flow on a phone and a desktop size; a lift jou
 upstairs room; 11 offline checks; `?look=realistic` and `?look=standard`. **Not tested: real phones.** High only is the
 thing to watch there.
 
+
+## Update, 21 Dec later: cartoon hero, flat indoor top view, local copy first, new loading screen
+
+| Asked for | What was done |
+|---|---|
+| Use the cartoon hero for walking | `tools/character/make_navi.py` + `navi_anim.py` build Navi from the client's picture: white suit with navy panels and glowing lines, red shield with a white cross, belt with an N buckle, gauntlets, boots, headphones with glowing rings, a blue collar and cape. After the first review ("not fresh, hair bad"): smooth even skin, a clear smile, **sunglasses** ("coolers"), **short neat hair**, and the cape sewn under the collar so the back (what you see while walking) is clean. 1.64 m, 41k triangles, 527 KB, Walk and Idle (the cape sways and keeps clear of the legs). The old man (`hero.glb`, `make_hero.py`) is removed. |
+| Top view like the previous build | Only the **indoor** top view: a flat plan (plain plates, white corridors, rooms in light department colours, names on the rooms), flat light, no shadows, no post-processing, no trees, lamps or cars, and the light box furniture. About 44k triangles instead of 107k. The campus (outdoor) top view stays full 3D. Switch: `PLAIN` in `realistic/surfaces.js`, set by `CineEnvironment` (`plan`); `planTop` in `Scene.jsx`. |
+| Run from the local copy, fast | Map data: the phone's saved copy opens after one small check (map version + current events, 1.5 s limit). Same version: nothing else downloads. New version: downloaded once and saved. No answer in time or offline: the saved copy. App files: the service worker copy; a new release is used from the next open (or at once with one reload if it arrives while the loading screen is up). The offline download is smaller (no other-alphabet fonts, no files used only by the old looks). |
+| No blurry 3D | The resolution governor no longer counts loading, shader compiling and the opening sweep, needs two slow 4-second windows in a row, and never goes below 0.75 of full sharpness (was 0.42). |
+| Drag the guide while walking | Turned back on in the cinematic look (`scrubPath` in `App.jsx`): press on him and drag along the route; a drag anywhere else still turns the camera. |
+| No + / − while walking | `AngleControl` hidden while a route is being walked (desktop and phone). |
+| Loading screen | TEFNO Tech seal and name on top, NaviSpace under it, "Loading hospital map" as text only; PSG Hospitals small at the bottom. Fades out when the map is on screen. Seal: `public/brand/tefno-seal.webp` (from the TEFNO website's logo). |
+
+Checked: 35 tests; 13 offline checks (new: reopening online with the same map downloads only the version check);
+dragging the guide forward and back with a mouse and with touch; desktop and phone screenshots of the walk, the
+indoor and outdoor top views and the loading screen; `?look=standard` and `?look=realistic`. **Not tested: real phones**
+(frame rate, sharpness, the hero's look on a small screen) and a real new map published from the admin.
