@@ -321,13 +321,13 @@ function MallApp({ model }) {
   }
   // Change between the top view and the follow view with a short fade: the camera never flies through walls.
   function cutTo(mode) { if (viewMode !== mode) setFadeKey((k) => k + 1); setViewMode(mode); }
-  // A route is picked: show it from above, indoors, for three seconds, then start walking in the follow view. The
+  // A route is picked: show it from above, indoors, for five seconds, then start walking in the follow view. The
   // seconds stop while the search or a room page is open, and start again for a changed start or destination.
   useEffect(() => {
     setCountdown(null);
     if (navigatingRef.current || !plan?.ok || plan.same) return undefined;
     exitRoam(); cutTo('2d');
-    const begin = () => setCountdown(3);
+    const begin = () => setCountdown(5);
     if (window.__navispaceSplashOpen) {              // opened from a link: after the loading screen
       window.addEventListener('navispace:splash-exit', begin, { once: true });
       return () => window.removeEventListener('navispace:splash-exit', begin);
