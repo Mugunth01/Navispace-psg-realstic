@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   lifts, escalators, stairs, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
   floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
-  outdoor as outdoorItems, outsideNow,
+  outdoor as outdoorItems, outsideNow, onIndoorRamp,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -1990,7 +1990,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       {CINEMATIC
         ? <HumanModel moving={stepping} pace={Math.min(2, (WALK_SPEED_MPS * speed) / WALK_CLIP_MPS)} />
         : <PandaModel rig={rig} />}
-      <Html center position={[0, 0, CINEMATIC ? 0.95 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
+      <Html center position={[0, 0, CINEMATIC ? 0.84 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
           ? <div className="followMe" role="status"><span>Follow me</span><i aria-hidden="true">›››</i></div>
           : <div className="guideTag">Navi</div>}
@@ -2226,13 +2226,14 @@ const Scene = forwardRef(function Scene({
   const doorEntrances = useMemo(() => (CINEMATIC ? new Set([...namedDoors(perimeter(floor, route), floor).values()].map((p) => p.id)) : null), [floor, route]);
   // Everything the game camera must stay clear of on this floor (cinematic/followCam.js). The same set whichever
   // side of an entrance the camera is on, so nothing switches as it passes through.
-  const camWalls = useMemo(() => (CINEMATIC ? [...cameraWalls(storesList, floor, route), ...entrances.filter((e) => e.floor === floor && !doorEntrances.has(e.id)).flatMap(gateWalls)] : null), [storesList, floor, route, doorEntrances]);
+  const camWalls = useMemo(() => (CINEMATIC ? [...cameraWalls(storesList, floor, route), ...entrances.filter((e) => e.floor === floor && !doorEntrances.has(e.id) && !onIndoorRamp(floor, e.x, e.y)).flatMap(gateWalls)] : null), [storesList, floor, route, doorEntrances]);
   const tier = useTier();
   const hi = REALISTIC && tier === 'high';
   const [late, setLate] = useState(false);
   const grounds = entrances.some((e) => e.floor === floor);
   useEffect(() => () => { document.body.style.cursor = 'auto'; }, [floor]);
-  // 1.5x to 2x: sharper edges and text on 1x screens; less only on a device that can't keep up (SharpnessGovernor)
+  // 1.5x to 2x: sharper edges and text on 1x screens; less only on a device that can't keep up (SharpnessGovernor,
+  // realistic look only: the game look always draws at full sharpness)
   const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) * useSharpness();
   const top = viewMode === '2d';
   const planTop = CINEMATIC && top && !outdoor;   // indoor top view: medium 3D (simple furniture, no trees or cars); the campus top view stays full 3D
@@ -2268,7 +2269,7 @@ const Scene = forwardRef(function Scene({
       <CameraRig route={route} cam={cam} viewMode={viewMode} isMobile={isMobile} apiRef={ref} walls={camWalls} floor={CINEMATIC ? floor : null} />
       {PERF && <PerfProbe tier={REALISTIC ? tier : 'standard'} />}
       <ReadySignal />
-      {REALISTIC && <SharpnessGovernor />}
+      {REALISTIC && !CINEMATIC && <SharpnessGovernor />}{/* the game look always draws at full sharpness */}
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
@@ -2324,7 +2325,7 @@ const Scene = forwardRef(function Scene({
       {/* Kept mounted on every floor and only hidden: unmounting a drei <Html>
           on a floor switch throws a React 19 removeChild error. */}
       {/* Entrances are shown by their gate and its sign only — no floating name chips. */}
-      <MergeStatic enabled={REALISTIC}>{entrances.filter((e) => e.floor === floor).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking && !CINEMATIC} bare={!!doorEntrances?.has(e.id)} />)}</MergeStatic>
+      <MergeStatic enabled={REALISTIC}>{entrances.filter((e) => e.floor === floor && !(CINEMATIC && onIndoorRamp(floor, e.x, e.y))).map((e, i) => <EntranceGate key={'gate' + i} e={e} onPick={onPick} eye={walking && !CINEMATIC} bare={!!doorEntrances?.has(e.id)} />)}</MergeStatic>
 
       {events?.length > 0 && <EventPins floor={floor} events={events} kinds={kindOf} onPick={onPick} hidden={navigating || outdoor} />}
       <YouAreHere point={fp || outdoor ? null : youAreHere} label={youLabel} />
@@ -2339,7 +2340,7 @@ const Scene = forwardRef(function Scene({
         exitFrom={liftExit?.core || null}
         big={top}
         visible={guideShown}
-        quiet={CINEMATIC ? cam?.mode === 'walk' : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}
+        quiet={CINEMATIC ? cam?.mode === 'walk' && !(guidePhase === 'walk' && guideMoving) : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}   // game look: only "Follow me" while he walks
       />
       {navigating && !arrived && liftExit?.point && liftExit.floor === floor && !top && <LiftExitDoors exit={liftExit} phase={guidePhase} />}
       {inCabin && <LiftCabin from={liftTrip?.from} to={liftTrip?.to} floors={liftTrip?.floors} phase={guidePhase} />}

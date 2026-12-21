@@ -257,3 +257,15 @@ indoor and outdoor top views and the loading screen; `?look=standard` and `?look
 
 Checked: 35 tests, builds, desktop and phone screenshots of the walk, the standing guide and the top view.
 **Not tested: real phones.**
+
+## Update, 21 Dec morning: sharper follow view, "Follow me", indoor ramp
+
+| Asked for | What was done |
+|---|---|
+| High-quality 3D in the follow view (walking and standing) | The game look always draws at full sharpness (`SharpnessGovernor` now runs only in `?look=realistic`); phones get real 4x multisample anti-aliasing like desktops (was SMAA only); floor textures use 16x anisotropic filtering (the GPU caps it). Costs frame rate on slow phones. |
+| "Follow me" above the panda, like Brookefields | The bubble shows above him while he walks a route (`quiet` in `Scene.jsx`); hidden while he stands. |
+| No icons in the Indoor / Outdoor switch | `HospitalMenu.jsx`: text only. |
+| The ramp is inside the building: ceiling, no gates or arches, just a ramp | A ramp that touches two floor plates (the A block ramp between the spine and the lab link) is added to the building's footprint (`plateJoins`, `ramp: true`, in `floors.js`): ceiling, walls, indoor light, no glass doors at its ends. The entrance gate standing on it ("Ramp Entrance") is not drawn (`onIndoorRamp`). Indoors the ramp has low handrails on posts instead of tall side rails, and no "RAMP" floor lettering. The two outdoor ramps are unchanged. Game look only. |
+
+Checked: 36 tests (new: the indoor ramp); 13 offline checks; desktop and phone screenshots of the ramp walk, the bubble
+and the menu; `?look=standard`. **Not tested: real phones** (the frame rate cost of full sharpness + anti-aliasing above all).

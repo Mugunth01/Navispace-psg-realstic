@@ -31,7 +31,7 @@ it('walls the outside of every building on the ground floor, leaving the walking
 });
 
 // Glass entrances (19 Dec, evening): every way in is a glass bay with sliding doors where people cross.
-import { onPlates, plateJoins, entrances } from '../data/floors.js';
+import { onPlates, plateJoins, entrances, onIndoorRamp } from '../data/floors.js';
 import { toBundle } from '../data/api/index.js';
 import { buildModel } from '../data/model.js';
 import { planJourney } from '../utils/journey.js';
@@ -41,13 +41,22 @@ import { perimeterSegments, clearAlong } from '../three/cinematic/walls.js';
 
 it('joins two wings where a room stands in the gap between their plates', () => {
   configureLayout(live);
-  expect(plateJoins.filter((j) => j.floor === 'G').length).toBe(3);
+  expect(plateJoins.filter((j) => j.floor === 'G' && !j.ramp).length).toBe(3);
   // Lift2 (west entrance) and the MRI power room were outside the plates; now they are inside a building
   const room = (code) => live.rooms.find((r) => r.code === code);
   for (const code of ['lift2-2', 'power-room-mri']) {
     const r = room(code); expect(r).toBeTruthy();
     expect(onPlates('G', r.x + r.w / 2, -r.z - r.d / 2)).toBe(true);
   }
+});
+
+it('counts the ramp between the spine and the lab link as inside the building (ceiling, walls, no gates)', () => {
+  configureLayout(live);
+  const ramps = plateJoins.filter((j) => j.ramp);
+  expect(ramps.length).toBe(1);                                     // the A block ramp, drawn twice (walkway + outdoor) = one
+  const e = live.start_points.find((p) => p.code === 'ramp-entrance');
+  expect(onIndoorRamp('G', e.x, -e.z)).toBe(true);                 // no entrance gate is drawn on it
+  expect(onPlates('G', 3, 19.5)).toBe(true);                        // the middle of the ramp is indoors
 });
 
 it('puts sliding doors where people cross, glass round them, and every named entrance on a door', () => {

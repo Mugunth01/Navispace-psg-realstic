@@ -59,6 +59,8 @@ export const plates = [];             // building floor plates: { floor, x0, x1,
 // plates of two wings stop short, but a room there means it is one building (cinematic look's walls,
 // shell, ceilings and indoor/outdoor test use them; the plates themselves stay as drawn).
 export const plateJoins = [];
+// An indoor ramp (see configureLayout) at this point: no entrance gate is drawn there.
+export const onIndoorRamp = (floor, x, y) => plateJoins.some((j) => j.ramp && j.floor === floor && x >= j.x0 && x <= j.x1 && y >= j.y0 && y <= j.y1);
 export const footprint = (floor) => [...plates.filter((p) => p.floor === floor), ...plateJoins.filter((p) => p.floor === floor)];
 export const photoPoints = [];        // admin photo points: { id, floor, title, x, y, rot (rad), w, style, image }
 export const outdoor = [];            // porticos, ramp, drive, lawns …: { floor, kind, name, x0, x1, y0, y1 }
@@ -320,6 +322,15 @@ export function configureLayout(db) {
         plateJoins.push({ floor: f, kind: 'plate', name: 'join', join: true, x0: g.x0 - 0.02, x1: g.x1 + 0.02, y0: g.y0 - 0.02, y1: g.y1 + 0.02 });
       }
     }
+  }
+  // A ramp that bridges two parts of a building (it touches two plates) is inside the building: it gets the
+  // ceiling, walls and indoor light, and no entrance gates at its ends (cinematic look).
+  const touch = (r, q) => r.x0 <= q.x1 + 0.15 && r.x1 >= q.x0 - 0.15 && r.y0 <= q.y1 + 0.15 && r.y1 >= q.y0 - 0.15;
+  for (const r of [...walkRects, ...outdoor].filter((w) => w.kind === 'ramp')) {
+    if (plates.filter((q) => q.floor === r.floor && touch(r, q)).length < 2) continue;
+    const j = plateJoins.find((q) => q.ramp && q.floor === r.floor && touch(r, q));           // drawn twice (walkway + outdoor): one ramp
+    if (j) Object.assign(j, { x0: Math.min(j.x0, r.x0 - 0.02), x1: Math.max(j.x1, r.x1 + 0.02), y0: Math.min(j.y0, r.y0 - 0.02), y1: Math.max(j.y1, r.y1 + 0.02) });
+    else plateJoins.push({ floor: r.floor, kind: 'plate', name: 'ramp', join: true, ramp: true, x0: r.x0 - 0.02, x1: r.x1 + 0.02, y0: r.y0 - 0.02, y1: r.y1 + 0.02 });
   }
   photoPoints.length = 0;
   for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: siteUrl(p.image_url || ''), elev: p.elev || 0 });

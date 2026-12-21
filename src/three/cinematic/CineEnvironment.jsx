@@ -10,7 +10,7 @@ import { useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, SMAAEffect, Effect,
+  EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, Effect,
 } from 'postprocessing';
 import { CEIL_H } from './walls.js';
 import { outsideNow } from '../../data/floors.js';
@@ -105,12 +105,11 @@ class GradeEffect extends Effect {
 function Post({ mobile }) {
   const { gl, scene, camera, size, viewport } = useThree();
   const composer = useMemo(() => {
-    const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: mobile ? 0 : 4 });
+    const c = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });   // real anti-aliasing on phones too
     c.addPass(new RenderPass(scene, camera));
     const bloom = new BloomEffect({ luminanceThreshold: 1.6, luminanceSmoothing: 0.35, intensity: 0.42, mipmapBlur: true, radius: 0.62 });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     const effects = [bloom, tone, new GradeEffect(), new VignetteEffect({ offset: 0.3, darkness: 0.52 })];
-    if (mobile) effects.push(new SMAAEffect());
     c.addPass(new EffectPass(camera, ...effects));
     return c;
   }, [gl, scene, camera, mobile]);

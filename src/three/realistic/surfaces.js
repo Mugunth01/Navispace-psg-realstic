@@ -11,7 +11,7 @@ export function tex(name, repeatWrap = true) {
   const t = loader.load(`${import.meta.env.BASE_URL}textures/${name}.webp`);
   if (repeatWrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;                 // floors seen at a low angle from the follow camera stay sharp (the GPU caps it)
   cache.set(name, t);
   return t;
 }

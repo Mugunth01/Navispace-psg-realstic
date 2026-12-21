@@ -7,11 +7,11 @@ import React, { useMemo, useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { REALISTIC } from './realistic/look.js';
+import { REALISTIC, CINEMATIC } from './realistic/look.js';
 import { groundSurface, floorWallSurface } from './realistic/surfaces.js';
 import { useTier } from './realistic/tier.js';
 import OutdoorModels from './realistic/OutdoorModels.jsx';
-import { plates, outdoor, BOUNDS, walkRects, smoothLine, blocks } from '../data/floors.js';
+import { plates, outdoor, BOUNDS, walkRects, smoothLine, blocks, onIndoorRamp } from '../data/floors.js';
 export { smoothLine };
 import { tileTexture, floorText } from './textures.js';
 
@@ -302,6 +302,20 @@ export function buildOutdoor(floor, outside = false, realVehicles = false) {
           else box(b, x0, y0 + d * t0, x1, y0 + d * t1, -0.06, (h0 + h1) / 2, COL.kerb, top);
         }
         const rl = (o.lift || 0) + 0.75;
+        if (CINEMATIC && onIndoorRamp(floor, cx, cy)) {
+          // Inside the building (walls and ceiling round it): just the ramp, with a handrail at hand height on each side.
+          const hz = (o.lift || 0) + 0.06, L = horiz ? w : d;
+          for (const side of [0, 1]) {
+            const a0 = horiz ? (side ? y1 - 0.06 : y0 + 0.02) : (side ? x1 - 0.06 : x0 + 0.02);
+            if (horiz) box(b, x0, a0, x1, a0 + 0.04, hz + 0.33, hz + 0.37, COL.rail); else box(b, a0, y0, a0 + 0.04, y1, hz + 0.33, hz + 0.37, COL.rail);
+            for (let k = 0; k <= Math.round(L / 1.2); k++) {
+              const t = Math.min(L - 0.03, Math.max(0.0, (k * L) / Math.round(L / 1.2) - 0.015));
+              if (horiz) box(b, x0 + t, a0 + 0.01, x0 + t + 0.03, a0 + 0.03, hz, hz + 0.34, COL.rail); else box(b, a0 + 0.01, y0 + t, a0 + 0.03, y0 + t + 0.03, hz, hz + 0.34, COL.rail);
+            }
+          }
+          if (horiz) for (let x = x1 - 1.4; x > x0 + 0.8; x -= 2.4) arrows.push([x, cy, Math.PI]);
+          break;
+        }
         if (horiz) { box(b, x0, y0, x1, y0 + 0.07, 0, rl, COL.rail); box(b, x0, y1 - 0.07, x1, y1, 0, rl, COL.rail); for (let x = x1 - 1.4; x > x0 + 0.8; x -= 2.4) arrows.push([x, cy, Math.PI]); }
         else { box(b, x0, y0, x0 + 0.07, y1, 0, rl, COL.rail); box(b, x1 - 0.07, y0, x1, y1, 0, rl, COL.rail); }
         labels.push({ text: 'RAMP', color: '#1b2a3c', x: cx + (horiz ? w * 0.3 : 0), y: cy, w: 1.6, d: Math.min(0.7, d * 0.5), rot: horiz ? 0 : Math.PI / 2, z: (o.lift || 0) + 0.25 });
