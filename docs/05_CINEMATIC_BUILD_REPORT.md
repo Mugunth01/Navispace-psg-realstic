@@ -293,3 +293,13 @@ Checked: 36 tests, 13 offline checks, builds, desktop and phone screenshots of w
 | Loading screen | PSG Hospitals logo and name on top; "Indoor maps developed by [TEFNO seal] TEFNO TECH" on one line; NaviSpace below; "Loading hospital map". |
 
 Checked: 36 tests, 13 offline checks, builds, desktop and phone screenshots. **Not tested: real phones.**
+
+## Update, 21 Dec, before noon: loading screen in the client's design
+
+The loading screen follows the client's mock-up (PSG_Hospitals_3D_Map_Loading_Screen.png): PSG Hospitals with
+"Coimbatore" on top, the hospital building with the glowing pin, "Loading your PSG hospital 3D indoor Map", a blue
+progress bar (it fills while the map loads and completes before the fade), "Powered by NaviSpace | TEFNO Tech", glowing
+arcs in the corners. The logos are the real ones: the PSG Hospitals logo (`public/brand/psg-logo.webp`) and the TEFNO
+seal (`public/brand/tefno-seal.webp`). The building picture (`public/brand/loading-hospital.webp`, 38 KB) is cropped
+from the mock-up, with its made-up logos on the facade replaced by the real PSG logo. Markup and styles in `index.html`,
+behaviour in `src/splash.js` (an empty note line under the bar shows only a real problem).

@@ -1,4 +1,5 @@
-// The loading screen drawn by index.html: TEFNO Tech, NaviSpace and "Loading hospital map" from the first paint.
+// The loading screen drawn by index.html (PSG Hospitals, "Loading your PSG hospital 3D indoor Map", a progress bar,
+// "Powered by NaviSpace | TEFNO Tech") from the first paint.
 // Once the 3D map is on screen ('navispace:ready', from Scene's ReadySignal) it fades out while the camera sweeps
 // down onto the campus. It is only up while the app loads.
 const el = typeof document !== 'undefined' ? document.getElementById('splash') : null;
@@ -6,7 +7,7 @@ const MIN_MS = 900;      // since the page started: long enough to read the name
 const MAX_MS = 20000;    // never keep a visitor behind it
 let closing = false;
 
-// The text stays "Loading hospital map"; text is only passed for a real problem (a slow or failed load).
+// The note under the bar is empty; text is only passed for a real problem (a slow or failed load).
 export function splashStage(text) {
   if (!el || closing || !text) return;
   const t = el.querySelector('#splash-text');
@@ -17,7 +18,8 @@ export function closeSplash({ failed = false } = {}) {
   if (!el || closing) return;
   closing = true;
   if (failed) { window.__navispaceSplashOpen = false; el.remove(); return; }
-  const wait = Math.max(0, MIN_MS - performance.now());
+  const wait = Math.max(300, MIN_MS - performance.now());
+  el.classList.add('done');                           // the bar fills, then the screen fades
   window.setTimeout(() => {
     el.classList.add('out');
     el.setAttribute('aria-hidden', 'true');
