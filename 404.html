@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NaviSpace Hospital</title>
+<meta name="theme-color" content="#0f1b33">
+<link rel="apple-touch-icon" href="/Navispace-psg-realstic/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231e6cff'/%3E%3Cpath d='M16 6l6 10-6 3-6-3z' fill='%23fff'/%3E%3C/svg%3E">
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html,body,#root{height:100%}.app{height:100%!important}</style>
+<!-- Loading screen: drawn before any script loads, closed by src/splash.js when the 3D map is on screen. The hospital
+     (PSG Hospitals, Coimbatore) on top, its building, "Loading your PSG hospital 3D indoor Map" with a progress bar, and
+     "Powered by NaviSpace | TEFNO Tech" at the foot. Logos are the real ones (public/brand). -->
+<style>
+#splash{position:fixed;inset:0;z-index:2000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  padding:calc(34px + env(safe-area-inset-top,0px)) 20px calc(26px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(90% 60% at 50% 42%,#0c2560 0%,#0a1b48 45%,#061131 80%,#040b22 100%);color:#fff;
+  font-family:'Inter Variable',Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-user-select:none;user-select:none;transition:opacity .45s ease}
+#splash.out{opacity:0;pointer-events:none}
+.sp-head{position:relative;display:flex;align-items:center;gap:12px;animation:sp-in .6s ease both}
+.sp-head img{display:block;height:46px;width:auto;padding:3px;background:#fff;border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.sp-head i{width:1px;align-self:stretch;margin:4px 0;background:rgba(255,255,255,.55)}
+#splash .sp-head b{display:block;font-size:19px;font-weight:800;letter-spacing:-.01em;line-height:1.05;color:#fff}
+#splash .sp-head small{display:block;margin-top:4px;font-size:11.5px;font-weight:600;letter-spacing:.26em;color:#4fb3ff}
+.sp-mid{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:0;padding:10px 0}
+.sp-hero{position:relative;width:min(100%,560px);margin:0 0 14px;animation:sp-in .7s ease .1s both}
+.sp-hero img{display:block;width:100%;height:auto;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 13%,#000 87%,transparent 100%),linear-gradient(180deg,transparent 0,#000 14%,#000 80%,transparent 100%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 13%,#000 87%,transparent 100%),linear-gradient(180deg,transparent 0,#000 14%,#000 80%,transparent 100%);mask-composite:intersect}
+.sp-text{position:relative;text-align:center;animation:sp-in .7s ease .2s both}
+#splash .sp-text p{margin:0;color:#fff}
+#splash .sp-l1{font-size:16px;font-weight:600}
+#splash .sp-l2{font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
+#splash .sp-l3{margin-top:2px!important;font-size:16px;font-weight:500;color:#4fb3ff}
+.sp-bar{position:relative;width:min(70%,320px);height:8px;margin-top:22px;border-radius:99px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.sp-bar i{position:absolute;inset:0 auto 0 0;width:6%;border-radius:99px;background:linear-gradient(90deg,#1e78ff,#38b2ff);box-shadow:0 0 14px rgba(56,160,255,.85);animation:sp-fill 9s cubic-bezier(.15,.6,.3,1) .2s forwards}
+#splash.done .sp-bar i{animation:none;width:100%;transition:width .3s ease}
+#splash .sp-note{min-height:18px;margin:10px 0 0;font-size:13px;color:#9fb3d6;text-align:center}
+.sp-foot{position:relative;text-align:center;animation:sp-in .7s ease .3s both}
+#splash .sp-foot small{display:block;margin-bottom:8px;font-size:12px;color:#c4cee0}
+.sp-brands{display:flex;align-items:center;justify-content:center;gap:18px}
+.sp-brands span{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:700;white-space:nowrap}
+.sp-brands svg{width:24px;height:24px}
+.sp-brands img{display:block;width:24px;height:24px;border-radius:6px}
+.sp-brands i{width:1px;height:22px;background:rgba(255,255,255,.4)}
+@keyframes sp-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes sp-fill{to{width:88%}}
+@media (max-width:400px){.sp-hero{width:118%;max-width:none;flex:none}}
+@media (prefers-reduced-motion:reduce){.sp-head,.sp-hero,.sp-text,.sp-foot{animation:none}.sp-bar i{animation:none;width:60%}}
+</style>
+  <script type="module" crossorigin src="/Navispace-psg-realstic/assets/index-B0eqQoL-.js"></script>
+  <link rel="stylesheet" crossorigin href="/Navispace-psg-realstic/assets/index-BbZhzUpv.css">
+<link rel="manifest" href="/Navispace-psg-realstic/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/Navispace-psg-realstic/registerSW.js" defer></script></head>
+<body>
+<div id="splash" role="status" aria-live="polite" aria-label="Loading your PSG hospital 3D indoor map">
+  <div class="sp-head">
+    <img src="/Navispace-psg-realstic/brand/psg-logo.webp" alt="PSG Hospitals">
+    <i aria-hidden="true"></i>
+    <div><b>PSG Hospitals</b><small>Coimbatore</small></div>
+  </div>
+  <div class="sp-mid">
+    <div class="sp-hero"><img src="/Navispace-psg-realstic/brand/loading-hospital.webp" alt="" width="900" height="365"></div>
+    <div class="sp-text">
+      <p class="sp-l1">Loading your</p>
+      <p class="sp-l2">PSG hospital</p>
+      <p class="sp-l3">3D indoor Map</p>
+    </div>
+    <div class="sp-bar" aria-hidden="true"><i></i></div>
+    <p class="sp-note" id="splash-text"></p>
+  </div>
+  <div class="sp-foot">
+    <small>Powered by</small>
+    <div class="sp-brands">
+      <span><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#1e6cff"/><path d="M16 6l6 10-6 3-6-3z" fill="#fff"/></svg>NaviSpace</span>
+      <i aria-hidden="true"></i>
+      <span><img src="/Navispace-psg-realstic/brand/tefno-seal.webp" alt="">TEFNO Tech</span>
+    </div>
+  </div>
+</div>
+<script>
+(function(){var s=document.getElementById('splash');if(!s)return;
+  // ?perf (tests, frame-rate checks) and ?nosplash open straight on the map.
+  if(/[?&](perf|nosplash)(=|&|$)/.test(location.search)){s.parentNode.removeChild(s);return;}
+  window.__navispaceSplashOpen=true;
+  setTimeout(function(){var t=document.getElementById('splash-text');if(t&&document.getElementById('splash'))t.textContent='Still loading. On a slow connection this takes a little longer.';},12000);
+})();
+</script>
+<div id="root"></div>
+</body>
+</html>
