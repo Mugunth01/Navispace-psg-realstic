@@ -1619,13 +1619,20 @@ function DestPin({ x, y, label, small = false }) {
   // guide's legs) and the pin floats just above head height instead of in front of his face.
   return (
     <group position={[x, y, 0]}>
-      <mesh position={[0, 0, small ? 0.016 : 0.18]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[small ? 0.3 : 0.36, 32]} /><meshBasicMaterial color="#e5484d" transparent opacity={small ? 0.35 : 0.3} depthTest={small} depthWrite={false} /></mesh>
+      {small && CINEMATIC ? (
+        // walking: a crisp target on the floor (opaque, not lit, no glow): red ring, white inside, red centre
+        <group position={[0, 0, 0.018]}>
+          <mesh renderOrder={ROUTE_ORDER + 3}><ringGeometry args={[0.2, 0.27, 48]} /><meshBasicMaterial color="#e0262e" toneMapped={false} depthWrite={false} /></mesh>
+          <mesh position={[0, 0, -0.002]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[0.2, 48]} /><meshBasicMaterial color="#ffffff" toneMapped={false} depthWrite={false} /></mesh>
+          <mesh position={[0, 0, 0.001]} renderOrder={ROUTE_ORDER + 4}><circleGeometry args={[0.09, 32]} /><meshBasicMaterial color="#e0262e" toneMapped={false} depthWrite={false} /></mesh>
+        </group>
+      ) : <mesh position={[0, 0, small ? 0.016 : 0.18]} renderOrder={ROUTE_ORDER + 3}><circleGeometry args={[small ? 0.3 : 0.36, 32]} /><meshBasicMaterial color="#e5484d" transparent opacity={small ? 0.35 : 0.3} depthTest={small} depthWrite={false} /></mesh>}
       <group position={[0, 0, small ? 0.45 : 0]}><group ref={g} scale={small ? 0.28 : 1} visible>
         <mesh castShadow position={[0, 0, 1.75]}><sphereGeometry args={[0.36, 24, 18]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
         <mesh position={[0, 0, 1.77]}><sphereGeometry args={[0.14, 16, 12]} /><meshBasicMaterial color="#fff" /></mesh>
         <mesh castShadow position={[0, 0, 1.22]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.31, 0.9, 24]} /><meshStandardMaterial color="#e5484d" roughness={0.4} /></mesh>
       </group></group>
-      {REALISTIC && <DestBeam />}
+      {REALISTIC && !(CINEMATIC && small) && <DestBeam />}{/* no red light column while walking: it glared on the doors */}
       {label && <Html center position={[0, 0, small ? 1.3 : 2.6]} zIndexRange={[4, 2]} style={chip('#e5484d')}>{label}</Html>}
     </group>
   );
@@ -1990,7 +1997,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       {CINEMATIC
         ? <HumanModel moving={stepping} pace={Math.min(2, (WALK_SPEED_MPS * speed) / WALK_CLIP_MPS)} />
         : <PandaModel rig={rig} />}
-      <Html center position={[0, 0, CINEMATIC ? 0.95 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
+      <Html center position={[0, 0, CINEMATIC ? 0.78 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
           ? <div className="followMe" role="status"><span>Follow me</span><i aria-hidden="true">›››</i></div>
           : <div className="guideTag">Navi</div>}
@@ -2340,7 +2347,7 @@ const Scene = forwardRef(function Scene({
         exitFrom={liftExit?.core || null}
         big={top}
         visible={guideShown}
-        quiet={CINEMATIC ? cam?.mode === 'walk' : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}
+        quiet={CINEMATIC ? cam?.mode === 'walk' && !(guidePhase === 'walk' && guideMoving) : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}   // game look: only "Follow me" while he walks
       />
       {navigating && !arrived && liftExit?.point && liftExit.floor === floor && !top && <LiftExitDoors exit={liftExit} phase={guidePhase} />}
       {inCabin && <LiftCabin from={liftTrip?.from} to={liftTrip?.to} floors={liftTrip?.floors} phase={guidePhase} />}

@@ -637,9 +637,9 @@ export default function HospitalRooms({ stores, destId, selectedId, onPick, late
           <group key={id} raycast={noRay}>
             <mesh position={[(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, 0.03]}>
               <planeGeometry args={[r.x1 - r.x0 - 0.1, r.y1 - r.y0 - 0.1]} />
-              <meshBasicMaterial color={dest ? '#e5484d' : '#2f80ff'} transparent opacity={0.28} depthWrite={false} />
+              <meshBasicMaterial color={dest ? '#e5484d' : '#2f80ff'} transparent opacity={CINEMATIC ? 0.12 : 0.28} depthWrite={false} />
             </mesh>
-            {dest && r.d.door && (
+            {dest && r.d.door && !CINEMATIC && (   /* game look: the crisp target of DestPin marks the door instead */
               <mesh position={[r.d.door[0], r.d.door[1], CINEMATIC ? 0.03 : 0.06]} renderOrder={19}>
                 <circleGeometry args={[0.32, 24]} /><meshBasicMaterial color="#e5484d" depthTest={CINEMATIC} />
               </mesh>

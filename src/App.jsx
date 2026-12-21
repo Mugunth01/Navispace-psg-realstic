@@ -713,7 +713,7 @@ function MallApp({ model }) {
   // Walking and street view: inside or outside is decided in the 3D scene, by where the camera actually is
   // (the rooms stay, the buildings' outside appears round you); `outdoor` is the campus view only.
   const walkingNow = navigating && !arrived && viewMode !== '2d' && !outdoorView && step?.type === 'walk' && floor === step.floor;
-  const miniMap = REALISTIC && walkingNow
+  const miniMap = REALISTIC && !CINEMATIC && walkingNow          // the game look walks without the small map
     ? <MiniMap floor={floor} stores={storesList} route={route} pose={walkPose} dest={d && d.floor === floor ? [d.x, d.y] : null} small={isMobile}
       cine={CINEMATIC} progress={CINEMATIC ? walkProgress : null} />
     : null;

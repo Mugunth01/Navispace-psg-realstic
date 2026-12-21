@@ -282,3 +282,14 @@ and the menu; `?look=standard`. **Not tested: real phones** (the frame rate cost
 
 Checked: 36 tests, 13 offline checks, builds, desktop and phone screenshots of walks, the arrival note and the small map;
 `?look=standard`. **Not tested: real phones.**
+
+## Update, 21 Dec, late morning: no small map, "Follow me", crisp destination, loading screen
+
+| Asked for | What was done |
+|---|---|
+| Remove the small map while walking | Not shown in the game look (`miniMap` in `App.jsx`; the older looks keep it). |
+| "Follow me" tag | Back above the panda while he walks (`quiet` in `Scene.jsx`), a little lower (0.78). |
+| Destination: red glare, not clear | While walking, the destination is a crisp target on the floor (red ring, white inside, red centre, unlit) instead of a translucent red disc; the red light column (`DestBeam`) is left out at eye level; the rooms layer no longer adds its own big red disc at the door, and the room's red tint is fainter (0.12). Top view unchanged. |
+| Loading screen | PSG Hospitals logo and name on top; "Indoor maps developed by [TEFNO seal] TEFNO TECH" on one line; NaviSpace below; "Loading hospital map". |
+
+Checked: 36 tests, 13 offline checks, builds, desktop and phone screenshots. **Not tested: real phones.**
