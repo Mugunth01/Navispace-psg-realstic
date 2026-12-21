@@ -584,7 +584,7 @@ function Furniture({ rooms, floor, only = null, people = true }) {
   return <instancedMesh frustumCulled={false} key={items.length} ref={ref} args={[UNIT_BOX, FURN_MAT, items.length]} raycast={noRay} />;
 }
 
-// plan: the indoor top view of the cinematic look, a flat plan: the light box furniture instead of the models.
+// plan: the indoor top view of the cinematic look (medium 3D): the light box furniture instead of the models.
 export default function HospitalRooms({ stores, destId, selectedId, onPick, late = true, noPick = false, plan = false }) {
   const tier = useTier();
   const wallColor = '#f4f1ea';

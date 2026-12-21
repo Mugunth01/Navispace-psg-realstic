@@ -71,7 +71,7 @@ function curvedRoad(b, pts, width, arrows) {
 
 // ---- Floor plates -----------------------------------------------------------
 let plateMatR = null;
-const realFloorMat = () => plateMatR || (plateMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2, plainShade: 0.84 }));
+const realFloorMat = () => plateMatR || (plateMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
 export function Plates({ floor, pal }) {
   const { top, side } = useMemo(() => {
     const t = buf(), s = buf(), edge = C(pal.slabEdge);

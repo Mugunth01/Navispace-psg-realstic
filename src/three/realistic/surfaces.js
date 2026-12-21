@@ -37,17 +37,12 @@ function patchVertex(shader) {
 // Cinematic look: polished beige granite instead of marble, with a black granite inlay band framing every
 // 6 m square of the corridors and halls (rooms keep their tinted floors and no inlay), and a mirror-like
 // polish on floors only.
-// Top view of the cinematic look: one switch for every surface. On, floors, walls and ground drop their
-// textures, polish and inlay and show their own colour, lightened like the plan of the standard look.
-export const PLAIN = { value: 0 };
-// plainShade: how light a floor with no room colour is in the plain top view (plates darker than corridors).
-export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, skirting = true, floorSize = 0.96, wallSize = 1.2, plainShade = 1 } = {}) {
+export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, skirting = true, floorSize = 0.96, wallSize = 1.2 } = {}) {
   const uniforms = {
     uFloorMap: { value: tex(CINEMATIC ? 'granite_floor' : 'marble_floor') }, uWallMap: { value: tex('plaster') },
     uFloorSize: { value: floorSize }, uWallSize: { value: wallSize }, uFloorTint: { value: floorTint },
     uFloorMaxZ: { value: floorMaxZ }, uSkirting: { value: skirting ? 1 : 0 },
     uInlay: { value: CINEMATIC && floorTint < 0.01 ? 1 : 0 }, uFloorRough: { value: CINEMATIC ? 0.34 : -1 },
-    uPlain: PLAIN, uPlainShade: { value: plainShade },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -55,13 +50,11 @@ export function floorWallSurface(material, { floorTint = 0.4, floorMaxZ = 0.06, 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${VARY}uniform sampler2D uFloorMap; uniform sampler2D uWallMap;
-uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting, uInlay, uFloorRough, uPlain, uPlainShade;`)
+uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting, uInlay, uFloorRough;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 an = abs(normalize(vWNrm));
-    if (uPlain > 0.5) {
-      if (an.z > 0.6 && vWPos.z < uFloorMaxZ) diffuseColor.rgb = mix(vec3(uPlainShade), diffuseColor.rgb, uFloorTint * 0.42);
-    } else if (an.z > 0.6) {
+    if (an.z > 0.6) {
       if (vWPos.z < uFloorMaxZ) {
         vec3 marble = texture2D(uFloorMap, vWPos.xy / uFloorSize).rgb;
         diffuseColor.rgb = marble * mix(vec3(1.0), diffuseColor.rgb, uFloorTint);
@@ -86,8 +79,7 @@ uniform float uFloorSize, uWallSize, uFloorTint, uFloorMaxZ, uSkirting, uInlay, 
     material.onBeforeCompile = (shader, r) => {
       prev(shader, r);
       shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  if (uFloorRough >= 0.0 && abs(normalize(vWNrm)).z > 0.6 && vWPos.z < uFloorMaxZ) roughnessFactor = uFloorRough;
-  if (uPlain > 0.5) roughnessFactor = 1.0;`);
+  if (uFloorRough >= 0.0 && abs(normalize(vWNrm)).z > 0.6 && vWPos.z < uFloorMaxZ) roughnessFactor = uFloorRough;`);
     };
   }
   material.customProgramCacheKey = () => 'ns-floorwall';
@@ -105,7 +97,7 @@ export function groundSurface(material, palette) {
   const N = cols.length;
   const uniforms = {
     uGrass: { value: tex('grass') }, uAsphalt: { value: tex('asphalt') }, uPaver: { value: tex('paver') },
-    uPal: { value: cols }, uKind: { value: kinds }, uPlain: PLAIN,
+    uPal: { value: cols }, uKind: { value: kinds },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -113,10 +105,10 @@ export function groundSurface(material, palette) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${VARY}uniform sampler2D uGrass; uniform sampler2D uAsphalt; uniform sampler2D uPaver;
-uniform vec3 uPal[${N}]; uniform int uKind[${N}]; uniform float uPlain;`)
+uniform vec3 uPal[${N}]; uniform int uKind[${N}];`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   #ifdef USE_COLOR
-  if (uPlain < 0.5) {
+  {
     int kind = 0;
     for (int i = 0; i < ${N}; i++) { if (distance(vColor.rgb, uPal[i]) < 0.004) kind = uKind[i]; }
     vec2 w = vWPos.xy;

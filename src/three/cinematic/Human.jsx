@@ -1,5 +1,5 @@
-// The guide: the cartoon hero Navi, one skinned character (public/models/navi.glb, built by
-// tools/character/make_navi.py from MakeHuman CC0 data) with Walk and Idle clips; the cape sways with the step. Each <HumanModel> is its own clone with its own
+// The guide: Dr Panda, a toy-style panda doctor, one skinned character (public/models/panda.glb, built by
+// tools/character/make_panda.py) with Walk and Idle clips. Each <HumanModel> is its own clone with its own
 // mixer, so the guide in the hospital and the one in the lift cabin animate independently.
 //
 // The file is glTF Y-up with the face along +Z, in metres. The wrapper turns it Z-up with the face
@@ -13,8 +13,8 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { loadModelFile, previewSafe } from '../realistic/models.js';
 
 export const UNIT = 1 / 2.5;                         // metres -> map units
-// The Walk clip's standing foot moves back at 1.04 m/s: at that pace his feet do not slide (make_navi.py prints it).
-export const WALK_CLIP_MPS = 1.04;
+// The Walk clip's standing foot moves back at 0.78 m/s: at that pace his feet do not slide (make_panda.py prints it).
+export const WALK_CLIP_MPS = 0.78;
 const EXT = import.meta.env.VITE_MODEL_EXT || 'glb';
 
 let heroP = null;
@@ -22,7 +22,7 @@ export function loadHero() {
   if (!heroP) {
     const loader = previewSafe(new GLTFLoader());
     loader.setMeshoptDecoder(MeshoptDecoder);
-    heroP = loadModelFile(loader, `${import.meta.env.BASE_URL}models/navi.${EXT}`);
+    heroP = loadModelFile(loader, `${import.meta.env.BASE_URL}models/panda.${EXT}`);
     heroP.catch((e) => console.warn('NaviSpace: could not load the guide model', e?.message || e));
   }
   return heroP;

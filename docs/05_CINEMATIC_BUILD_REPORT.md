@@ -96,12 +96,11 @@ The normal build still loads `.glb` files exactly as before. Checked under a str
 python3.13 -m venv ~/.venv-blender && ~/.venv-blender/bin/pip install bpy==5.3.1
 git clone --depth 1 https://github.com/makehumancommunity/mpfb2 ~/ext/mpfb2
 # build (about 5 minutes on 2 CPU cores, previews included), then compress and validate
-~/.venv-blender/bin/python -I tools/character/make_navi.py -- --data ~/ext/mpfb2/src/mpfb/data \
-  --out public/models/navi.glb --previews /tmp/navi --samples 12
-node tools/character/optimize.mjs public/models/navi.glb
+~/.venv-blender/bin/python -I tools/character/make_panda.py -- --out public/models/panda.glb --previews /tmp/panda --samples 12
+node tools/character/optimize.mjs public/models/panda.glb
 ```
 
-The guide is now the cartoon hero Navi (see the update of 21 Dec, later). In `make_navi.py`: body shape is `TARGETS`, colours are `COL`, the suit pattern is `bake()`, the hair is `hairline()` / `thick()`, the glasses `LENS` / `gsurf()`, the collar and cape `M_` / `cape_body()`. Rig, Walk and Idle (with the cape's sway) are in `navi_anim.py`, run by `make_navi.py`.
+The guide is now Dr Panda (see the update of 21 Dec, evening; the MakeHuman data is no longer needed). In `make_panda.py`: colours are `COL`, the head and face are section 1 (`HEAD`, `MUZ`, `decal()` for the eye patches, eyes and blush), the body shape is `PROF`, the coat `coat_r()` / `vopen()`, the rig `bone(...)`, and the walk and idle cycles `walk()` / `idle()`. Earlier guides are in git history (branch `backup/cartoon-hero-21dec` for the cartoon hero).
 
 ## Update, 19 Dec evening: live map, indoor/outdoor by location, closed buildings
 
@@ -246,3 +245,15 @@ Checked: 35 tests; 13 offline checks (new: reopening online with the same map do
 dragging the guide forward and back with a mouse and with touch; desktop and phone screenshots of the walk, the
 indoor and outdoor top views and the loading screen; `?look=standard` and `?look=realistic`. **Not tested: real phones**
 (frame rate, sharpness, the hero's look on a small screen) and a real new map published from the admin.
+
+## Update, 21 Dec evening: Dr Panda, medium indoor top view
+
+| Asked for | What was done |
+|---|---|
+| Keep the current version | Branch `backup/cartoon-hero-21dec` (commit b38a79d, the cartoon hero). A new repository could not be created from the build session (GitHub refuses it there); the owner can create an empty one and push this branch to it. |
+| Panda doctor guide, same size | `tools/character/make_panda.py` builds Dr Panda in code, toy style: round head, painted eye patches, glossy eyes, blush, black ears, paws and feet with pads; white coat (open collar, lapels, buttons, pockets, back belt) over blue scrubs, stethoscope, pen, red-cross badge. 1.64 m to the ears, 46k triangles, 310 KB, Walk (a small waddle, feet solved onto the floor; standing foot 0.78 m/s, `WALK_CLIP_MPS`) and Idle. The cartoon hero (`navi.glb`, `make_navi.py`, `navi_anim.py`) is removed. |
+| Top view: medium 3D, not flat | The flat plan of the previous update is undone (normal shading, shadows, post-processing, grass). The indoor top view keeps the light box furniture and leaves out trees, lamps and cars (`planTop` in `Scene.jsx`). |
+| Walking view as high as before | Compared the same walk in this and the previous two versions: the same picture. No change made. |
+
+Checked: 35 tests, builds, desktop and phone screenshots of the walk, the standing guide and the top view.
+**Not tested: real phones.**

@@ -743,7 +743,7 @@ function wallPieces(floor) {
 
 // Realistic look: one shared marble floor for plates, the slab and the corridors (corridors a shade brighter).
 let floorMatR = null, walkMatR = null;
-const realFloorMat = () => floorMatR || (floorMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2, plainShade: 0.84 }));
+const realFloorMat = () => floorMatR || (floorMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#f4f2ee', roughness: 0.28, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
 const realWalkMat = () => walkMatR || (walkMatR = floorWallSurface(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0.02 }), { floorTint: 0, skirting: false, floorMaxZ: 0.2 }));
 export { realFloorMat };
 
@@ -2235,7 +2235,7 @@ const Scene = forwardRef(function Scene({
   // 1.5x to 2x: sharper edges and text on 1x screens; less only on a device that can't keep up (SharpnessGovernor)
   const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2) * useSharpness();
   const top = viewMode === '2d';
-  const planTop = CINEMATIC && top && !outdoor;   // indoor top view: a flat, light plan (the campus top view stays full 3D)
+  const planTop = CINEMATIC && top && !outdoor;   // indoor top view: medium 3D (simple furniture, no trees or cars); the campus top view stays full 3D
   const inCabin = cam?.mode === 'lift' && !top;
   const atExit = cam?.mode === 'exit' && !top;
   const fp = cam?.mode === 'walk' && cam.pov === 'first' && !top;

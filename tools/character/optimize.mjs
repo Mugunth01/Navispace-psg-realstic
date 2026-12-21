@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compress and check the guide character: weld, prune, resample the animation curves, Meshopt-compress,
-// validate. Usage: node tools/character/optimize.mjs public/models/navi.glb
+// validate. Usage: node tools/character/optimize.mjs public/models/panda.glb
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { NodeIO } from '@gltf-transform/core';
@@ -9,7 +9,7 @@ import { dedup, prune, resample, weld, meshopt } from '@gltf-transform/functions
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 const require = createRequire(import.meta.url);
 const validator = require('gltf-validator');
-const file = process.argv[2] || 'public/models/navi.glb';
+const file = process.argv[2] || 'public/models/panda.glb';
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const before = statSync(file).size;
