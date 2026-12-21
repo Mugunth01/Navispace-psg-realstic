@@ -126,18 +126,19 @@ function pushDoorFace(b, horiz, at, a0, a1, z0, z1, side, dbl) {
 let doorTex = null;
 function woodDoorTexture() {
   if (doorTex) return doorTex;
-  const W = 512, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d');
+  const W = 512, H = 512, cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2;   // drawn at 2x: crisp up close
+  const g = cv.getContext('2d'); g.scale(2, 2);
   const leaf = (x, w, hinge) => {
-    const grd = g.createLinearGradient(x, 0, x + w, 0); grd.addColorStop(0, '#9a6a3e'); grd.addColorStop(0.5, '#b37d4b'); grd.addColorStop(1, '#93643a');
+    const grd = g.createLinearGradient(x, 0, x + w, 0); grd.addColorStop(0, '#8a5730'); grd.addColorStop(0.5, '#a86e3d'); grd.addColorStop(1, '#83522c');
     g.fillStyle = grd; g.fillRect(x, 0, w, H);
-    g.globalAlpha = 0.14; g.strokeStyle = '#5c3a1c';
+    g.globalAlpha = 0.22; g.strokeStyle = '#4a2c12';
     for (let i = 0; i < 26; i++) { const xx = x + 6 + ((i * 37) % (w - 12)); g.lineWidth = 1 + (i % 3); g.beginPath(); g.moveTo(xx, 0); g.bezierCurveTo(xx + 6, H * 0.3, xx - 6, H * 0.6, xx + 3, H); g.stroke(); }
     g.globalAlpha = 1;
     // two recessed panels
     for (const [y0, y1] of [[H * 0.08, H * 0.46], [H * 0.54, H * 0.86]]) {
-      g.fillStyle = 'rgba(70,40,15,.18)'; g.fillRect(x + w * 0.16, y0, w * 0.68, y1 - y0);
-      g.strokeStyle = 'rgba(255,230,190,.35)'; g.lineWidth = 3; g.strokeRect(x + w * 0.16 + 2, y0 + 2, w * 0.68 - 4, y1 - y0 - 4);
+      g.fillStyle = 'rgba(70,40,15,.2)'; g.fillRect(x + w * 0.16, y0, w * 0.68, y1 - y0);
+      g.strokeStyle = 'rgba(40,22,8,.75)'; g.lineWidth = 2.5; g.strokeRect(x + w * 0.16, y0, w * 0.68, y1 - y0);                 // shadow side of the moulding
+      g.strokeStyle = 'rgba(255,226,180,.55)'; g.lineWidth = 1.5; g.strokeRect(x + w * 0.16 + 3, y0 + 3, w * 0.68 - 6, y1 - y0 - 6);   // lit side
     }
     g.fillStyle = '#c9ced4'; g.fillRect(x + 6, H * 0.9, w - 12, H * 0.08);                  // kick plate
     const hx = hinge === 'l' ? x + w - w * 0.14 : x + w * 0.1;                                    // handle on the latch side
@@ -147,7 +148,7 @@ function woodDoorTexture() {
   };
   leaf(0, 256, 'l');                // single leaf
   leaf(256, 128, 'l'); leaf(384, 128, 'r');   // double door
-  doorTex = new THREE.CanvasTexture(cv); doorTex.colorSpace = THREE.SRGBColorSpace; doorTex.anisotropy = 4;
+  doorTex = new THREE.CanvasTexture(cv); doorTex.colorSpace = THREE.SRGBColorSpace; doorTex.anisotropy = 16;
   return doorTex;
 }
 

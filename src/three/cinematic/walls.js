@@ -98,7 +98,7 @@ export function pushOff(walls, p, r = 0.14) {
 
 // Upper walls: every room wall carried on from the low wall's top to the ceiling (rooms inside a
 // double-height hall stop under its gallery), doorways bridged (the doorway head is part of the wall).
-function pushBox(b, cx, cy, z0, sx, sy, z1) {
+export function pushBox(b, cx, cy, z0, sx, sy, z1) {
   const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2;
   const F = [
     [[1, 0, 0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]]],

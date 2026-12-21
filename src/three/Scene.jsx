@@ -1990,7 +1990,7 @@ function GuideCharacter({ pose, phase = 'walk', visible = true, moving = true, e
       {CINEMATIC
         ? <HumanModel moving={stepping} pace={Math.min(2, (WALK_SPEED_MPS * speed) / WALK_CLIP_MPS)} />
         : <PandaModel rig={rig} />}
-      <Html center position={[0, 0, CINEMATIC ? 0.84 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
+      <Html center position={[0, 0, CINEMATIC ? 0.95 : 1.5]} zIndexRange={[9, 7]} style={{ pointerEvents: 'none', whiteSpace: 'nowrap', display: visible && labelOn && !quiet ? 'block' : 'none' }}>
         {phase === 'walk' && moving
           ? <div className="followMe" role="status"><span>Follow me</span><i aria-hidden="true">›››</i></div>
           : <div className="guideTag">Navi</div>}
@@ -2340,7 +2340,7 @@ const Scene = forwardRef(function Scene({
         exitFrom={liftExit?.core || null}
         big={top}
         visible={guideShown}
-        quiet={CINEMATIC ? cam?.mode === 'walk' && !(guidePhase === 'walk' && guideMoving) : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}   // game look: only "Follow me" while he walks
+        quiet={CINEMATIC ? cam?.mode === 'walk' : cam?.mode === 'walk' && cam.remaining != null && cam.remaining < 2.2}
       />
       {navigating && !arrived && liftExit?.point && liftExit.floor === floor && !top && <LiftExitDoors exit={liftExit} phase={guidePhase} />}
       {inCabin && <LiftCabin from={liftTrip?.from} to={liftTrip?.to} floors={liftTrip?.floors} phase={guidePhase} />}

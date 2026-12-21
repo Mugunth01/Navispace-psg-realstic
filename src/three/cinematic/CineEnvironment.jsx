@@ -31,7 +31,7 @@ const TOP_DIR = new THREE.Vector3(0.18, 0.1, 1).normalize();        // indoors: 
 const OUT = { col: new THREE.Color('#ffc287'), int: 3.6, sky: new THREE.Color('#9db9e4'), gnd: new THREE.Color('#5c4f40'), hemi: 0.5, env: 0.32 };
 const PLAN = { dir: new THREE.Vector3(-0.35, -0.28, 1).normalize(), col: new THREE.Color('#fff4e4'), int: 2.5, sky: new THREE.Color('#ffffff'), gnd: new THREE.Color('#b9b2a6'), hemi: 0.75, env: 0.06 };   // the top view: high, neutral light, short shadows and no glare on the polished floor
 const WHITE = new THREE.Color('#ffffff');
-const IN = { col: new THREE.Color('#fff1de'), int: 1.5, sky: new THREE.Color('#fff6ea'), gnd: new THREE.Color('#b3a690'), hemi: 1.25, env: 0.8 };
+const IN = { col: new THREE.Color('#fff1de'), int: 1.85, sky: new THREE.Color('#fff6ea'), gnd: new THREE.Color('#a89a84'), hemi: 1.0, env: 0.8 };   // a little more key, less fill: walls and doors read with depth
 
 function SkyDome() {
   const ref = useRef();

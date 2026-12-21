@@ -2,14 +2,16 @@
 // is up, with the floor, rooms (in their category colours), the route and the destination. The N on the
 // rim is the compass: it always points to map north. Drawn on a small 2D canvas, a few times a second.
 import React, { useEffect, useRef } from 'react';
-import { plates } from '../../data/floors.js';
+import { plates, walkRects } from '../../data/floors.js';
 
 const SIZE = 132;               // CSS px
 const SCALE = 4.2;              // px per map unit (about 37 m from the centre to the rim)
+const CINE_SCALE = 7.5;         // game look: closer, about 13 m from the centre to the edge
 
-// cine: the cinematic look's game radar: a dark rounded square, a light floor with dark rooms, a magenta GPS line, a yellow destination
-// marker, and a journey bar under it (progress 0..1).
-const CINE_PAL = { ground: '#1b222c', plate: '#e9edf2', room: '#4a5568', roomLine: 'rgba(255,255,255,.55)', route: '#ff2d95', dest: '#ffd23f' };
+// cine: the cinematic look's small map, drawn like the top view: beige floor, white walkways, rooms in their department
+// colours (lightened) with a darker outline, the magenta route, a yellow destination marker, and a journey bar under it.
+const CINE_PAL = { ground: '#1b222c', plate: '#e3d8c4', walk: '#fbfaf7', roomLine: 'rgba(60,52,40,.55)', route: '#ff2d95', dest: '#ffd23f' };
+const light = (hex) => { const h = (hex || '#c9d3de').replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h.slice(0, 6), 16); const m = (v) => Math.round(v + (255 - v) * 0.4); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
 export default function MiniMap({ floor, stores = [], route = null, pose = null, dest = null, small = false, cine = false, progress = null }) {
@@ -27,7 +29,8 @@ export default function MiniMap({ floor, stores = [], route = null, pose = null,
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = size / 2, [px, py] = pose.point, th = Math.PI / 2 - (pose.heading || 0);
     const cos = Math.cos(th), sin = Math.sin(th);
-    const T = (x, y) => { const dx = x - px, dy = y - py; return [c + (dx * cos - dy * sin) * SCALE, c - (dx * sin + dy * cos) * SCALE]; };
+    const K = cine ? CINE_SCALE : SCALE;
+    const T = (x, y) => { const dx = x - px, dy = y - py; return [c + (dx * cos - dy * sin) * K, c - (dx * sin + dy * cos) * K]; };
     const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => { const [sx, sy] = T(x, y); if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy); }); g.closePath(); };
     g.clearRect(0, 0, size, size);
     g.save();
@@ -35,12 +38,16 @@ export default function MiniMap({ floor, stores = [], route = null, pose = null,
     g.fillStyle = cine ? CINE_PAL.ground : '#5f7f4a'; g.fillRect(0, 0, size, size);                      // grounds
     g.fillStyle = cine ? CINE_PAL.plate : '#eeebe4';
     for (const p of plates.filter((q) => q.floor === floor)) { poly([[p.x0, p.y0], [p.x1, p.y0], [p.x1, p.y1], [p.x0, p.y1]]); g.fill(); }
+    if (cine) {
+      g.fillStyle = CINE_PAL.walk;
+      for (const w of walkRects) if (w.floor === floor && w.kind !== 'outdoor') { poly([[w.x0, w.y0], [w.x1, w.y0], [w.x1, w.y1], [w.x0, w.y1]]); g.fill(); }
+    }
     for (const s of stores) {
       if (!s.w || !s.d) continue;
       const x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, y0 = s.y - s.d / 2, y1 = s.y + s.d / 2;
-      if (Math.abs(s.x - px) > 40 || Math.abs(s.y - py) > 40) continue;
-      g.fillStyle = cine ? CINE_PAL.room : s.color ? s.color + '88' : '#c9d3de'; poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); g.fill();
-      g.strokeStyle = cine ? CINE_PAL.roomLine : 'rgba(60,60,60,.35)'; g.lineWidth = 0.6; g.stroke();
+      if (Math.abs(s.x - px) > 30 || Math.abs(s.y - py) > 30) continue;
+      g.fillStyle = cine ? light(s.color) : s.color ? s.color + '88' : '#c9d3de'; poly([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]); g.fill();
+      g.strokeStyle = cine ? CINE_PAL.roomLine : 'rgba(60,60,60,.35)'; g.lineWidth = cine ? 1 : 0.6; g.stroke();
     }
     if (route?.length > 1) {
       g.strokeStyle = cine ? CINE_PAL.route : '#1e6cff'; g.lineWidth = cine ? 3.6 : 3.2; g.lineJoin = 'round'; g.lineCap = 'round';

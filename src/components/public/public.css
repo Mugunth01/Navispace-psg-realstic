@@ -314,6 +314,9 @@ html .arrival{width:min(320px,calc(100% - 32px));bottom:14px;padding:12px 14px}
 html .arrival h2{font-size:17px;margin-bottom:4px}
 html .arrival .entPhoto{max-height:120px;object-fit:cover}
 html .arrival.mobile{width:auto;bottom:auto}
+/* Game look: the arrival note sits at the top of the map, clear of the guide (who stands at the bottom centre). */
+body.cine .arrival{top:64px;bottom:auto;animation-name:arrDown}
+@keyframes arrDown{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* touch targets: 40 px on phones (red-team: 32-34 px was too small to tap reliably) */
 @media (pointer:coarse){.floorSel{height:40px}.navHdr select,.mNavHdr select{min-height:40px}}

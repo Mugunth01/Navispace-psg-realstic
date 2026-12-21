@@ -269,3 +269,16 @@ Checked: 35 tests, builds, desktop and phone screenshots of the walk, the standi
 
 Checked: 36 tests (new: the indoor ramp); 13 offline checks; desktop and phone screenshots of the ramp walk, the bubble
 and the menu; `?look=standard`. **Not tested: real phones** (the frame rate cost of full sharpness + anti-aliasing above all).
+
+## Update, 21 Dec, later morning: no wall gaps, LED ceilings, sharper doors, top-view small map
+
+| Asked for | What was done |
+|---|---|
+| Little gaps at wall edges showing outside | Each room's walls stand 0.05 inside its outline, so rooms drawn side by side left a 25 cm crack (more where the admin's rooms do not touch), and rooms drawn against the outer wall left a strip. `slits()` in `cinematic/Interior.jsx` closes every such crack up to 0.6 units (1.5 m) with wall from floor to ceiling, in the same wall finish: 122 on the ground floor. A crack a walking line runs through, or that a room's door opens into, stays open. Found by painting the outside magenta in a test build and walking five routes. |
+| Lights and doors not sharp / not realistic | Ceiling: square LED panels (about 60 cm) in a thin aluminium frame instead of small round downlights that bloomed into a blur. Indoor light: a little more key light, less flat fill. Doors: the wood texture is drawn at twice the resolution, deeper wood colour, crisp panel mouldings, 16x filtering. |
+| Remove "Follow me" | Removed again (only shown in the older looks). |
+| Small map like the top view, closer | `MiniMap.jsx` (game look): beige floor, white walkways, rooms in their department colours (lightened) with outlines, magenta route; zoomed to about 13 m from the centre to the edge (was about 22 m). |
+| Arrival note on top | `body.cine .arrival` sits at the top of the map, clear of the guide. |
+
+Checked: 36 tests, 13 offline checks, builds, desktop and phone screenshots of walks, the arrival note and the small map;
+`?look=standard`. **Not tested: real phones.**
