@@ -16,13 +16,13 @@ const TABS = [['map', 'Map', Route], ['events', 'Events', CalendarHeart]];
 
 // Desktop left panel: the start / destination box with its search, and events.
 export default function DesktopPanel(props) {
-  const { model, tab, setTab } = props;
+  const { model, tab, setTab, onTab = setTab } = props;
   return (
     <aside>
       <div className="logo hLogo"><PsgLogo /><span className="hLogoText"><b>{model.settings?.hospital_name || 'Hospital'}</b><small>NaviSpace indoor navigation</small></span></div>
       <nav className="deskTabs" aria-label="Sections">
         {TABS.map(([id, text, Icon]) => (
-          <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+          <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}>
             <Icon size={16} aria-hidden="true" />{text}
           </button>
         ))}

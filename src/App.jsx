@@ -15,7 +15,7 @@ import ArrivalCard from './components/public/ArrivalCard.jsx';
 const HuntHud = () => null;
 const PromoSlider = () => null;
 import { useIsMobile } from './hooks/useIsMobile.js';
-import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, plates, stairs as STAIRS, walkRects, onPlates, nearestOnWalkways } from './data/floors.js';
+import { METRES_PER_UNIT, DEFAULT_START, OUTLINE, floorIndex, isParking, FLOORS, entrances, blocks, plates, stairs as STAIRS, walkRects, onPlates, nearestOnWalkways, anchorPlaces } from './data/floors.js';
 import { buildModel, qrPlace } from './data/model.js';
 import { api, DATA_MODE, OFFLINE_COPY } from './data/api/index.js';
 import { turnByTurn, trimDoorLink } from './utils/routing.js';
@@ -182,7 +182,13 @@ function MallApp({ model }) {
   // Outdoor (the campus from outside) is picked in the menu, or with ?outside. Otherwise the view follows the guide,
   // who stands at the start point, inside or out; picking Indoor brings him in. (The older looks have no guide
   // standing there: they open outside when the start point is outside.)
-  const [viewPref, setViewPref] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('outside') ? 'out' : null));
+  // A plain open (no start, QR or destination in the link) begins outside, looking at A Block's main entrance (game
+  // look); zooming in onto a building goes inside by itself (onZoomIndoor).
+  const [viewPref, setViewPref] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    const q = new URLSearchParams(window.location.search);
+    return q.has('outside') || (CINEMATIC && !q.has('from') && !q.has('at') && !q.has('to') && !q.has('view')) ? 'out' : null;
+  });
   const setOutdoorOn = (on) => setViewPref(on ? 'out' : 'in');
   const [highlightType, setHighlightType] = useState(null);
 
@@ -621,11 +627,12 @@ function MallApp({ model }) {
       // Outside view: the whole campus from a low three-quarter angle, like the aerial photo. On a phone the
       // buildings sit in the middle of the map (nothing covers its top any more), seen a little more from above
       // and with a wider lens, so the tall, narrow screen holds all three blocks.
-      if (isMobile) return { mode: 'overview', outdoor: true, inset: 0, polar: 46 * Math.PI / 180, fov: 44, fill: 0.8, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.26, halfX: FLOOR_BOUNDS.halfX * 0.62, halfY: FLOOR_BOUNDS.halfY * 0.5 } };
+      if (isMobile) return { mode: 'overview', outdoor: true, inset: 0, polar: 46 * Math.PI / 180, fov: 44, fill: 0.8, focus: CINEMATIC && s ? { x: s.x, y: s.y + 10, halfX: 20, halfY: 16 } : { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.26, halfX: FLOOR_BOUNDS.halfX * 0.62, halfY: FLOOR_BOUNDS.halfY * 0.5 } };
+      if (CINEMATIC && s) return { mode: 'overview', outdoor: true, focus: { x: s.x, y: s.y + 12, halfX: 34, halfY: 20 } };   // the start's building, its entrance in front
       return { mode: 'overview', outdoor: true, focus: { x: FLOOR_BOUNDS.x, y: FLOOR_BOUNDS.y + FLOOR_BOUNDS.halfY * 0.1, halfX: FLOOR_BOUNDS.halfX * 0.9, halfY: FLOOR_BOUNDS.halfY * 0.55 } };
     }
     return { mode: 'overview', focus };
-  }, [navigating, arrived, d, floor, step, overview, focus, route, walkPose, guidePhase, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, isMobile, standing, idlePose]);
+  }, [navigating, arrived, d, s, floor, step, overview, focus, route, walkPose, guidePhase, walkPlaying, liftExit, roam, touring, stepIdx, viewMode, outdoorView, isMobile, standing, idlePose]);
   const cam = useMemo(() => ({ inset, ...camState }), [camState, inset]);      // a view's own inset (the phone's outdoor view: none) wins
 
   // Where you are: FROM, or while navigating, the start of the current step.
@@ -729,7 +736,7 @@ function MallApp({ model }) {
       onLift={(id) => setPanelCore({ kind: 'lift', id })} onCore={(kind, id) => setPanelCore({ kind, id })} activeCore={activeCore} destLabel={destLabel} destAt={destAt}
       highlightType={highlightType} viewMode={viewMode} cam={cam}
       isMobile={isMobile} offerIds={offerStoreIds} selectedId={sheet?.type === 'store' ? sheet.id : null}
-      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''}
+      youAreHere={youAreHere} youLabel={youLabel} events={model.events} outdoor={outdoorView} hospitalName={model.settings?.hospital_name || ''} onZoomIndoor={CINEMATIC && outdoorView ? zoomIndoor : null}
       walkProgress={walkProgress} walkPose={standing ? idlePose : walkPose} guidePhase={guidePhase} stepGuidePose={stepGuidePose} navigating={navigating} arrived={arrived}
       guideMoving={walkPlaying} guideSpeed={walkSpeed} liftExit={liftExit}
       scrubPath={navigating && !arrived && step?.type === 'walk' && floor === step.floor && guidePhase === 'walk' ? scrubPath : null} onScrub={onScrub}
@@ -792,16 +799,39 @@ function MallApp({ model }) {
       viewValue={viewValue} viewOptions={isMobile ? viewOptions : null} onView={pickView}
       outdoor={outdoorView} />
   );
+  // Zoomed right in on a building from outside: go inside, at that building's main entrance.
+  function zoomIndoor([x, y]) {
+    const dist = (k) => Math.hypot(Math.max(k.x0 - x, 0, x - k.x1), Math.max(k.y0 - y, 0, y - k.y1));
+    const b = [...blocks].sort((p, q) => dist(p) - dist(q))[0];          // the building zoomed onto (or the nearest)
+    const entries = anchorPlaces.filter((p) => p.kind === 'entry' && p.floor === 'G');
+    const pick = (b && (entries.find((p) => p.main && new RegExp(`\\(${b.id} Block\\)`, 'i').test(p.name || '')) || entries.find((p) => new RegExp(`\\(${b.id} Block\\)`, 'i').test(p.name || ''))))
+      || [...entries].sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+    exitRoam();
+    if (pick && pick.id !== start) setStart(pick.id);
+    setOutdoorOn(false); cutTo('3d');
+  }
   // The menu: indoor or outdoor (not while a route is on screen: it is always shown inside).
   const menu = { outdoor: outdoorOn, onOutdoor: (on) => { exitRoam(); setOutdoorOn(on); cutTo('3d'); }, locked: navigating || !!dest };
   const navHeaderCtl = navigating ? (
     <NavHeaderControls floor={floor} destFloor={d?.floor} />
   ) : null;
+  // Tapping Map while already on the map: back to the opening view, as after a refresh (outside at A Block's main
+  // entrance in the game look; any route, room page or tour is closed).
+  function resetToOpening() {
+    if (navigating) endJourney();
+    exitRoam(); setSheet(null); setPanelCore(null); setHighlightType(null); setPicker?.(null);
+    clearRoute();
+    setStartRaw(DEFAULT_START); setStartKnown(false);
+    setFloor(getPlace(DEFAULT_START)?.floor || 'G');
+    setViewPref(CINEMATIC ? 'out' : null); setViewMode('3d');
+    window.setTimeout(() => sceneRef.current?.recenter(), 60);
+  }
+  const pickTab = (id) => { if (id === 'map' && tab === 'map') resetToOpening(); else setTab(id); };
   const shared = {
     model, places: listed, getPlace, start, setStart, dest, setDest, startPlace: s, destPlace: d, onSwap: swapEnds, clearRoute,
     transportPref, setTransportPref, plan, stepIdx, goToStep, dist, totalDist, steps, floor,
     onStartNavigation: startNavigation, navigating,
-    tab, setTab, distanceTo, openStore, openOffer, openPromotion, showFacility, showFloor, showSlot,
+    tab, setTab, onTab: pickTab, distanceTo, openStore, openOffer, openPromotion, showFacility, showFloor, showSlot,
     parking: { saved, selectedSlot, onSelectSlot: showSlot, onSave: saveCar, onClear: clearCar, onReturn: returnToVehicle, busy: parkBusy, error: parkErr, setFloor: freeNavigateFloor },
     onSearch: (q, results) => api.track('search', { q: q.slice(0, 60), results }),
     onPromoView: (p) => api.track('promotion_view', { storeId: p.store_id, promotionId: p.id }),

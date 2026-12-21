@@ -334,5 +334,7 @@ export function configureLayout(db) {
   }
   photoPoints.length = 0;
   for (const p of db.photo_points || []) if (p.active !== false) photoPoints.push({ id: p.id, floor: p.floor_id, title: p.title || '', x: p.x, y: -p.z, rot: ((p.rot || 0) * Math.PI) / 180, w: p.w || 1.2, style: p.style || 'frame', image: siteUrl(p.image_url || ''), elev: p.elev || 0 });
-  DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;
+  // The app opens at A Block's main entrance (the portico), else any main entrance, else the first entrance.
+  DEFAULT_START = anchorPlaces.find((a) => a.kind === 'entry' && a.main && /\(A Block\)/i.test(a.name || ''))?.id
+    || anchorPlaces.find((a) => a.kind === 'entry' && a.main)?.id || anchorPlaces.find((a) => a.kind === 'entry')?.id || anchorPlaces[0]?.id || null;
 }

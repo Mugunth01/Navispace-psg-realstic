@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   lifts, escalators, stairs, escalatorFloors, OUTLINE, WALK_W, BOUNDS,
   floorVoids, walkwaySegments, tablesFor, fireExits, isParking, FLOORS, gardens, entrances, plates, SHELL, photoPoints, outsideSegs,
-  outdoor as outdoorItems, outsideNow, onIndoorRamp,
+  outdoor as outdoorItems, outsideNow, onIndoorRamp, onPlates,
 } from '../data/floors.js';
 import { UP, cameraPosition, PRESETS, fitBoundsDistance, FOV_Y_DEG } from '../utils/camera.js';
 import { segHitsRect } from '../utils/roam.js';
@@ -674,6 +674,29 @@ function CameraRig({ route, cam, viewMode, isMobile, apiRef, walls = null, floor
       }
     },
   }), [camera, controls, size.width, size.height, isWalk, isFP, cam?.point]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+// Campus view: once the visitor has zoomed in (their own gesture, never the opening sweep) close over or right next
+// to a building (camera within 24 units of the point looked at, that point on or within 4 units of a floor plate),
+// they mean "show me inside": onZoomIndoor gets that point once.
+const ZOOM_IN = 24;
+function ZoomIndoor({ onZoomIndoor }) {
+  const { controls, camera } = useThree();
+  const fire = useRef(onZoomIndoor); fire.current = onZoomIndoor;
+  const s = useRef({ t0: performance.now(), done: false, armed: false });
+  useEffect(() => { s.current = { t0: performance.now(), done: false, armed: false }; }, [onZoomIndoor]);
+  useEffect(() => {
+    if (!controls) return undefined;
+    const arm = () => { if (performance.now() - s.current.t0 > 1500) s.current.armed = true; };
+    controls.addEventListener('start', arm);
+    return () => controls.removeEventListener('start', arm);
+  }, [controls]);
+  useFrame(() => {
+    const st = s.current, t = controls?.target;
+    if (!t || st.done || !st.armed) return;
+    if (camera.position.distanceTo(t) < ZOOM_IN && onPlates('G', t.x, t.y, 4)) { st.done = true; fire.current?.([t.x, t.y]); }
+  });
   return null;
 }
 
@@ -2211,7 +2234,7 @@ const Scene = forwardRef(function Scene({
   highlightType, viewMode, cam, destLabel, destAt, startLabel,
   isMobile = false, offerIds, selectedId, youAreHere, youLabel, pin, events, selectedSlotId, savedSlotId, walkPose, guidePhase = 'walk', stepGuidePose = null, navigating = false, arrived = false,
   liftTrip = null, liftExit = null, guideMoving = false, guideSpeed = 1, hunt = null, outdoor = false, hospitalName = '',
-  scrubPath = null, onScrub = null,
+  scrubPath = null, onScrub = null, onZoomIndoor = null,
 }, ref) {
   const escHere = escalatorFloors.includes(floor);
   const parkingFloor = isParking(floor);
@@ -2280,6 +2303,7 @@ const Scene = forwardRef(function Scene({
       {onScrub && scrubPath && <PandaScrub pose={walkPose} path={scrubPath} onScrub={onScrub} />}
       <DoubleClickZoom enabled={!fp && !walking && !inCabin} />
       <PanLimit disabled={inCabin} />
+      {onZoomIndoor && <ZoomIndoor onZoomIndoor={onZoomIndoor} />}
       {!late && <AfterFirstFrames onReady={() => setLate(true)} />}
       <MergeStatic enabled={REALISTIC}>
       {late && grounds && <Outdoor floor={floor} plain={planTop} />}

@@ -70,7 +70,7 @@ export default function MobileShell(props) {
           onSelect={(id) => { setPicker(null); (picker.mode === 'start' ? onSelectStart : onSelectDestination)(id); }} />
       )}
 
-      {!navigating && <MobileTabs tab={tab} setTab={setTab} />}
+      {!navigating && <MobileTabs tab={tab} setTab={props.onTab || setTab} />}
     </div>
   );
 }

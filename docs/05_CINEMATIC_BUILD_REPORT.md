@@ -303,3 +303,16 @@ arcs in the corners. The logos are the real ones: the PSG Hospitals logo (`publi
 seal (`public/brand/tefno-seal.webp`). The building picture (`public/brand/loading-hospital.webp`, 38 KB) is cropped
 from the mock-up, with its made-up logos on the facade replaced by the real PSG logo. Markup and styles in `index.html`,
 behaviour in `src/splash.js` (an empty note line under the bar shows only a real problem).
+
+## Update, 21 Dec, noon: lighter loading screen, opening outside, zoom in to go inside, floor picker, Map resets
+
+| Asked for | What was done |
+|---|---|
+| Loading screen: smaller header, no lines, normal text | Header 46 px logo, 19 px name; the glowing arcs and the lines beside "3D indoor Map" are gone, and so is the glowing route line in the building picture (painted out; the pin stays); text 16 / 24 / 16 px, a thinner bar, smaller footer. |
+| A refresh opens outside at A Block's main entrance | It did open there, but the "zoomed in on a building" check fired by itself 2.5 s later (the opening camera is already close) and took the view inside at the Emergency Entrance. `ZoomIndoor` (Scene.jsx) now waits for the visitor's own zoom or drag (the controls' start event). |
+| Zooming in from outside shows an empty building: go inside | The check now counts a point on or within 4 units of a building's floor plates (the forecourt in front of an entrance used to miss) and fires within 24 units (was 16). It goes in at that building's main entrance (the nearest block). |
+| Floor picker by block with + | `FloorPicker` (FloorBar.jsx): a button "A · Ground floor"; the list shows each block (letter badge, name, "n floors", a + at the edge); + opens its floors (Ground floor is shared by all blocks). Upper floors show their block ("C · 2nd floor"). |
+| Tapping Map again: the opening view | `resetToOpening()` (App.jsx), used by the Map tab buttons only (`onTab`): ends a route, closes pages and tours, start back at the default entrance, outside, camera re-framed. |
+
+Checked: 36 tests, 13 offline checks, builds; on desktop (wheel) and phone (pinch) sizes: opens outside, zooming in goes
+inside, the picker picks C · 2nd floor, Map again returns outside. **Not tested: real phones.**
