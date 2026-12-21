@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Footprints, Search, SlidersHorizontal, Toilet, X } from 'lucide-react';
+import { ArrowLeft, Footprints, Loader2, Search, SlidersHorizontal, Toilet, X } from 'lucide-react';
 import { LiftIcon } from './icons.jsx';
-import HomeTiles from './hospital/HomeTiles.jsx';
 import { RoomIcon, floorName, norm } from './hospital/common.jsx';
 
 const isPoint = (p) => p.kind === 'ANCHOR' || p.kind === 'QR';      // entrances and kiosks
@@ -14,6 +13,10 @@ export default function PlacePicker({ mode, model, places, onSelect, onClose, on
   const [q, setQ] = useState(initialQuery);
   const [floor, setFloor] = useState('');
   const [cat, setCat] = useState('');
+  // Picking a place can hold the screen for a moment while the route and the 3D view are made: the tapped row shows a
+  // spinner first (painted before the work starts), so the tap is seen to have landed.
+  const [busy, setBusy] = useState(null);
+  const choose = (key, run) => { if (busy) return; setBusy(key); requestAnimationFrame(() => requestAnimationFrame(() => { run(); setTimeout(() => setBusy(null), 1500); })); };
   const isStart = mode === 'start', t = norm(q).trim();
   const cats = useMemo(() => model.categories.filter((c) => places.some((p) => catId(p) === c.id)), [model, places]);
   const found = useMemo(() => {
@@ -25,9 +28,10 @@ export default function PlacePicker({ mode, model, places, onSelect, onClose, on
   const points = found.filter(isPoint), rooms = found.filter((p) => !isPoint(p));
 
   const row = (key, icon, title, small, onClick, color) => (
-    <div key={key} className="srRow"><button type="button" className="srMainBtn" onClick={onClick}>
+    <div key={key} className={'srRow' + (busy === key ? ' busy' : '')}><button type="button" className="srMainBtn" aria-busy={busy === key || undefined} onClick={() => choose(key, onClick)}>
       <span className="srIcon" style={color ? { color } : undefined}>{icon}</span>
       <span className="srMain"><b>{title}</b><small>{small}</small></span>
+      {busy === key && <Loader2 size={18} className="srSpin" aria-label="Loading" />}
     </button></div>
   );
   const group = (title, list) => list.length > 0 && (
@@ -61,7 +65,6 @@ export default function PlacePicker({ mode, model, places, onSelect, onClose, on
         </select>
       </div>
       <div className="ppList">
-        {full && !isStart && !t && !floor && !cat && <HomeTiles model={model} onDirections={onSelect} onNearest={onNearest} onSearch={setQ} />}
         {quick?.length > 0 && <div className="srGroup"><div className="srHead">Nearby</div>{quick}</div>}
         {isStart && group('Entrances & QR points', points)}
         {group('Departments & rooms', rooms)}

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Stethoscope, Microscope, Ambulance, Pill, ScanLine, Toilet, Info, Banknote } from 'lucide-react';
+import React, { useState } from 'react';
+import { Loader2, Stethoscope, Microscope, Ambulance, Pill, ScanLine, Toilet, Info, Banknote } from 'lucide-react';
 
 // Quick destinations, like the hospital app home screen: one tap = route there.
 // Each tile names the room codes it prefers; the first that exists wins.
@@ -15,6 +15,14 @@ const TILES = [
 ];
 
 export default function HomeTiles({ model, onDirections, onNearest, onSearch, className = '' }) {
+  // A route takes a moment to make: the tapped tile shows a spinner first (painted before the work starts).
+  const [busy, setBusy] = useState(null);
+  const tap = (t) => {
+    if (busy) return;
+    if (t.search) return go(t);
+    setBusy(t.label);
+    requestAnimationFrame(() => requestAnimationFrame(() => { go(t); setTimeout(() => setBusy(null), 1500); }));
+  };
   const go = (t) => {
     if (t.nearest) return onNearest(t.nearest);
     if (t.search) return onSearch(t.search);
@@ -25,8 +33,8 @@ export default function HomeTiles({ model, onDirections, onNearest, onSearch, cl
   return (
     <div className={'hTiles ' + className} role="group" aria-label="Quick destinations">
       {TILES.map((t) => (
-        <button key={t.label} type="button" className="hTile" onClick={() => go(t)} style={{ '--tc': t.color }}>
-          <span className="hTileIcon"><t.Icon size={20} strokeWidth={1.9} aria-hidden="true" /></span>
+        <button key={t.label} type="button" className="hTile" aria-busy={busy === t.label || undefined} onClick={() => tap(t)} style={{ '--tc': t.color }}>
+          <span className="hTileIcon">{busy === t.label ? <Loader2 size={20} className="srSpin" aria-label="Loading" /> : <t.Icon size={20} strokeWidth={1.9} aria-hidden="true" />}</span>
           <span>{t.label}</span>
         </button>
       ))}

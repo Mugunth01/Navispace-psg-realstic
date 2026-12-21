@@ -40,6 +40,18 @@ const params = () => { try { return new URLSearchParams(window.location.search);
 
 // Loads the mall data (Supabase, or the demo snapshot), then hands a model
 // to the app. The demo adapter answers synchronously so tests render at once.
+// The block nearest a point (0 when inside it), and the entrance a block is entered by: its main entrance, else any
+// entrance named for it ("… (B Block)").
+function blockNear(x, y) {
+  const dist = (k) => Math.hypot(Math.max(k.x0 - x, 0, x - k.x1), Math.max(k.y0 - y, 0, y - k.y1));
+  return [...blocks].sort((p, q) => dist(p) - dist(q))[0] || null;
+}
+function blockEntry(b) {
+  if (!b) return null;
+  const mine = anchorPlaces.filter((p) => p.kind === 'entry' && p.floor === 'G' && new RegExp(`\\(${b.id} Block\\)`, 'i').test(p.name || ''));
+  return mine.find((p) => p.main) || mine[0] || null;
+}
+
 export default function App() {
   const [bundle, setBundle] = useState(() => api.peekPublic());
   const [err, setErr] = useState(null);
@@ -795,20 +807,25 @@ function MallApp({ model }) {
     cutTo('3d');
   }
   const floorBar = (
-    <FloorBar floor={floor} setFloor={freeNavigateFloor} navigating={navigating}
+    <FloorBar floor={floor} setFloor={pickFloor} block={s ? blockNear(s.x, s.y)?.id : null} navigating={navigating}
       viewValue={viewValue} viewOptions={isMobile ? viewOptions : null} onView={pickView}
       outdoor={outdoorView} />
   );
   // Zoomed right in on a building from outside: go inside, at that building's main entrance.
   function zoomIndoor([x, y]) {
-    const dist = (k) => Math.hypot(Math.max(k.x0 - x, 0, x - k.x1), Math.max(k.y0 - y, 0, y - k.y1));
-    const b = [...blocks].sort((p, q) => dist(p) - dist(q))[0];          // the building zoomed onto (or the nearest)
+    const b = blockNear(x, y);                                          // the building zoomed onto (or the nearest)
     const entries = anchorPlaces.filter((p) => p.kind === 'entry' && p.floor === 'G');
-    const pick = (b && (entries.find((p) => p.main && new RegExp(`\\(${b.id} Block\\)`, 'i').test(p.name || '')) || entries.find((p) => new RegExp(`\\(${b.id} Block\\)`, 'i').test(p.name || ''))))
-      || [...entries].sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+    const pick = blockEntry(b) || [...entries].sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
     exitRoam();
     if (pick && pick.id !== start) setStart(pick.id);
     setOutdoorOn(false); cutTo('3d');
+  }
+  // The floor picker. The ground floor is one map shared by every block, so picking "B · Ground floor" also moves
+  // you to B Block's main entrance (the floor alone would leave the view where it was, in A Block).
+  function pickFloor(code, blockId) {
+    const b = blocks.find((k) => k.id === blockId);
+    if (b && !b.floors.includes(code) && !dest) { const e = blockEntry(b); if (e && e.id !== start) setStart(e.id); }
+    freeNavigateFloor(code);
   }
   // The menu: indoor or outdoor (not while a route is on screen: it is always shown inside).
   const menu = { outdoor: outdoorOn, onOutdoor: (on) => { exitRoam(); setOutdoorOn(on); cutTo('3d'); }, locked: navigating || !!dest };

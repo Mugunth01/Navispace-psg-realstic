@@ -316,3 +316,14 @@ behaviour in `src/splash.js` (an empty note line under the bar shows only a real
 
 Checked: 36 tests, 13 offline checks, builds; on desktop (wheel) and phone (pinch) sizes: opens outside, zooming in goes
 inside, the picker picks C · 2nd floor, Map again returns outside. **Not tested: real phones.**
+
+## Update, 21 Dec, afternoon: block's ground floor goes to that block, spinner on a pick, no tiles in search
+
+| Asked for | What was done |
+|---|---|
+| "B · Ground floor" stayed in A Block (same for C) | The ground floor is one map shared by all blocks, so picking it only set the floor. `pickFloor` (App.jsx) now also moves you to that block's main entrance (`blockEntry`; not while a destination is set). The picker's label follows the block you are in (`block` prop from the start's position, `blockNear`). Checked twice: B → (67,-15) "Main Entrance (B Block)", C → (-42,38) "Main Entrance (C Block)", A → back to the portico. |
+| At B and C the panda faced out through the door | `faceIn` (utils/roam.js) took the longest straight path, which ran out of the door or along the outer wall. Only the run at least 0.6 inside the floor plates counts now; with none, face the middle of the block. A is unchanged (90°); B 0° down the inside corridor; C 76° into the block. |
+| A pick takes a few seconds with no sign it landed | The tapped search row (and the quick tile on the desktop panel) shows a spinner, painted first: the work starts two frames later. Checked: the spinner is in the first frame after the tap. |
+| Remove the 8 boxes under the search filters | `HomeTiles` taken out of `PlacePicker` (still on the desktop panel's home, as before). |
+
+Checked: 36 tests, 13 offline checks, builds; desktop and phone sizes. **Not tested: real phones** (the wait itself depends on the phone).

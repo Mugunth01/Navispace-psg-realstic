@@ -408,3 +408,7 @@ header{height:46px}
 .mShell .fPickPanel{left:auto;right:0}
 .floorBar .fPickBtn{width:100%;justify-content:flex-start}
 .floorBar .fPickBtn .fPickChev{margin-left:auto}
+/* Spinner on a tapped search row or quick tile while the route is made */
+.srSpin{flex:0 0 auto;color:#3b82f6;animation:srSpin .8s linear infinite}
+.srRow.busy .srMainBtn{background:var(--panel2)}
+@keyframes srSpin{to{transform:rotate(360deg)}}

@@ -2,7 +2,7 @@
 // destination, take a guided round of the floor, or stand in front of a shop.
 // Pure functions only (no three.js / React) so the tests can run them directly.
 import { walkwayGraph } from './routing.js';
-import { escalators, lifts, walkRects, onPlates } from '../data/floors.js';
+import { escalators, lifts, walkRects, onPlates, plates } from '../data/floors.js';
 
 // Distance between viewpoints, in scene units (1 unit = METRES_PER_UNIT metres).
 export const ROAM_STEP = 2;
@@ -292,16 +292,23 @@ export function faceIn(floor, point) {
       for (const n of g.adj.get(q[i]) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
     }
   }
+  // Only the run well inside the building counts: at an entrance the longest straight line is often out through the
+  // door, or along the outer wall. With no such run, face the middle of the building stood in.
+  const inside = (k) => onPlates(floor, ...at(k), -0.6);
   let best = Math.PI / 2, far = -1;
   for (const n of g.adj.get(key) || []) {
     const dir = angleOf(at(key), at(n));
-    let cur = n, prev = key, len = Math.hypot(at(n)[0] - at(key)[0], at(n)[1] - at(key)[1]);
-    for (let i = 0; i < 40; i++) {
+    let cur = n, prev = key, len = inside(n) ? Math.hypot(at(n)[0] - at(key)[0], at(n)[1] - at(key)[1]) : 0;
+    for (let i = 0; len && i < 40; i++) {
       const nx = (g.adj.get(cur) || []).find((m) => m !== prev && Math.cos(angleOf(at(cur), at(m)) - dir) > 0.985);
-      if (!nx) break;
+      if (!nx || !inside(nx)) break;
       len += Math.hypot(at(nx)[0] - at(cur)[0], at(nx)[1] - at(cur)[1]); prev = cur; cur = nx;
     }
     if (len > far) { far = len; best = dir; }
+  }
+  if (far <= 0) {
+    const pl = plates.find((q) => q.floor === floor && point[0] >= q.x0 && point[0] <= q.x1 && point[1] >= q.y0 && point[1] <= q.y1);
+    if (pl) return angleOf(point, [(pl.x0 + pl.x1) / 2, (pl.y0 + pl.y1) / 2]);
   }
   return best;
 }

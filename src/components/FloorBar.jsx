@@ -28,8 +28,8 @@ const blockSub = (b) => (b.name || '').split(/\s[–-]\s/)[1] || '';
 
 // The floor picker: a button showing "A · Ground floor"; it opens a list of the blocks, each with a + at its edge and
 // how many floors it has; + opens that block's floors to pick from.
-export function FloorPicker({ floor, setFloor }) {
-  const ownBlock = blocks.find((b) => b.floors.includes(floor));
+export function FloorPicker({ floor, setFloor, block = null }) {
+  const ownBlock = blocks.find((b) => b.floors.includes(floor)) || blocks.find((b) => b.id === block);
   const [blk, setBlk] = useState(() => ownBlock?.id || blocks[0]?.id || null);
   useEffect(() => { if (ownBlock && ownBlock.id !== blk) setBlk(ownBlock.id); }, [ownBlock, blk]);
   const [open, setOpen] = useState(false), [exp, setExp] = useState(null);
@@ -67,7 +67,7 @@ export function FloorPicker({ floor, setFloor }) {
                     {[...fl].reverse().map(([c, lv]) => (
                       <button key={c} type="button" role="menuitemradio" aria-checked={c === floor && b.id === cur.id}
                         className={c === floor && b.id === cur.id ? 'on' : ''}
-                        onClick={() => { setBlk(b.id); setFloor(c); setOpen(false); }}>{levelName(lv)}</button>
+                        onClick={() => { setBlk(b.id); setFloor(c, b.id); setOpen(false); }}>{levelName(lv)}</button>
                     ))}
                   </div>
                 )}
@@ -83,11 +83,11 @@ export function FloorPicker({ floor, setFloor }) {
 // Top-left of the map: the floor picker and a small drop-down for the view
 // (Follow / Tour / Top). While walking a route neither is shown here: the current
 // floor and the view drop-down move into the header instead (see NavHeaderControls).
-export default function FloorBar({ floor, setFloor, navigating = false, viewValue, viewOptions, onView, outdoor = false }) {
+export default function FloorBar({ floor, setFloor, block = null, navigating = false, viewValue, viewOptions, onView, outdoor = false }) {
   if (navigating) return null;
   return (
     <div className="floorBar">
-      {!outdoor && <FloorPicker floor={floor} setFloor={setFloor} />}
+      {!outdoor && <FloorPicker floor={floor} setFloor={setFloor} block={block} />}
       {!outdoor && viewOptions && <ViewSelect label="Change view" value={viewValue} onChange={onView} options={viewOptions} />}
     </div>
   );
